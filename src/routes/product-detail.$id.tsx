@@ -498,9 +498,23 @@ function ProductPage() {
   function bucketPct(pred: (r: any) => boolean): { pct: number | null; scope: Scope; n: number; pos: number } {
     // Same rows and same floor as the headline: positive + negative + mixed.
     const { scope, rows } = pickScope((r) => pred(r) && isOpinionRow(r));
-    if (scope === "none") return { pct: null, scope, n: rows.length, pos: 0 };
+    // Below the floor we still count what we have: the count shows, the percentage does not
+    // (owner decision, 2026-12-04).
+    if (scope === "none") return { pct: null, scope, n: rows.length, pos: rows.filter((r) => r.sentiment === "positive").length };
     const agg = aggregate(rows);
     return { pct: agg.recommendPct, scope, n: rows.length, pos: agg.pos };
+  }
+
+  // One bar value, three states: a percentage with its count, a bare count below the floor,
+  // or an em dash when the bucket holds no tagged opinions at all.
+  function bucketValue(pct: number | null, n: number, pos: number, scope: Scope, cls: string) {
+    if (pct !== null && pct !== undefined) {
+      return <>{`${pct}%`}<span className={cls}>{pos} of {n}</span>{scope === "line" ? <span className={cls}>line</span> : null}</>;
+    }
+    if (n > 0) {
+      return <>{`${pos} of ${n} recommend`}<span className={`${cls} whitespace-nowrap`}>% at {MIN_TAGGED}</span></>;
+    }
+    return <>—</>;
   }
 
   // Every bar percentage renders with its count ("90% · 9 of 10"): recommends over counted opinions, mixed included,
@@ -515,6 +529,7 @@ function ProductPage() {
     skinTypeCount[st] = { pos: b.pos, n: b.n };
   }
   const anySkinPct = SKIN_ORDER.some((st) => skinTypePct[st] !== null);
+  const anySkinCount = SKIN_ORDER.some((st) => skinTypeCount[st].n > 0);
   const ageBracketPct: Record<string, number | null> = {};
   const ageBracketScope: Record<string, Scope> = {};
   const ageBracketCount: Record<string, { pos: number; n: number }> = {};
@@ -525,6 +540,7 @@ function ProductPage() {
     ageBracketCount[a.key] = { pos: b.pos, n: b.n };
   }
   const anyAgePct = AGE_ORDER.some((a) => ageBracketPct[a.key] !== null);
+  const anyAgeCount = AGE_ORDER.some((a) => ageBracketCount[a.key].n > 0);
   const anyLineBar = [...Object.values(skinTypeScope), ...Object.values(ageBracketScope)].some((s) => s === "line");
 
   const backTo = () => {
@@ -910,7 +926,7 @@ function ProductPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="bg-brand-crimson text-brand-cream text-[10px] px-2 py-0.5 rounded-[20px] font-medium">You</span>
-                      <span className="text-brand-crimson font-semibold text-[13px]">{has ? `${pct}%` : "—"}{has ? <span className="font-normal text-[10px] ml-1">{skinTypeCount[key].pos} of {skinTypeCount[key].n}</span> : null}{has && skinTypeScope[key] === "line" ? <span className="font-normal text-[10px] ml-1">line</span> : null}</span>
+                      <span className="text-brand-crimson font-semibold text-[13px]">{bucketValue(pct, skinTypeCount[key].n, skinTypeCount[key].pos, skinTypeScope[key], "font-normal text-[10px] ml-1")}</span>
                     </div>
                   </div>
                   <div className="h-1 bg-brand-crimson/10 rounded-[3px] overflow-hidden">
@@ -925,7 +941,7 @@ function ProductPage() {
                   <div className="flex items-center gap-2 text-brand-espresso text-xs">
                     <span>{c.name} <span className="font-normal text-[11px] text-brand-muted">({SKIN_TYPE_LABEL[key]})</span></span>
                   </div>
-                  <span className="text-brand-muted text-xs">{has ? `${pct}%` : "—"}{has ? <span className="text-[10px] ml-1">{skinTypeCount[key].pos} of {skinTypeCount[key].n}</span> : null}{has && skinTypeScope[key] === "line" ? <span className="text-[10px] ml-1">line</span> : null}</span>
+                  <span className="text-brand-muted text-xs">{bucketValue(pct, skinTypeCount[key].n, skinTypeCount[key].pos, skinTypeScope[key], "text-[10px] ml-1")}</span>
                 </div>
                 <div className="h-1 bg-brand-border rounded-[3px] overflow-hidden">
                   <div className="h-full bg-brand-espresso/25" style={{ width: `${has ? pct : 0}%` }} />
@@ -935,7 +951,9 @@ function ProductPage() {
           })}
           {!anySkinPct && (
             <div className="mt-2.5">
-              <DataPending>This will show the % of people with each skin type who recommend this product. Needs at least 10 tagged posts per skin type — we're still collecting.</DataPending>
+              <DataPending>{anySkinCount
+                ? `Percentages appear once a skin type has at least ${MIN_TAGGED} tagged opinions. Counts above are what we have so far.`
+                : "This will show the % of people with each skin type who recommend this product. Needs at least 10 tagged posts per skin type — we're still collecting."}</DataPending>
             </div>
           )}
           <div className="h-px bg-brand-border my-4" />
@@ -951,7 +969,7 @@ function ProductPage() {
                     <div className="text-brand-crimson font-semibold text-[13px]">{a.label} <span className="text-brand-crimson font-normal text-[11px] ml-1">{a.sub}</span></div>
                     <div className="flex items-center gap-2">
                       <span className="bg-brand-crimson text-brand-cream text-[10px] px-2 py-0.5 rounded-[20px] font-medium">You</span>
-                      <span className="text-brand-crimson font-semibold text-[13px]">{has ? `${pct}%` : "—"}{has ? <span className="font-normal text-[10px] ml-1">{ageBracketCount[a.key].pos} of {ageBracketCount[a.key].n}</span> : null}{has && ageBracketScope[a.key] === "line" ? <span className="font-normal text-[10px] ml-1">line</span> : null}</span>
+                      <span className="text-brand-crimson font-semibold text-[13px]">{bucketValue(pct, ageBracketCount[a.key].n, ageBracketCount[a.key].pos, ageBracketScope[a.key], "font-normal text-[10px] ml-1")}</span>
                     </div>
                   </div>
                   <div className="h-1 bg-brand-crimson/10 rounded-[3px] overflow-hidden">
@@ -964,7 +982,7 @@ function ProductPage() {
               <div key={a.key} className={`px-3 py-2 ${has ? "" : "opacity-55"}`}>
                 <div className="flex items-center justify-between mb-1.5">
                   <div className="text-brand-espresso text-xs">{a.label} <span className="text-brand-muted text-[11px] ml-1">{a.sub}</span></div>
-                  <span className="text-brand-muted text-xs">{has ? `${pct}%` : "—"}{has ? <span className="text-[10px] ml-1">{ageBracketCount[a.key].pos} of {ageBracketCount[a.key].n}</span> : null}{has && ageBracketScope[a.key] === "line" ? <span className="text-[10px] ml-1">line</span> : null}</span>
+                  <span className="text-brand-muted text-xs">{bucketValue(pct, ageBracketCount[a.key].n, ageBracketCount[a.key].pos, ageBracketScope[a.key], "text-[10px] ml-1")}</span>
                 </div>
                 <div className="h-1 bg-brand-border rounded-[3px] overflow-hidden">
                   <div className="h-full bg-brand-espresso/25" style={{ width: `${has ? pct : 0}%` }} />
@@ -974,7 +992,9 @@ function ProductPage() {
           })}
           {!anyAgePct && (
             <div className="mt-2.5">
-              <DataPending>This will show recommend rates by age group. Needs at least 10 tagged posts per age group — we're still collecting.</DataPending>
+              <DataPending>{anyAgeCount
+                ? `Percentages appear once an age group has at least ${MIN_TAGGED} tagged opinions. Counts above are what we have so far.`
+                : "This will show recommend rates by age group. Needs at least 10 tagged posts per age group — we're still collecting."}</DataPending>
             </div>
           )}
           {anyLineBar && (

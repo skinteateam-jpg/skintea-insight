@@ -21,7 +21,7 @@ const DISCLOSURE_LABELS: Record<string, string> = {
   states_no_ad: "States no ad",
 };
 
-const MAKEUP_CATEGORIES = new Set(["Face", "Cheek", "Eye", "Lip"]);
+const MAKEUP_CATEGORIES = new Set(["Lip", "Base Makeup", "Cheek & Contour", "Eye Makeup"]);
 
 const SECTION_LABEL_CLS = "text-[9px] font-bold uppercase tracking-[0.14em] text-brand-crimson";
 

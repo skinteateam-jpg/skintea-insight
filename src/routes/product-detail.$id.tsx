@@ -1249,7 +1249,7 @@ function ProductPage() {
             <span className="bg-brand-crimson text-brand-cream text-[11px] font-semibold px-3 py-[3px] rounded-[20px]">{confidence}</span>
           )}
           <span className="text-[11px] text-brand-muted leading-[1.4]">
-            {tiktokRowsDeduped.length + instagramRowsDeduped.length} TikTok and Instagram post{tiktokRowsDeduped.length + instagramRowsDeduped.length === 1 ? "" : "s"} collected; {sentimentTotal} tagged opinion{sentimentTotal === 1 ? "" : "s"} from TikTok, Instagram, and Reddit{opinionScope === "line" ? ` about the ${lineName} line` : opinionScope === "shade" ? ` about ${shadeName ?? "this shade"}` : isShadeLine ? ` naming ${shadeName ?? "this shade"} (${lineTaggedCount} about the ${lineName} line, too few to show)` : ""}
+            {tiktokRowsDeduped.length + instagramRowsDeduped.length} TikTok and Instagram post{tiktokRowsDeduped.length + instagramRowsDeduped.length === 1 ? "" : "s"} collected; {sentimentTotal === 0 ? "no tagged opinions yet." : <>{sentimentTotal} tagged opinion{sentimentTotal === 1 ? "" : "s"} from TikTok, Instagram, and Reddit{opinionScope === "line" ? ` about the ${lineName} line` : opinionScope === "shade" ? ` about ${shadeName ?? "this shade"}` : isShadeLine ? ` naming ${shadeName ?? "this shade"}${lineTaggedCount > 0 ? ` (${lineTaggedCount} about the ${lineName} line, too few to show)` : ""}` : ""}</>}
           </span>
         </div>
         )}

@@ -11,7 +11,11 @@ import {
 } from "@/components/TalkPostCard";
 import { PRODUCT_POST_COLS, ProductPostCard, mapProductPost, type ProductPost } from "./tea-products";
 import TalkQuoteBox from "@/components/TalkQuoteBox";
+import TalkVoteBlock from "@/components/TalkVoteBlock";
+import LookTeaCard, { LOOK_ITEM_COLS, mapLookTeaItem, type LookTeaItem, type LookTeaItemRow } from "@/components/LookTeaCard";
 import { useQuotedPosts } from "@/lib/talkQuotes";
+import { emptySplit, usePostVotes } from "@/lib/postVotes";
+import { profileHref } from "@/lib/talkAuthors";
 
 export const Route = createFileRoute("/tea-products/$postId")({
   component: PostDetailPage,
@@ -21,10 +25,16 @@ function PostDetailPage() {
   const { postId } = useParams({ from: "/tea-products/$postId" });
   const navigate = useNavigate();
   const [post, setPost] = React.useState<ProductPost | null>(null);
+  const [items, setItems] = React.useState<LookTeaItem[]>([]);
   const [state, setState] = React.useState<"loading" | "ready" | "missing" | "failed">("loading");
   const [userId, setUserId] = React.useState<string | null>(null);
   const [rowError, setRowError] = React.useState<string | null>(null);
   const [shareNote, setShareNote] = React.useState<string | null>(null);
+  const [saved, setSaved] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const postIds = React.useMemo(() => post ? [post.id] : [], [post]);
+  const { splits, myVotes, vote, error: voteError } = usePostVotes("product", postIds, userId);
   // Quote tea: what this post quotes. Called before any early return, as hooks must be.
   const { quoted, loaded: quotedLoaded } = useQuotedPosts("product", post?.quotedPostId ? [post.quotedPostId] : [], userId);
 
@@ -33,6 +43,17 @@ function PostDetailPage() {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => setUserId(session?.user?.id ?? null));
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    if (!userId) { setSaved(false); return; }
+    (async () => {
+      const { data, error } = await (supabase as any).from("saved_posts").select("post_id")
+        .eq("user_id", userId).eq("post_id", postId).eq("post_type", "product").maybeSingle();
+      if (!cancelled) setSaved(!error && !!data);
+    })();
+    return () => { cancelled = true; };
+  }, [userId, postId]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -46,10 +67,44 @@ function PostDetailPage() {
       if (error) { console.error("product post fetch failed", error); setState("failed"); return; }
       if (!data) { setState("missing"); return; }
       setPost(mapProductPost(data));
+      const itemsRead = await supabase.from("product_post_items").select(LOOK_ITEM_COLS)
+        .eq("post_id", postId).order("position");
+      if (cancelled) return;
+      if (itemsRead.error) {
+        console.error("product post items fetch failed", itemsRead.error);
+        setItems([]);
+      } else {
+        setItems(((itemsRead.data ?? []) as LookTeaItemRow[]).map(mapLookTeaItem));
+      }
       setState("ready");
     })();
     return () => { cancelled = true; };
   }, [postId]);
+
+  async function toggleSave() {
+    if (!userId) { void navigate({ to: "/login" }); return; }
+    if (saving) return;
+    const wasSaved = saved;
+    setSaveError(null);
+    setSaving(true);
+    setSaved(!wasSaved);
+    const result = wasSaved
+      ? await (supabase as any).from("saved_posts").delete().eq("user_id", userId).eq("post_id", postId).eq("post_type", "product")
+      : await (supabase as any).from("saved_posts").insert({ user_id: userId, post_id: postId, post_type: "product" });
+    if (result.error) {
+      setSaved(wasSaved);
+      setSaveError(result.error.message);
+    }
+    setSaving(false);
+  }
+
+  function copyLink() {
+    const url = `${window.location.origin}/tea-products/${postId}`;
+    navigator.clipboard?.writeText(url)
+      .then(() => setShareNote("Link copied."))
+      .catch(() => setShareNote("Couldn't copy the link."));
+    window.setTimeout(() => setShareNote(null), 4000);
+  }
 
   async function deletePost() {
     if (!post || !userId) return;
@@ -99,17 +154,32 @@ function PostDetailPage() {
   if (state === "missing" || !post) return shell(notice("This post isn't here. It may have been deleted by its author."));
 
   const isOwn = !!userId && userId === post.userId;
-
-  return shell(
+  const isLook = post.postType === "look-tea" || post.photoUrls.length > 0;
+  const quotedBox = post.quotedPostId
+    ? <TalkQuoteBox quoted={quoted.get(post.quotedPostId) ?? null} loaded={quotedLoaded} />
+    : null;
+  const agreementVote = (
+    <TalkVoteBlock
+      split={splits.get(post.id) ?? emptySplit(post.id)}
+      myVote={myVotes.get(post.id) ?? null}
+      canVote={!!userId && !isOwn}
+      disabledReason={!userId ? "Sign in to vote" : isOwn ? "You can't vote on your own post" : undefined}
+      onVote={(value) => vote(post.id, value)}
+      onSignIn={() => void navigate({ to: "/login" })}
+      error={voteError?.postId === post.id ? voteError.message : null}
+    />
+  );
+  const voteBlock = isLook ? (
     <>
-      {rowError && <p style={{ fontSize: 13, color: CRIMSON, marginBottom: 10 }}>{rowError}</p>}
-      <ProductPostCard
-        post={post}
-        isOwn={isOwn}
-        onDelete={isOwn ? () => void deletePost() : undefined}
-        quotedBox={post.quotedPostId ? <TalkQuoteBox quoted={quoted.get(post.quotedPostId) ?? null} loaded={quotedLoaded} /> : null}
-      />
+      <div style={{ marginTop: 12, fontSize: 14, fontWeight: 600, color: ESPRESSO }}>Tried this look?</div>
+      {agreementVote}
+    </>
+  ) : agreementVote;
 
+  const footer = (
+    <>
+      {isLook && quotedBox}
+      {isLook && saveError && <p style={{ fontSize: 13, color: CRIMSON, marginTop: 10 }}>{saveError}</p>}
       {post.product && (
         <button
           type="button"
@@ -122,6 +192,15 @@ function PostDetailPage() {
           Open {post.product.name}
         </button>
       )}
+      {isLook && isOwn && (
+        <button
+          type="button"
+          onClick={() => void deletePost()}
+          style={{ width: "100%", marginTop: 12, background: "none", border: CARD_BORDER, borderRadius: 12, minHeight: 44, fontSize: 13, color: CRIMSON, cursor: "pointer", fontFamily: SANS }}
+        >
+          Delete post
+        </button>
+      )}
 
       {/* Comments have no table behind them. The slot says so rather than showing a box that keeps nothing. */}
       <div style={{ marginTop: 12, background: "#fff", border: CARD_BORDER, borderRadius: 12, padding: "14px 16px", fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
@@ -130,13 +209,7 @@ function PostDetailPage() {
 
       <button
         type="button"
-        onClick={() => {
-          const url = `${window.location.origin}/tea-products/${post.id}`;
-          navigator.clipboard?.writeText(url)
-            .then(() => setShareNote("Link copied."))
-            .catch(() => setShareNote("Couldn't copy the link."));
-          window.setTimeout(() => setShareNote(null), 4000);
-        }}
+        onClick={copyLink}
         style={{
           width: "100%", marginTop: 12, background: ESPRESSO, border: "none", borderRadius: 999,
           minHeight: 48, fontSize: 14, fontWeight: 500, color: WARM_WHITE, cursor: "pointer", fontFamily: SANS,
@@ -145,6 +218,59 @@ function PostDetailPage() {
         Copy link
       </button>
       {shareNote && <p style={{ fontSize: 13, color: CAPTION, marginTop: 8, textAlign: "center" }}>{shareNote}</p>}
+    </>
+  );
+
+  if (isLook) {
+    return shell(
+      <>
+        {rowError && <p style={{ fontSize: 13, color: CRIMSON, marginBottom: 10 }}>{rowError}</p>}
+        <LookTeaCard
+          variant="full"
+          post={{
+            id: post.id,
+            user_id: post.userId,
+            username: post.authorUsername,
+            avatar_url: post.authorAvatarUrl,
+            skin_type: post.skinType,
+            title: post.title,
+            body: post.body,
+            loved: post.loved,
+            watch_out: post.watchOut,
+            photo_urls: post.photoUrls,
+            tag: post.tag,
+            hashtags: post.hashtags,
+            created_at: post.createdAt,
+          }}
+          items={items}
+          authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}
+          saved={saved}
+          onSave={() => void toggleSave()}
+          voteBlock={voteBlock}
+          reply={{ key: "Reply", label: "Reply", disabled: true, title: "Replies open when commenting does" }}
+          quote={{ key: "Quote", label: "Quote", disabled: true, title: "Open Product Talk to quote this post" }}
+          share={{ key: "Share", title: "Copy a link to this post", onClick: copyLink }}
+          footer={footer}
+        />
+      </>,
+    );
+  }
+
+  return shell(
+    <>
+      {rowError && <p style={{ fontSize: 13, color: CRIMSON, marginBottom: 10 }}>{rowError}</p>}
+      <ProductPostCard
+        post={post}
+        items={items}
+        isOwn={isOwn}
+        onDelete={isOwn ? () => void deletePost() : undefined}
+        quotedBox={quotedBox}
+        voteBlock={voteBlock}
+        saved={saved}
+        onSave={() => void toggleSave()}
+        saveError={saveError}
+      />
+      {footer}
     </>
   );
 }

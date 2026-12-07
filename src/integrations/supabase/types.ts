@@ -1420,10 +1420,12 @@ export type Database = {
       }
       posts: {
         Row: {
+          clinic_id: string | null
           cost: string | null
           created_at: string
           id: string
           is_named: boolean
+          loved: string | null
           outcome: Database["public"]["Enums"]["post_outcome"] | null
           prompt_id: string | null
           quoted_post_id: string | null
@@ -1440,10 +1442,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          clinic_id?: string | null
           cost?: string | null
           created_at?: string
           id?: string
           is_named?: boolean
+          loved?: string | null
           outcome?: Database["public"]["Enums"]["post_outcome"] | null
           prompt_id?: string | null
           quoted_post_id?: string | null
@@ -1459,10 +1463,12 @@ export type Database = {
           works_for?: string | null
         }
         Update: {
+          clinic_id?: string | null
           cost?: string | null
           created_at?: string
           id?: string
           is_named?: boolean
+          loved?: string | null
           outcome?: Database["public"]["Enums"]["post_outcome"] | null
           prompt_id?: string | null
           quoted_post_id?: string | null
@@ -1478,6 +1484,13 @@ export type Database = {
           works_for?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "posts_clinic_id_fkey"
+            columns: ["clinic_id"]
+            isOneToOne: false
+            referencedRelation: "clinics"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "posts_prompt_id_fkey"
             columns: ["prompt_id"]
@@ -1598,6 +1611,64 @@ export type Database = {
         }
         Relationships: []
       }
+      product_post_items: {
+        Row: {
+          created_at: string
+          free_name: string | null
+          id: string
+          is_pr: boolean
+          pin_x: number | null
+          pin_y: number | null
+          position: number
+          post_id: string
+          product_id: string | null
+          shade: string | null
+          verdict: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          free_name?: string | null
+          id?: string
+          is_pr?: boolean
+          pin_x?: number | null
+          pin_y?: number | null
+          position: number
+          post_id: string
+          product_id?: string | null
+          shade?: string | null
+          verdict: string
+        }
+        Update: {
+          created_at?: string
+          free_name?: string | null
+          id?: string
+          is_pr?: boolean
+          pin_x?: number | null
+          pin_y?: number | null
+          position?: number
+          post_id?: string
+          product_id?: string | null
+          shade?: string | null
+          verdict?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_post_items_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "product_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_post_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_posts: {
         Row: {
           agree_count: number | null
@@ -1608,6 +1679,7 @@ export type Database = {
           headline: string | null
           how_much: string | null
           id: string
+          loved: string | null
           photo_urls: string[] | null
           post_type: string | null
           product_id: string | null
@@ -1616,6 +1688,7 @@ export type Database = {
           skin_type: string | null
           steps: Json | null
           tag: string | null
+          title: string | null
           updated_at: string
           usage_duration: string | null
           user_id: string
@@ -1634,6 +1707,7 @@ export type Database = {
           headline?: string | null
           how_much?: string | null
           id?: string
+          loved?: string | null
           photo_urls?: string[] | null
           post_type?: string | null
           product_id?: string | null
@@ -1642,6 +1716,7 @@ export type Database = {
           skin_type?: string | null
           steps?: Json | null
           tag?: string | null
+          title?: string | null
           updated_at?: string
           usage_duration?: string | null
           user_id: string
@@ -1659,6 +1734,7 @@ export type Database = {
           headline?: string | null
           how_much?: string | null
           id?: string
+          loved?: string | null
           photo_urls?: string[] | null
           post_type?: string | null
           product_id?: string | null
@@ -1667,6 +1743,7 @@ export type Database = {
           skin_type?: string | null
           steps?: Json | null
           tag?: string | null
+          title?: string | null
           updated_at?: string
           usage_duration?: string | null
           user_id?: string
@@ -2366,6 +2443,7 @@ export type Database = {
       surgery_posts: {
         Row: {
           city: string | null
+          clinic_id: string | null
           clinic_name: string | null
           comments_open: boolean
           country: string | null
@@ -2374,6 +2452,7 @@ export type Database = {
           id: string
           is_named: boolean
           likes_count: number
+          loved: string | null
           my_thoughts_vs_reality: string | null
           outcome: Database["public"]["Enums"]["surgery_outcome"] | null
           pain_level: number | null
@@ -2395,6 +2474,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           city?: string | null
+          clinic_id?: string | null
           clinic_name?: string | null
           comments_open?: boolean
           country?: string | null
@@ -2403,6 +2483,7 @@ export type Database = {
           id?: string
           is_named?: boolean
           likes_count?: number
+          loved?: string | null
           my_thoughts_vs_reality?: string | null
           outcome?: Database["public"]["Enums"]["surgery_outcome"] | null
           pain_level?: number | null
@@ -2423,6 +2504,7 @@ export type Database = {
         }
         Update: {
           city?: string | null
+          clinic_id?: string | null
           clinic_name?: string | null
           comments_open?: boolean
           country?: string | null
@@ -2431,6 +2513,7 @@ export type Database = {
           id?: string
           is_named?: boolean
           likes_count?: number
+          loved?: string | null
           my_thoughts_vs_reality?: string | null
           outcome?: Database["public"]["Enums"]["surgery_outcome"] | null
           pain_level?: number | null
@@ -2450,6 +2533,13 @@ export type Database = {
           works_for?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "surgery_posts_clinic_id_fkey"
+            columns: ["clinic_id"]
+            isOneToOne: false
+            referencedRelation: "clinics"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "surgery_posts_prompt_id_fkey"
             columns: ["prompt_id"]

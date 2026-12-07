@@ -1308,3 +1308,4 @@ Not changed: anon/authenticated still have MAINTAIN (`m`) on both objects, from 
     `storage.objects` allow authenticated users to INSERT and DELETE only objects whose first folder is their own `auth.uid()`.
 - Why: schema support for Look Tea, post cards, product saves and post photo uploads.
 - Deleted session_ids: none. No rows deleted.
+Recorded via migration tool (idempotent, no-op on live). The post-photos bucket itself is not in the migration because the migration tool does not accept bucket inserts; it exists in the live project.

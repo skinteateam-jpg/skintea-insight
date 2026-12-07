@@ -10,6 +10,7 @@ import TalkPostCard, {
   TalkProductModule, TalkRoutineSteps,
 } from "@/components/TalkPostCard";
 import TalkVoteBlock from "@/components/TalkVoteBlock";
+import LookTeaCard, { LOOK_ITEM_COLS, mapLookTeaItem, type LookTeaItem, type LookTeaItemRow } from "@/components/LookTeaCard";
 import { profileHref } from "@/lib/talkAuthors";
 import TalkQuoteBox from "@/components/TalkQuoteBox";
 import { useQuotedPosts } from "@/lib/talkQuotes";
@@ -110,7 +111,10 @@ export type ProductPost = {
   /** The author's own skin type, read from their profile at post time. null when unknown. */
   skinType: string | null;
   headline: string | null;
+  title: string | null;
   body: string;
+  loved: string | null;
+  photoUrls: string[];
   verdict: string | null;
   usageDuration: string | null;
   whenToUse: string | null;
@@ -125,7 +129,7 @@ export type ProductPost = {
 };
 
 export const PRODUCT_POST_COLS =
-  "id, product_id, user_id, username, avatar_url, skin_type, headline, body, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, products(id, name, brand, image_url)";
+  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, products(id, name, brand, image_url)";
 
 export function mapProductPost(row: any): ProductPost {
   const p = row?.products ?? null;
@@ -139,7 +143,10 @@ export function mapProductPost(row: any): ProductPost {
     quotedPostId: row.quoted_post_id ?? null,
     skinType: row.skin_type ?? null,
     headline: row.headline ?? null,
+    title: row.title ?? null,
     body: row.body ?? "",
+    loved: row.loved ?? null,
+    photoUrls: Array.isArray(row.photo_urls) ? row.photo_urls.filter((url: unknown): url is string => typeof url === "string") : [],
     verdict: row.verdict ?? null,
     usageDuration: row.usage_duration ?? null,
     whenToUse: row.when_to_use ?? null,
@@ -292,6 +299,7 @@ function useProductSearch(term: string): ProductSearchState {
 
 function useProductPosts() {
   const [posts, setPosts] = React.useState<ProductPost[]>([]);
+  const [itemsByPost, setItemsByPost] = React.useState<Map<string, LookTeaItem[]>>(new Map());
   const [loading, setLoading] = React.useState(true);
   const [failed, setFailed] = React.useState(false);
 
@@ -304,22 +312,46 @@ function useProductPosts() {
     if (error) {
       console.error("product_posts fetch failed", error);
       setFailed(true);
-    } else {
-      setFailed(false);
-      setPosts(((data ?? []) as any[]).map(mapProductPost));
+      setLoading(false);
+      return;
     }
+
+    const mappedPosts = ((data ?? []) as any[]).map(mapProductPost);
+    const ids = mappedPosts.map((post) => post.id);
+    const grouped = new Map<string, LookTeaItem[]>();
+    if (ids.length) {
+      const { data: itemData, error: itemsError } = await supabase
+        .from("product_post_items")
+        .select(`${LOOK_ITEM_COLS}, post_id`)
+        .in("post_id", ids)
+        .order("position");
+      if (itemsError) {
+        // Items enrich a post; their failure never hides the post itself.
+        console.error("product_post_items fetch failed", itemsError);
+      } else {
+        const rows = (itemData ?? []) as unknown as (LookTeaItemRow & { post_id: string })[];
+        for (const row of rows) {
+          const items = grouped.get(row.post_id) ?? [];
+          items.push(mapLookTeaItem(row));
+          grouped.set(row.post_id, items);
+        }
+      }
+    }
+    setPosts(mappedPosts);
+    setItemsByPost(grouped);
+    setFailed(false);
     setLoading(false);
   }, []);
 
   React.useEffect(() => { void load(); }, [load]);
-  return { posts, loading, failed, reload: load, setPosts };
+  return { posts, itemsByPost, loading, failed, reload: load, setPosts };
 }
 
 /* ---------- Page ---------- */
 
 export function TeaProductsContent({ embedded = false }: { embedded?: boolean } = {}) {
   const [activeTag, setActiveTag] = React.useState<TagKey | "all">("all");
-  const { posts, loading, failed, reload, setPosts } = useProductPosts();
+  const { posts, itemsByPost, loading, failed, reload, setPosts } = useProductPosts();
   const { viewer } = useViewerProfile();
   const navigate = useNavigate();
   const [composeOpen, setComposeOpen] = React.useState(false);
@@ -327,6 +359,61 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   // Quote tea: the post the composer is quoting, or null for an ordinary post.
   const [quoteTarget, setQuoteTarget] = React.useState<string | null>(null);
   const [rowError, setRowError] = React.useState<string | null>(null);
+  const [savedIds, setSavedIds] = React.useState<Set<string>>(new Set());
+  const [savingIds, setSavingIds] = React.useState<Set<string>>(new Set());
+  const [saveErrors, setSaveErrors] = React.useState<Record<string, string>>({});
+
+  // A reader manages only their own saved product posts. Signed-out saves go to login.
+  React.useEffect(() => {
+    const userId = viewer?.userId;
+    if (!userId) { setSavedIds(new Set()); return; }
+    let alive = true;
+    void (async () => {
+      const { data } = await supabase
+        .from("saved_posts")
+        .select("post_id")
+        .eq("user_id", userId)
+        .eq("post_type", "product");
+      if (alive) setSavedIds(new Set(((data ?? []) as { post_id: string }[]).map((row) => row.post_id)));
+    })();
+    return () => { alive = false; };
+  }, [viewer?.userId]);
+
+  async function toggleSave(postId: string) {
+    const userId = viewer?.userId;
+    if (!userId) { void navigate({ to: "/login" }); return; }
+    if (savingIds.has(postId)) return;
+    const wasSaved = savedIds.has(postId);
+    setSaveErrors((prev) => {
+      const next = { ...prev };
+      delete next[postId];
+      return next;
+    });
+    setSavingIds((prev) => new Set(prev).add(postId));
+    setSavedIds((prev) => {
+      const next = new Set(prev);
+      if (wasSaved) next.delete(postId); else next.add(postId);
+      return next;
+    });
+
+    const { error } = wasSaved
+      ? await supabase.from("saved_posts").delete().eq("user_id", userId).eq("post_id", postId).eq("post_type", "product")
+      : await supabase.from("saved_posts").insert({ user_id: userId, post_id: postId, post_type: "product" });
+
+    if (error) {
+      setSavedIds((prev) => {
+        const next = new Set(prev);
+        if (wasSaved) next.add(postId); else next.delete(postId);
+        return next;
+      });
+      setSaveErrors((prev) => ({ ...prev, [postId]: wasSaved ? "Couldn't remove from saved. Try again." : "Couldn't save. Try again." }));
+    }
+    setSavingIds((prev) => {
+      const next = new Set(prev);
+      next.delete(postId);
+      return next;
+    });
+  }
 
   // One RPC for every post on screen. The 20-vote floor is applied inside post_vote_split, so a
   // closed split arrives with its percentages already absent rather than hidden here.
@@ -477,30 +564,72 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             </div>
           ) : null}
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {filtered.map((post) => (
-              <ProductPostCard
-                key={post.id}
-                post={post}
-                isOwn={!!viewer && viewer.userId === post.userId}
-                onOpen={() => navigate({ to: "/tea-products/$postId", params: { postId: post.id } })}
-                onDelete={() => void deletePost(post.id)}
-                onQuote={() => openQuote(post.id)}
-                quotedBox={post.quotedPostId
-                  ? <TalkQuoteBox quoted={quoted.get(post.quotedPostId) ?? null} loaded={quotedLoaded} />
-                  : null}
-                voteBlock={
-                  <TalkVoteBlock
-                    split={splits.get(post.id) ?? emptySplit(post.id)}
-                    myVote={myVotes.get(post.id) ?? null}
-                    canVote={!!viewer && viewer.userId !== post.userId}
-                    disabledReason={viewer ? "You can't vote on your own post" : "Sign in to vote"}
-                    onVote={(v) => void vote(post.id, v)}
-                    onSignIn={viewer ? undefined : () => void navigate({ to: "/login" })}
-                    error={voteError?.postId === post.id ? voteError.message : null}
-                  />
-                }
-              />
-            ))}
+            {filtered.map((post) => {
+              const items = itemsByPost.get(post.id) ?? [];
+              const onOpen = () => navigate({ to: "/tea-products/$postId", params: { postId: post.id } });
+              if (post.postType === "look-tea" || post.photoUrls.length > 0) {
+                return (
+                  <div key={post.id}>
+                    <LookTeaCard
+                      variant="feed"
+                      post={{
+                        id: post.id,
+                        user_id: post.userId,
+                        username: post.authorUsername,
+                        avatar_url: post.authorAvatarUrl,
+                        skin_type: post.skinType,
+                        title: post.title,
+                        body: post.body,
+                        loved: post.loved,
+                        watch_out: post.watchOut,
+                        photo_urls: post.photoUrls,
+                        tag: post.tag,
+                        hashtags: post.hashtags,
+                        created_at: post.createdAt,
+                      }}
+                      items={items}
+                      authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}
+                      onOpen={onOpen}
+                      saved={savedIds.has(post.id)}
+                      onSave={() => void toggleSave(post.id)}
+                    />
+                    {saveErrors[post.id] && (
+                      <div role="alert" style={{ marginTop: 6, padding: "0 4px", fontSize: 13, color: CRIMSON }}>
+                        {saveErrors[post.id]}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+              return (
+                <ProductPostCard
+                  key={post.id}
+                  post={post}
+                  items={items}
+                  isOwn={!!viewer && viewer.userId === post.userId}
+                  onOpen={onOpen}
+                  onDelete={() => void deletePost(post.id)}
+                  onQuote={() => openQuote(post.id)}
+                  saved={savedIds.has(post.id)}
+                  onSave={() => void toggleSave(post.id)}
+                  saveError={saveErrors[post.id] ?? null}
+                  quotedBox={post.quotedPostId
+                    ? <TalkQuoteBox quoted={quoted.get(post.quotedPostId) ?? null} loaded={quotedLoaded} />
+                    : null}
+                  voteBlock={
+                    <TalkVoteBlock
+                      split={splits.get(post.id) ?? emptySplit(post.id)}
+                      myVote={myVotes.get(post.id) ?? null}
+                      canVote={!!viewer && viewer.userId !== post.userId}
+                      disabledReason={viewer ? "You can't vote on your own post" : "Sign in to vote"}
+                      onVote={(v) => void vote(post.id, v)}
+                      onSignIn={viewer ? undefined : () => void navigate({ to: "/login" })}
+                      error={voteError?.postId === post.id ? voteError.message : null}
+                    />
+                  }
+                />
+              );
+            })}
           </div>
         </section>
       </div>
@@ -558,9 +687,11 @@ function TeaProductsPage() {
 /* ---------- Post card ---------- */
 
 export function ProductPostCard({
-  post, isOwn, onOpen, onDelete, voteBlock = null, quotedBox = null, onQuote,
+  post, items = [], isOwn, onOpen, onDelete, voteBlock = null, quotedBox = null, onQuote,
+  saved = false, onSave, saveError = null,
 }: {
   post: ProductPost;
+  items?: LookTeaItem[];
   isOwn: boolean;
   onOpen?: () => void;
   onDelete?: () => void;
@@ -569,9 +700,17 @@ export function ProductPostCard({
   quotedBox?: React.ReactNode;
   /** Opens the composer quoting this post. Without it the action is disabled and says where quoting works. */
   onQuote?: () => void;
+  saved?: boolean;
+  onSave?: () => void;
+  saveError?: string | null;
 }) {
   const tagLabel = post.tag ? TAG_LABEL[post.tag] : null;
   const hasRoutine = post.steps.length > 0;
+  const singleItem = items.length === 1 ? items[0] : null;
+  const productMeta = [
+    post.usageDuration ? `used ${post.usageDuration}` : null,
+    singleItem?.is_pr ? "PR" : null,
+  ].filter((part): part is string => Boolean(part)).join(" · ") || null;
 
   return (
     <TalkPostCard
@@ -589,6 +728,8 @@ export function ProductPostCard({
       verdict={verdictStamp(post.verdict)}
       hook={post.headline}
       body={post.body}
+      loved={post.loved}
+      watchOut={post.watchOut}
       quoted={quotedBox}
       onOpen={onOpen}
       module={
@@ -598,7 +739,7 @@ export function ProductPostCard({
               name={post.product.name}
               brand={post.product.brand}
               imageUrl={post.product.image}
-              meta={post.usageDuration ? `used ${post.usageDuration}` : null}
+              meta={productMeta}
             />
           )}
           {hasRoutine && <TalkRoutineSteps steps={post.steps} total={post.steps.length} />}
@@ -610,14 +751,14 @@ export function ProductPostCard({
       details={[
         { label: "When to use", value: post.whenToUse ?? "" },
         { label: "How much", value: post.howMuch ?? "" },
-        { label: "Wish I knew before", value: post.watchOut ?? "", warning: true },
       ]}
       voteBlock={voteBlock}
       reply={{ key: "Reply", label: "Reply", disabled: true, title: "Replies open when commenting does" }}
       quote={onQuote
         ? { key: "Quote", label: "Quote", onClick: onQuote, title: "Quote this post in a post of your own" }
         : { key: "Quote", label: "Quote", disabled: true, title: "Open Product Talk to quote this post" }}
-      save={{ key: "Save", disabled: true, title: "Saving product posts isn't built yet" }}
+      save={{ key: "Save", active: saved, onClick: onSave, disabled: !onSave, title: onSave ? (saved ? "Saved" : "Save") : "Saving is available from the Product Talk feed" }}
+      error={saveError}
       share={{
         key: "Share",
         title: "Copy a link to this post",

@@ -10,6 +10,8 @@ import { MIN_TAGGED, isOpinionRow, opinionShares, aggregate } from "@/lib/opinio
 import { excerptStart, excerptTerms } from "@/lib/quoteExcerpt";
 import { buildShopButtons, fetchShopData, logOutboundClick } from "@/lib/retailerShop";
 import type { ShopButton } from "@/lib/retailerShop";
+import { LOOK_ITEM_COLS, mapLookTeaItem } from "@/components/LookTeaCard";
+import type { LookTeaItem } from "@/components/LookTeaCard";
 
 const DISCLOSURE_LABELS: Record<string, string> = {
   ad: "#ad",
@@ -178,12 +180,47 @@ function formatViewCount(value: number | null | undefined): string | null {
   return `${value}`;
 }
 
+async function loadProductTea(productId: string) {
+  const [postResult, linkedResult] = await Promise.all([
+    (supabase as any).from("product_posts").select("*").eq("product_id", productId).order("agree_count", { ascending: false }),
+    supabase.from("product_post_items").select("post_id").eq("product_id", productId),
+  ]);
+  const posts: any[] = postResult.error ? [] : postResult.data ?? [];
+  const linkedIds = [...new Set((linkedResult.data ?? []).map((row) => row.post_id))];
+  let looks: any[] = [];
+  let looksError = linkedResult.error ? "Couldn't load looks with this product." : null;
+  if (!linkedResult.error && linkedIds.length) {
+    const result = await (supabase as any).from("product_posts").select("*")
+      .in("id", linkedIds).eq("post_type", "look-tea")
+      .order("created_at", { ascending: false }).limit(12);
+    if (result.error) looksError = "Couldn't load looks with this product.";
+    else looks = result.data ?? [];
+  }
+  const items: Record<string, LookTeaItem[]> = {};
+  const postIds = [...new Set([...posts, ...looks].map((post) => post.id as string))];
+  if (postIds.length) {
+    const result = await supabase.from("product_post_items").select(LOOK_ITEM_COLS + ", post_id")
+      .in("post_id", postIds).order("position");
+    if (!result.error) {
+      for (const row of (result.data ?? []) as any[]) {
+        (items[row.post_id] ??= []).push(mapLookTeaItem(row));
+      }
+    }
+  }
+  return { posts, looks, items, looksError, postsError: postResult.error ? "Couldn't load posts about this product." : null };
+}
+
 function ProductPage() {
   const { id } = Route.useParams();
   const [pageTab, setPageTab] = useState<"product" | "tea">("product");
   const [teaPosts, setTeaPosts] = useState<any[]>([]);
+  const [teaLooks, setTeaLooks] = useState<any[]>([]);
+  const [teaItems, setTeaItems] = useState<Record<string, LookTeaItem[]>>({});
+  const [teaLooksError, setTeaLooksError] = useState<string | null>(null);
+  const [teaPostsError, setTeaPostsError] = useState<string | null>(null);
+  const [teaReload, setTeaReload] = useState(0);
   const [teaFilter, setTeaFilter] = useState<string>("all");
-  const [, setTeaLoading] = useState(false);
+  const [teaLoading, setTeaLoading] = useState(true);
 
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { from?: string; postId?: string } | undefined;
@@ -268,19 +305,25 @@ function ProductPage() {
   useEffect(() => {
     let cancelled = false;
     setTeaLoading(true);
-    (supabase as any)
-      .from("product_posts")
-      .select("*")
-      .eq("product_id", id)
-      .order("agree_count", { ascending: false })
-      .then(({ data }: any) => {
+    loadProductTea(id)
+      .then(({ posts, looks, items, looksError, postsError }) => {
         if (!cancelled) {
-          setTeaPosts(data ?? []);
+          setTeaPosts(posts);
+          setTeaLooks(looks);
+          setTeaItems(items);
+          setTeaLooksError(looksError);
+          setTeaPostsError(postsError);
+          setTeaLoading(false);
+        }
+      }).catch(() => {
+        if (!cancelled) {
+          setTeaPostsError("Couldn't load posts about this product.");
+          setTeaLooksError("Couldn't load looks with this product.");
           setTeaLoading(false);
         }
       });
     return () => { cancelled = true; };
-  }, [id]);
+  }, [id, teaReload]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -761,19 +804,17 @@ function ProductPage() {
         {pageTab === "tea" && (
           <TeaTab
             posts={teaPosts}
+            looks={teaLooks}
+            items={teaItems}
+            loading={teaLoading}
+            looksError={teaLooksError}
+            postsError={teaPostsError}
             filter={teaFilter}
             setFilter={setTeaFilter}
             userSkinType={userSkinType}
             userId={userId}
             productId={id}
-            onPostAdded={() => {
-              (supabase as any)
-                .from("product_posts")
-                .select("*")
-                .eq("product_id", id)
-                .order("agree_count", { ascending: false })
-                .then(({ data }: any) => setTeaPosts(data ?? []));
-            }}
+            onPostAdded={() => setTeaReload((value) => value + 1)}
             navigate={navigate}
           />
         )}
@@ -1319,9 +1360,14 @@ function ActionBtn({ Icon, label, onClick, active, disabled }: { Icon: Component
 }
 
 function TeaTab({
-  posts, filter, setFilter, userSkinType, userId, productId, onPostAdded, navigate,
+  posts, looks, items, loading, looksError, postsError, filter, setFilter, userSkinType, userId, productId, onPostAdded, navigate,
 }: {
   posts: any[];
+  looks: any[];
+  items: Record<string, LookTeaItem[]>;
+  loading: boolean;
+  looksError: string | null;
+  postsError: string | null;
   filter: string;
   setFilter: (f: string) => void;
   userSkinType: string | null;
@@ -1345,6 +1391,9 @@ function TeaTab({
   const [formBody, setFormBody] = useState("");
   const [formVerdict, setFormVerdict] = useState("");
   const [formDuration, setFormDuration] = useState("");
+  const [formLoved, setFormLoved] = useState("");
+  const [formWatchOut, setFormWatchOut] = useState("");
+  const [formIsPr, setFormIsPr] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -1376,7 +1425,7 @@ function TeaTab({
 
   async function handleSubmit() {
     if (!userId) { navigate({ to: "/login" }); return; }
-    if (!formBody.trim()) return;
+    if (!formBody.trim() || submitting) return;
     setSubmitting(true);
     setSubmitError(null);
     const { data: profile } = await (supabase as any)
@@ -1384,7 +1433,7 @@ function TeaTab({
       .select("username, avatar_url, skin_type")
       .eq("user_id", userId)
       .maybeSingle();
-    const { error } = await (supabase as any).from("product_posts").insert({
+    const { data: insertedPost, error } = await (supabase as any).from("product_posts").insert({
       product_id: productId,
       user_id: userId,
       username: profile?.username ?? null,
@@ -1394,24 +1443,59 @@ function TeaTab({
       body: formBody.trim(),
       verdict: formVerdict || null,
       usage_duration: formDuration.trim() || null,
+      loved: formLoved.trim() || null,
+      watch_out: formWatchOut.trim() || null,
       photo_urls: [],
       agree_count: 0,
-    });
-    setSubmitting(false);
+    }).select("id").single();
     // The form stays open with what was typed when the insert fails; it only closes on a real write.
-    if (error) { setSubmitError(`Couldn't post: ${error.message}`); return; }
+    if (error || !insertedPost?.id) {
+      setSubmitting(false);
+      setSubmitError(`Couldn't post: ${error?.message ?? "the post could not be created"}`);
+      return;
+    }
+    if (formVerdict) {
+      const { error: itemsError } = await supabase.from("product_post_items").insert({
+        post_id: insertedPost.id, position: 1, product_id: productId, verdict: formVerdict, is_pr: formIsPr,
+      });
+      if (itemsError) {
+        await (supabase as any).from("product_posts").delete().eq("id", insertedPost.id).eq("user_id", userId);
+        setSubmitting(false);
+        setSubmitError(`Couldn't post: ${itemsError.message}`);
+        return;
+      }
+    }
+    setSubmitting(false);
     setShowForm(false);
     setFormHeadline(""); setFormBody(""); setFormVerdict(""); setFormDuration("");
+    setFormLoved(""); setFormWatchOut(""); setFormIsPr(false);
     onPostAdded();
   }
 
   return (
     <div>
+      <section className="p-4 border-b border-brand-border">
+        <h2 className="text-[13px] font-semibold text-brand-espresso mb-3">Looks with this product</h2>
+        {loading ? <div role="status" className="text-[13px] text-brand-muted">Loading looks…</div>
+          : looksError ? <div role="alert" className="text-[13px] text-brand-crimson">{looksError}</div>
+          : looks.length === 0 ? <div className="text-[13px] text-brand-muted">No looks with this product yet.</div>
+          : <div className="grid grid-cols-3 gap-2">
+            {looks.map((look) => {
+              const photoUrl = Array.isArray(look.photo_urls) ? look.photo_urls[0] : null;
+              return <Link key={look.id} to="/tea-products/$postId" params={{ postId: look.id }}
+                aria-label={look.title ? `Open look: ${look.title}` : "Open look"}
+                className="block aspect-[4/5] min-h-[44px] rounded-lg overflow-hidden bg-brand-border">
+                {photoUrl ? <img src={photoUrl} alt={look.title || ""} loading="lazy" width={400} height={500} className="w-full h-full object-cover" />
+                  : <div className="h-full p-2 flex items-center justify-center text-[13px] text-brand-espresso">{look.title || "No photo"}</div>}
+              </Link>;
+            })}
+          </div>}
+      </section>
       <div className="px-4 py-3 border-b border-brand-border flex items-center justify-between">
         <span className="text-xs text-brand-muted">{posts.length} posts about this product</span>
         <button
           onClick={() => (userId ? setShowForm(true) : navigate({ to: "/login" }))}
-          className="bg-brand-espresso text-brand-cream border-none rounded-[20px] px-3.5 py-[7px] text-[11px] font-semibold cursor-pointer font-[inherit] flex items-center gap-1"
+          className="bg-brand-espresso text-brand-cream border-none rounded-[20px] px-3.5 py-[7px] min-h-[44px] text-[13px] font-semibold cursor-pointer font-[inherit] flex items-center gap-1"
         >
           Post tea
         </button>
@@ -1446,12 +1530,26 @@ function TeaTab({
             className="w-full px-3 py-[9px] border border-brand-border rounded-lg text-[13px] font-[inherit] mb-2 box-border resize-none bg-card text-brand-espresso" />
           <input placeholder="How long have you used it? (e.g. 3 months)" value={formDuration} onChange={(e) => setFormDuration(e.target.value)}
             className="w-full px-3 py-[9px] border border-brand-border rounded-lg text-[13px] font-[inherit] mb-2 box-border bg-card text-brand-espresso" />
+          <label className="block text-[13px] font-medium text-brand-espresso mb-2">
+            Loved <span className="font-normal text-brand-muted">(optional)</span>
+            <textarea placeholder="What actually worked" maxLength={280} value={formLoved} onChange={(e) => setFormLoved(e.target.value)} rows={2}
+              className="mt-1 w-full px-3 py-[9px] border border-brand-border rounded-lg text-[13px] font-normal font-[inherit] box-border resize-none bg-card text-brand-espresso" />
+          </label>
+          <label className="block text-[13px] font-medium text-brand-crimson mb-2">
+            Watch out <span className="font-normal text-brand-muted">(optional)</span>
+            <textarea placeholder="What didn't, or who it won't suit" maxLength={280} value={formWatchOut} onChange={(e) => setFormWatchOut(e.target.value)} rows={2}
+              className="mt-1 w-full px-3 py-[9px] border border-brand-border rounded-lg text-[13px] font-normal font-[inherit] box-border resize-none bg-card text-brand-espresso" />
+          </label>
+          <button type="button" aria-pressed={formIsPr} onClick={() => setFormIsPr((value) => !value)}
+            className={`min-h-[44px] rounded-[20px] px-3 text-[13px] cursor-pointer font-[inherit] border mb-3 ${formIsPr ? "bg-brand-crimson/10 text-brand-crimson border-brand-crimson" : "bg-transparent text-brand-espresso border-brand-border"}`}>
+            PR / gifted{formIsPr ? " · On" : " · Off"}
+          </button>
           <div className="flex gap-1.5 flex-wrap mb-3">
             {VERDICTS.map((v) => (
               <button
                 key={v}
                 onClick={() => setFormVerdict(v === formVerdict ? "" : v)}
-                className={`rounded-[20px] px-[11px] py-[5px] text-[11px] cursor-pointer font-[inherit] border ${
+                className={`rounded-[20px] min-h-[44px] px-[11px] py-[5px] text-[13px] cursor-pointer font-[inherit] border ${
                   formVerdict === v
                     ? "bg-brand-crimson/10 text-brand-crimson border-brand-crimson font-semibold"
                     : "bg-transparent text-brand-espresso border-brand-border font-normal"
@@ -1471,7 +1569,9 @@ function TeaTab({
         </div>
       )}
 
-      {filtered.length === 0 ? (
+      {loading ? <div role="status" className="p-4 text-[13px] text-brand-muted">Loading posts…</div>
+        : postsError ? <div role="alert" className="p-4 text-[13px] text-brand-crimson">{postsError}</div>
+        : filtered.length === 0 ? (
         <div className="px-4 py-10 text-center">
           <div className="text-[13px] text-brand-muted">No posts yet{filter !== "all" ? " for this skin type" : ""}.</div>
           <div className="text-xs text-brand-muted mt-1">Be the first to post your tea.</div>
@@ -1543,6 +1643,15 @@ function TeaTab({
                   <div className="text-[13px] font-semibold text-brand-espresso mb-1 leading-[1.3]">{post.headline}</div>
                 )}
                 <div className="text-xs text-brand-espresso leading-[1.6]">{post.body}</div>
+                {(post.loved?.trim() || post.watch_out?.trim()) && (
+                  <div className="mt-3 space-y-1 text-[13px] text-brand-espresso whitespace-pre-line">
+                    {post.loved?.trim() && <div><span className="font-medium">Loved:</span> {post.loved}</div>}
+                    {post.watch_out?.trim() && <div><span className="font-medium text-brand-crimson">Watch out:</span> {post.watch_out}</div>}
+                  </div>
+                )}
+                {(items[post.id] ?? []).some((item) => item.product_id === productId && item.is_pr) && (
+                  <div className="mt-2 text-[13px] font-medium text-brand-muted">PR</div>
+                )}
                 {post.verdict && (
                   <div className="mt-2">
                     <span className="text-[10px] bg-brand-crimson/10 text-brand-crimson px-[9px] py-[3px] rounded-[20px] font-medium">{post.verdict}</span>

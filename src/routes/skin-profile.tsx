@@ -1140,6 +1140,9 @@ function SavedTab({ userId }: { userId: string | null }) {
   const [savedClinics, setSavedClinics] = useState<Array<{ id: string; name: string; neighborhood: string | null; best_for: string[] | null; photos: unknown; category: string | null; }>>([]);
   const [savedPosts, setSavedPosts] = useState<UserPost[]>([]);
   const [savedPostsError, setSavedPostsError] = useState(false);
+  // Sub-tab inside Saved Posts. null = not chosen yet: the default is Looks when the person has at least one
+  // saved look, otherwise Posts. The list arrives after mount, so the default is derived, not set in useState.
+  const [savedView, setSavedView] = useState<"looks" | "posts" | null>(null);
 
   useEffect(() => {
     if (!userId) { setLoadingProducts(false); return; }
@@ -1176,6 +1179,12 @@ function SavedTab({ userId }: { userId: string | null }) {
   const items = active === "Recently Saved"
     ? flatSaved
     : flatSaved.filter(s => (s.subcategory ?? s.category) === active);
+
+  // Saved Looks (Look Tea posts, photo-first) and everything else (Treatment Talk, Surgery Talk and product-text
+  // saves), which keeps the rows this section has always shown.
+  const savedLooks = savedPosts.filter((p) => p.isLook === true);
+  const savedOtherPosts = savedPosts.filter((p) => p.isLook !== true);
+  const savedViewNow = savedView ?? (savedLooks.length > 0 ? "looks" : "posts");
 
   const removeSaved = async (rowId: string) => {
     setSavedProducts(rows => rows.filter(r => r.id !== rowId));
@@ -1291,19 +1300,59 @@ function SavedTab({ userId }: { userId: string | null }) {
         </div>
       )}
 
-      {/* Section 3 — Saved Posts: Treatment Talk saves (saved_posts) and Surgery Talk saves (surgery_saves), each with its
-          post's content. The section always renders; with nothing saved it says so. */}
+      {/* Section 3 — Saved Posts: saved Product Talk posts (saved_posts, post_type 'product', 2026-12-06), Treatment
+          Talk saves (saved_posts, post_type 'treatment') and Surgery Talk saves (surgery_saves), each with its post's
+          content. The section always renders; with nothing saved it says so. Looks (photo-first) and Posts (the rows
+          this section has always shown) are two views of the same list. */}
       <CrimsonLabel>Saved Posts</CrimsonLabel>
       {savedPostsError ? (
         <div style={{ fontSize: 12, color: C.bad, background: C.badBg, borderRadius: 10, padding: "12px 14px", fontWeight: 600 }}>
           Couldn't load your saved posts. Reload the page to try again.
         </div>
-      ) : savedPosts.length === 0 ? (
-        <div style={{ fontSize: 12, color: C.textLight, textAlign: "center", padding: "20px 10px", border: `0.5px dashed ${C.border}`, borderRadius: 10 }}>
-          No saved posts yet. Tap the bookmark on a Treatment Talk or Surgery Talk post to save it.
-        </div>
       ) : (
-        <UserPostList posts={savedPosts} />
+        <>
+          <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+            {([{ id: "looks", label: "Looks" }, { id: "posts", label: "Posts" }] as const).map((t) => {
+              const on = savedViewNow === t.id;
+              return (
+                <button key={t.id} type="button" onClick={() => setSavedView(t.id)}
+                  style={{ background: on ? "#1C0A00" : "#FFFFFF", color: on ? "#FFFCF8" : C.textMid, border: on ? "none" : "0.5px solid #E8DDD4", borderRadius: 99, padding: "10px 16px", minHeight: 44, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {savedViewNow === "looks" ? (
+            savedLooks.length === 0 ? (
+              <div style={{ fontSize: 13, color: C.textLight, textAlign: "center", padding: "20px 10px", border: `0.5px dashed ${C.border}`, borderRadius: 10 }}>
+                No saved looks yet. Tap Save look on any Look Tea.
+              </div>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+                {savedLooks.map((p) => (
+                  <Link key={p.key} to={p.href as any} style={{ display: "block", textDecoration: "none", color: C.ink }}>
+                    {p.photoUrl ? (
+                      <div style={{ aspectRatio: "4 / 5", borderRadius: 8, overflow: "hidden", background: "#F5F0EB" }}>
+                        <img src={p.photoUrl} alt={p.title} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                      </div>
+                    ) : (
+                      <div style={{ aspectRatio: "4 / 5", borderRadius: 8, background: "#F5F0EB", padding: 8, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
+                        <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.35, color: C.ink, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 5, WebkitBoxOrient: "vertical" }}>{p.title}</span>
+                      </div>
+                    )}
+                  </Link>
+                ))}
+              </div>
+            )
+          ) : savedOtherPosts.length === 0 ? (
+            <div style={{ fontSize: 13, color: C.textLight, textAlign: "center", padding: "20px 10px", border: `0.5px dashed ${C.border}`, borderRadius: 10 }}>
+              No saved posts yet. Tap the bookmark on a Treatment Talk or Surgery Talk post to save it.
+            </div>
+          ) : (
+            <UserPostList posts={savedOtherPosts} />
+          )}
+        </>
       )}
     </>
   );

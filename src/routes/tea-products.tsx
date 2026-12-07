@@ -93,6 +93,7 @@ type TaggedProduct = {
   name: string;
   brand: string;
   image?: string;
+  shadeName?: string | null;
 };
 
 /** One row of public.product_posts, with the product it names joined in. */
@@ -155,7 +156,7 @@ export function mapProductPost(row: any): ProductPost {
   };
 }
 
-type ComposeStage = "type" | "skin-tea" | "spill";
+type ComposeStage = "type" | "skin-tea" | "look-tea" | "spill";
 type SkinTeaMode = "single" | "routine";
 
 type ComposeStep = {
@@ -187,15 +188,8 @@ const PROMPTS = [
 const COMPOSE_TAGS = TAGS.filter((t): t is { key: TagKey; label: string } => t.key !== "all");
 
 /* ---------- Photo uploads ----------
-
-   There is no storage bucket for post photos, and the composer's old picker produced
-   blob: URLs, which mean nothing once they are stored and nothing to anyone else. So no
-   photo is written. Look Tea's whole point is the face photo, so that type stays closed
-   with a notice rather than opening a form that would post a look with no look; Skin Tea
-   and Spill say that uploads are not open and post the writing, which is what
-   Treatment Talk already does. Remove this block in the same change that adds the bucket. */
-const PHOTO_UPLOAD_ENABLED = false;
-const PHOTO_NOTICE = "Photo uploads aren't open yet. Your written post can go up now.";
+   Photos upload to post-photos under the signed-in user's own folder. Object URLs are
+   preview-only; only the bucket's public URL is ever written to product_posts. */
 
 /* ---------- Viewer — the signed-in profile a new post belongs to ---------- */
 
@@ -267,7 +261,7 @@ function useProductSearch(term: string): ProductSearchState {
     const timer = window.setTimeout(async () => {
       const { data, error } = await supabase
         .from("products")
-        .select("id, name, brand, image_url")
+        .select("id, name, brand, image_url, shade_name")
         .eq("is_active", true)
         .or(`name.ilike.%${query}%,brand.ilike.%${query}%`)
         .limit(10);
@@ -278,12 +272,13 @@ function useProductSearch(term: string): ProductSearchState {
         setStatus("done");
         return;
       }
-      const rows = (data ?? []) as { id: string; name: string; brand: string | null; image_url: string | null }[];
+      const rows = (data ?? []) as { id: string; name: string; brand: string | null; image_url: string | null; shade_name: string | null }[];
       setResults(rows.map((p) => ({
         id: p.id,
         name: p.name,
         brand: p.brand ?? "",
         image: p.image_url ?? undefined,
+        shadeName: p.shade_name,
       })));
       setStatus("done");
     }, 250);
@@ -643,7 +638,7 @@ export function ProductPostCard({
    which would unmount inputs on every keystroke. */
 
 const FIELD_LABEL: React.CSSProperties = {
-  fontSize: 11, fontWeight: 500, color: CAPTION, textTransform: "uppercase",
+  fontSize: 13, fontWeight: 500, color: CAPTION, textTransform: "uppercase",
   letterSpacing: "0.08em", marginBottom: 8,
 };
 
@@ -653,16 +648,13 @@ const INPUT_STYLE: React.CSSProperties = {
   fontFamily: SANS, boxSizing: "border-box", minHeight: 44,
 };
 
-function TextHashtagBlock({
-  text, setText, hashtags, setHashtags, hashtagInput, setHashtagInput, placeholder,
+function HashtagBlock({
+  hashtags, setHashtags, hashtagInput, setHashtagInput,
 }: {
-  text: string;
-  setText: React.Dispatch<React.SetStateAction<string>>;
   hashtags: string[];
   setHashtags: React.Dispatch<React.SetStateAction<string[]>>;
   hashtagInput: string;
   setHashtagInput: React.Dispatch<React.SetStateAction<string>>;
-  placeholder: string;
 }) {
   const addHashtag = () => {
     const tag = hashtagInput.trim().replace(/^#/, "");
@@ -673,13 +665,6 @@ function TextHashtagBlock({
   };
   return (
     <>
-      <div style={FIELD_LABEL}>Your take</div>
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={placeholder}
-        style={{ ...INPUT_STYLE, minHeight: 96, resize: "none", lineHeight: 1.6, marginBottom: 8 }}
-      />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
         {hashtags.map((tag) => (
           <div key={tag} style={{ display: "flex", alignItems: "center", gap: 4, background: WARM_WHITE, border: CARD_BORDER, borderRadius: 999, padding: "3px 9px" }}>
@@ -688,7 +673,7 @@ function TextHashtagBlock({
               type="button"
               onClick={() => setHashtags((prev) => prev.filter((t) => t !== tag))}
               aria-label={`Remove ${tag}`}
-              style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: 0 }}
+              style={{ background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", minWidth: 44, minHeight: 44, padding: 0 }}
             >
               <X size={12} color={CAPTION} />
             </button>
@@ -715,14 +700,40 @@ function TextHashtagBlock({
   );
 }
 
+function TextHashtagBlock({
+  text, setText, hashtags, setHashtags, hashtagInput, setHashtagInput, placeholder,
+}: {
+  text: string;
+  setText: React.Dispatch<React.SetStateAction<string>>;
+  hashtags: string[];
+  setHashtags: React.Dispatch<React.SetStateAction<string[]>>;
+  hashtagInput: string;
+  setHashtagInput: React.Dispatch<React.SetStateAction<string>>;
+  placeholder: string;
+}) {
+  return (
+    <>
+      <div style={FIELD_LABEL}>Your take</div>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={placeholder}
+        style={{ ...INPUT_STYLE, minHeight: 96, resize: "none", lineHeight: 1.6, marginBottom: 8 }}
+      />
+      <HashtagBlock hashtags={hashtags} setHashtags={setHashtags} hashtagInput={hashtagInput} setHashtagInput={setHashtagInput} />
+    </>
+  );
+}
+
 function ProductSearch({
-  search, setSearch, searchResults, searchStatus, onSelect,
+  search, setSearch, searchResults, searchStatus, onSelect, onAddByName,
 }: {
   search: string;
   setSearch: React.Dispatch<React.SetStateAction<string>>;
   searchResults: TaggedProduct[];
   searchStatus: ProductSearchState["status"];
   onSelect: (p: TaggedProduct) => void;
+  onAddByName?: (name: string) => void;
 }) {
   return (
     <div>
@@ -739,6 +750,16 @@ function ProductSearch({
       {searchStatus === "done" && searchResults.length === 0 && (
         <div style={{ marginTop: 6, fontSize: 13, color: CAPTION, padding: "0 4px" }}>
           No products match that search.
+          {onAddByName && search.trim() && (
+            <button
+              type="button"
+              onClick={() => onAddByName(search.trim())}
+              style={{ display: "block", width: "100%", marginTop: 8, minHeight: 44, background: "#fff", color: ESPRESSO, border: CARD_BORDER, borderRadius: 10, padding: "10px 12px", textAlign: "left", fontSize: 13, cursor: "pointer", fontFamily: SANS }}
+            >
+              Add by name: {search.trim()}
+              <span style={{ display: "block", color: CAPTION, marginTop: 3 }}>Not on Skintea yet</span>
+            </button>
+          )}
         </div>
       )}
       {searchResults.length > 0 && (
@@ -866,15 +887,131 @@ function VerdictPicker({
   );
 }
 
-/** Photo uploads are not open. The slot stays on screen and says so, instead of a picker that drops what it takes. */
-function PhotoNotice() {
-  if (PHOTO_UPLOAD_ENABLED) return null;
+type ComposePhoto = {
+  id: string;
+  previewUrl: string;
+  publicUrl: string;
+};
+
+type LookItem = {
+  id: string;
+  product: TaggedProduct | null;
+  freeName: string | null;
+  shade: string;
+  verdict: string | null;
+  isPr: boolean;
+  pinX: number | null;
+  pinY: number | null;
+};
+
+function PhotoUploadField({
+  label, required = false, photos, max, uploading, error, onFiles, onRemove, renderMain,
+}: {
+  label: string;
+  required?: boolean;
+  photos: ComposePhoto[];
+  max: number;
+  uploading: boolean;
+  error: string | null;
+  onFiles: (files: File[]) => void;
+  onRemove: (id: string) => void;
+  renderMain?: (photo: ComposePhoto) => React.ReactNode;
+}) {
+  const inputId = React.useId();
+  const full = photos.length >= max;
   return (
     <div style={{ marginBottom: 14 }}>
-      <div style={FIELD_LABEL}>Photo</div>
-      <div style={{ border: `1px dashed ${BORDER}`, background: WARM_WHITE, borderRadius: 10, padding: "12px 13px", fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
-        {PHOTO_NOTICE}
-      </div>
+      <label htmlFor={inputId} style={{ ...FIELD_LABEL, display: "block" }}>
+        {label}{required ? " — required" : " — optional"}
+      </label>
+      <input
+        id={inputId}
+        type="file"
+        accept=".jpg,.jpeg,.png,.webp,.heic,image/jpeg,image/png,image/webp,image/heic"
+        multiple={max > 1}
+        disabled={uploading || (full && max > 1)}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.currentTarget.value = "";
+          if (files.length) onFiles(files);
+        }}
+        style={{ position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden", clipPath: "inset(50%)" }}
+      />
+      <label
+        htmlFor={inputId}
+        aria-disabled={uploading || (full && max > 1)}
+        style={{ display: "inline-flex", alignItems: "center", gap: 6, background: NEUTRAL_FILL, borderRadius: 999, minHeight: 44, padding: "0 16px", fontSize: 13, color: ESPRESSO, cursor: uploading || (full && max > 1) ? "not-allowed" : "pointer", fontFamily: SANS }}
+      >
+        <Plus size={14} color={ESPRESSO} /> {photos.length ? (max === 1 ? "Replace photo" : "Add photos") : "Choose photo"}{max > 1 ? ` (${photos.length}/${max})` : ""}
+      </label>
+      {uploading && <div role="status" style={{ marginTop: 8, fontSize: 13, color: CAPTION }}>Uploading…</div>}
+      {error && <div role="alert" style={{ marginTop: 8, fontSize: 13, color: CRIMSON }}>{error}</div>}
+      {renderMain && photos[0] ? renderMain(photos[0]) : (
+        photos.length > 0 && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 10 }}>
+            {photos.map((photo, index) => (
+              <div key={photo.id} style={{ position: "relative", borderRadius: 10, overflow: "hidden", border: CARD_BORDER }}>
+                <img src={photo.previewUrl} alt={`Selected upload ${index + 1}`} style={{ display: "block", width: "100%", aspectRatio: "1", objectFit: "cover" }} />
+                <button
+                  type="button"
+                  onClick={() => onRemove(photo.id)}
+                  aria-label={`Remove photo ${index + 1}`}
+                  style={{ position: "absolute", top: 4, right: 4, minWidth: 44, minHeight: 44, border: "none", borderRadius: "50%", background: WARM_WHITE, color: ESPRESSO, cursor: "pointer" }}
+                >
+                  <X size={16} style={{ margin: "auto" }} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+function PrToggle({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={value}
+      onClick={() => onChange(!value)}
+      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", minHeight: 44, padding: "8px 0", background: "none", border: "none", color: ESPRESSO, fontSize: 13, cursor: "pointer", fontFamily: SANS }}
+    >
+      <span>PR / gifted</span>
+      <span aria-hidden="true" style={{ width: 40, height: 24, borderRadius: 999, padding: 3, background: value ? ESPRESSO : BORDER, boxSizing: "border-box" }}>
+        <span style={{ display: "block", width: 18, height: 18, borderRadius: "50%", background: WARM_WHITE, transform: value ? "translateX(16px)" : "translateX(0)" }} />
+      </span>
+    </button>
+  );
+}
+
+function LovedField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={FIELD_LABEL}>Loved — optional</div>
+      <textarea
+        value={value}
+        maxLength={280}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="What actually worked"
+        style={{ ...INPUT_STYLE, minHeight: 88, resize: "vertical", lineHeight: 1.6 }}
+      />
+    </div>
+  );
+}
+
+function WatchOutField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ ...FIELD_LABEL, color: CRIMSON }}>Watch out — optional</div>
+      <textarea
+        value={value}
+        maxLength={280}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="What didn't, or who it won't suit"
+        style={{ ...INPUT_STYLE, minHeight: 88, resize: "vertical", lineHeight: 1.6 }}
+      />
     </div>
   );
 }
@@ -903,9 +1040,9 @@ function StepBuilder({
         <div style={{ display: "flex", flexDirection: "column", gap: 7, marginBottom: 10 }}>
           {steps.map((step, i) => (
             <div key={step.id} style={{ display: "flex", alignItems: "center", gap: 9, background: "#fff", border: CARD_BORDER, borderRadius: 10, padding: "9px 11px" }}>
-              <div style={{ width: 22, height: 22, borderRadius: "50%", border: `1px solid ${ESPRESSO}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: ESPRESSO, flexShrink: 0 }}>{i + 1}</div>
+              <div style={{ width: 26, height: 26, borderRadius: "50%", border: `1px solid ${ESPRESSO}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: ESPRESSO, flexShrink: 0 }}>{i + 1}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 11, color: CAPTION, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 2 }}>{step.label}</div>
+                <div style={{ fontSize: 13, color: CAPTION, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 2 }}>{step.label}</div>
                 <input
                   value={step.product}
                   onChange={(e) => updateStepProduct(step.id, e.target.value)}
@@ -953,6 +1090,103 @@ function StepBuilder({
   );
 }
 
+function LookItemsBuilder({
+  items, selectedItemId, onSelectItem, onChange, onRemove, onMove,
+  search, setSearch, searchResults, searchStatus, onSelectProduct, onAddByName,
+  showSearch, setShowSearch,
+}: {
+  items: LookItem[];
+  selectedItemId: string | null;
+  onSelectItem: (id: string) => void;
+  onChange: (id: string, patch: Partial<LookItem>) => void;
+  onRemove: (id: string) => void;
+  onMove: (id: string, direction: -1 | 1) => void;
+  search: string;
+  setSearch: React.Dispatch<React.SetStateAction<string>>;
+  searchResults: TaggedProduct[];
+  searchStatus: ProductSearchState["status"];
+  onSelectProduct: (product: TaggedProduct) => void;
+  onAddByName: (name: string) => void;
+  showSearch: boolean;
+  setShowSearch: React.Dispatch<React.SetStateAction<boolean>>;
+}) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={FIELD_LABEL}>Products — 1 to 12, verdict required</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {items.map((item, index) => {
+          const name = item.product?.name ?? item.freeName ?? "";
+          const selected = selectedItemId === item.id;
+          return (
+            <div key={item.id} style={{ background: "#fff", border: `1px solid ${selected ? CRIMSON : BORDER}`, borderRadius: 12, padding: "10px 12px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={`Select product ${index + 1} for its photo pin`}
+                  onClick={() => onSelectItem(item.id)}
+                  style={{ flex: 1, minWidth: 0, minHeight: 44, display: "flex", alignItems: "center", gap: 9, padding: 0, background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS }}
+                >
+                  <span style={{ width: 26, height: 26, borderRadius: "50%", background: ESPRESSO, color: WARM_WHITE, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, flexShrink: 0 }}>{index + 1}</span>
+                  {item.product?.image && <img src={item.product.image} alt="" style={{ width: 38, height: 38, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} />}
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "block", fontSize: 13, fontWeight: 500, color: ESPRESSO }}>{name}</span>
+                    <span style={{ display: "block", fontSize: 13, color: CAPTION }}>{item.product?.brand ?? "Not on Skintea yet"}</span>
+                  </span>
+                </button>
+                <button type="button" disabled={index === 0} onClick={() => onMove(item.id, -1)} aria-label={`Move ${name} up`} style={{ minWidth: 44, minHeight: 44, background: "none", border: "none", color: index === 0 ? DISABLED : ESPRESSO, fontSize: 13, cursor: index === 0 ? "not-allowed" : "pointer", fontFamily: SANS }}>Up</button>
+                <button type="button" disabled={index === items.length - 1} onClick={() => onMove(item.id, 1)} aria-label={`Move ${name} down`} style={{ minWidth: 44, minHeight: 44, background: "none", border: "none", color: index === items.length - 1 ? DISABLED : ESPRESSO, fontSize: 13, cursor: index === items.length - 1 ? "not-allowed" : "pointer", fontFamily: SANS }}>Down</button>
+                <button type="button" onClick={() => onRemove(item.id)} aria-label={`Remove ${name}`} style={{ minWidth: 44, minHeight: 44, background: "none", border: "none", color: CAPTION, cursor: "pointer" }}><X size={16} style={{ margin: "auto" }} /></button>
+              </div>
+              <input
+                value={item.shade}
+                maxLength={80}
+                onChange={(e) => onChange(item.id, { shade: e.target.value })}
+                placeholder="Shade — optional"
+                aria-label={`Shade for ${name}`}
+                style={{ ...INPUT_STYLE, margin: "8px 0 10px" }}
+              />
+              <div style={{ ...FIELD_LABEL, marginBottom: 6 }}>Verdict — required</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {PRODUCT_VERDICTS.map((option) => {
+                  const on = item.verdict === option;
+                  const tone = NEGATIVE_VERDICTS.has(option) ? CRIMSON : ESPRESSO;
+                  return (
+                    <button
+                      type="button"
+                      key={option}
+                      aria-pressed={on}
+                      onClick={() => onChange(item.id, { verdict: on ? null : option })}
+                      style={{ fontSize: 13, minHeight: 44, padding: "0 12px", borderRadius: 999, cursor: "pointer", fontFamily: SANS, background: on ? tone : WARM_WHITE, color: on ? WARM_WHITE : tone, border: `1px solid ${on ? tone : BORDER}` }}
+                    >
+                      {option}
+                    </button>
+                  );
+                })}
+              </div>
+              <PrToggle value={item.isPr} onChange={(isPr) => onChange(item.id, { isPr })} />
+            </div>
+          );
+        })}
+      </div>
+      {showSearch ? (
+        <div style={{ marginTop: 10 }}>
+          <ProductSearch search={search} setSearch={setSearch} searchResults={searchResults} searchStatus={searchStatus} onSelect={onSelectProduct} onAddByName={onAddByName} />
+          <button type="button" onClick={() => { setShowSearch(false); setSearch(""); }} style={{ minHeight: 44, marginTop: 6, padding: "0 12px", background: "none", border: "none", color: CAPTION, fontSize: 13, cursor: "pointer", fontFamily: SANS }}>Cancel product search</button>
+        </div>
+      ) : items.length < 12 ? (
+        <button
+          type="button"
+          onClick={() => setShowSearch(true)}
+          style={{ display: "flex", alignItems: "center", gap: 6, background: NEUTRAL_FILL, border: "none", borderRadius: 999, minHeight: 44, marginTop: 10, padding: "0 16px", fontSize: 13, color: ESPRESSO, cursor: "pointer", fontFamily: SANS }}
+        >
+          <Plus size={14} color={ESPRESSO} /> Add product
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function ComposeSheet({
   open, onOpenChange, promptContext, quotedPostId = null, viewer, onPosted,
 }: {
@@ -976,35 +1210,58 @@ function ComposeSheet({
   const [tag, setTag] = React.useState<TagKey | null>(null);
   const [verdict, setVerdict] = React.useState<string | null>(null);
   const [text, setText] = React.useState("");
+  const [loved, setLoved] = React.useState("");
   const [hashtags, setHashtags] = React.useState<string[]>([]);
   const [hashtagInput, setHashtagInput] = React.useState("");
   const [search, setSearch] = React.useState("");
   const [hotPick, setHotPick] = React.useState<TaggedProduct | null>(null);
+  const [hotPickIsPr, setHotPickIsPr] = React.useState(false);
   const [steps, setSteps] = React.useState<ComposeStep[]>([]);
   const [showStepPicker, setShowStepPicker] = React.useState(false);
-  const [lookClosedOpen, setLookClosedOpen] = React.useState(false);
+  const [photos, setPhotos] = React.useState<ComposePhoto[]>([]);
+  const [uploading, setUploading] = React.useState(false);
+  const [uploadError, setUploadError] = React.useState<string | null>(null);
+  const [lookTitle, setLookTitle] = React.useState("");
+  const [lookItems, setLookItems] = React.useState<LookItem[]>([]);
+  const [selectedLookItemId, setSelectedLookItemId] = React.useState<string | null>(null);
+  const [showLookProductSearch, setShowLookProductSearch] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   // Every detail field starts empty. Pre-filled usage guidance would ship as the
   // poster's own claim about a product.
   const [details, setDetails] = React.useState({ whenChoice: "", howMuch: "", watchOut: "", timelineChoice: "" });
+  const photosRef = React.useRef<ComposePhoto[]>([]);
+  React.useEffect(() => { photosRef.current = photos; }, [photos]);
+  React.useEffect(() => () => {
+    photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+  }, []);
 
   // The sheet is reset when it opens, never while it is open: a failed insert must leave
   // everything the poster typed exactly where it is.
   React.useEffect(() => {
     if (!open) return;
+    photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+    photosRef.current = [];
     setStage("type");
     setSkinTeaMode("single");
     setTag(null);
     setVerdict(null);
     setText("");
+    setLoved("");
     setHashtags([]);
     setHashtagInput("");
     setSearch("");
     setHotPick(null);
+    setHotPickIsPr(false);
     setSteps([]);
     setShowStepPicker(false);
-    setLookClosedOpen(false);
+    setPhotos([]);
+    setUploading(false);
+    setUploadError(null);
+    setLookTitle("");
+    setLookItems([]);
+    setSelectedLookItemId(null);
+    setShowLookProductSearch(false);
     setSubmitting(false);
     setSubmitError(null);
     setDetails({ whenChoice: "", howMuch: "", watchOut: "", timelineChoice: "" });
@@ -1019,15 +1276,118 @@ function ComposeSheet({
     // No autofill: the detail fields stay empty until the poster writes them.
   };
 
+  async function uploadPhotos(files: File[], postType: PostType) {
+    const max = postType === "look-tea" ? 1 : 4;
+    const room = postType === "look-tea" ? 1 : Math.max(0, max - photos.length);
+    const selected = files.slice(0, room);
+    if (!selected.length || uploading) return;
+    setUploading(true);
+    setUploadError(null);
+    setSubmitError(null);
+    const mimeExtensions: Record<string, string> = {
+      "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic",
+    };
+    const extensionMime: Record<string, string> = {
+      jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic",
+    };
+    try {
+      for (const file of selected) {
+        const rawExtension = file.name.split(".").pop()?.toLowerCase() ?? "";
+        const extension = mimeExtensions[file.type] ?? (extensionMime[rawExtension] ? rawExtension : null);
+        if (!extension || file.size > 8 * 1024 * 1024) throw new Error("Unsupported photo");
+        const path = `${viewer.userId}/${crypto.randomUUID()}.${extension === "jpeg" ? "jpg" : extension}`;
+        const { error } = await supabase.storage.from("post-photos").upload(path, file, {
+          contentType: file.type || extensionMime[extension],
+        });
+        if (error) throw error;
+        const publicUrl = supabase.storage.from("post-photos").getPublicUrl(path).data.publicUrl;
+        const photo = { id: path, previewUrl: URL.createObjectURL(file), publicUrl };
+        setPhotos((prev) => {
+          if (postType === "look-tea") {
+            prev.forEach((oldPhoto) => URL.revokeObjectURL(oldPhoto.previewUrl));
+            return [photo];
+          }
+          return [...prev, photo];
+        });
+      }
+    } catch {
+      setUploadError("Couldn't upload that photo. Try another.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function removePhoto(id: string) {
+    setPhotos((prev) => {
+      const removed = prev.find((photo) => photo.id === id);
+      if (removed) URL.revokeObjectURL(removed.previewUrl);
+      return prev.filter((photo) => photo.id !== id);
+    });
+    setUploadError(null);
+  }
+
+  const addLookProduct = (product: TaggedProduct) => {
+    if (lookItems.length >= 12) return;
+    const id = crypto.randomUUID();
+    setLookItems((prev) => [...prev, { id, product, freeName: null, shade: product.shadeName ?? "", verdict: null, isPr: false, pinX: null, pinY: null }]);
+    setSelectedLookItemId(id);
+    setShowLookProductSearch(false);
+    setSearch("");
+  };
+
+  const addLookProductByName = (name: string) => {
+    if (lookItems.length >= 12 || !name.trim()) return;
+    const id = crypto.randomUUID();
+    setLookItems((prev) => [...prev, { id, product: null, freeName: name.trim(), shade: "", verdict: null, isPr: false, pinX: null, pinY: null }]);
+    setSelectedLookItemId(id);
+    setShowLookProductSearch(false);
+    setSearch("");
+  };
+
+  const updateLookItem = (id: string, patch: Partial<LookItem>) => {
+    setLookItems((prev) => prev.map((item) => item.id === id ? { ...item, ...patch } : item));
+  };
+
+  const removeLookItem = (id: string) => {
+    setLookItems((prev) => prev.filter((item) => item.id !== id));
+    setSelectedLookItemId((current) => current === id ? null : current);
+  };
+
+  const moveLookItem = (id: string, direction: -1 | 1) => {
+    setLookItems((prev) => {
+      const index = prev.findIndex((item) => item.id === id);
+      const destination = index + direction;
+      if (index < 0 || destination < 0 || destination >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      if (!item) return prev;
+      next.splice(destination, 0, item);
+      return next;
+    });
+  };
+
+  const placeLookPin = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (!selectedLookItemId) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const pinX = Math.round(Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) * 1000) / 1000;
+    const pinY = Math.round(Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)) * 1000) / 1000;
+    updateLookItem(selectedLookItemId, { pinX, pinY });
+  };
+
   /**
-   * The one write. Everything about the author comes from their own profile — an unknown
-   * username or skin type stays null rather than being guessed — and the row is inserted as
-   * the signed-in user, which is what RLS and enforce_signed_in_author both require.
+   * The post and its item rows are one user-visible write: if item insertion fails,
+   * the just-created owned post is deleted and every compose field stays untouched.
    */
   async function submit(postType: PostType) {
-    if (submitting) return;
+    if (submitting || uploading || uploadError) return;
+    const isLook = postType === "look-tea";
     const body = text.trim();
-    if (!body) return;
+    if (isLook) {
+      if (!photos[0]?.publicUrl || !lookTitle.trim() || !lookItems.length || lookItems.some((item) => !item.verdict)) return;
+    } else {
+      if (!body || (postType === "skin-tea" && !hotPick)) return;
+    }
     setSubmitting(true);
     setSubmitError(null);
 
@@ -1035,31 +1395,62 @@ function ComposeSheet({
       ? steps.map((s, i) => ({ num: i + 1, label: s.label, product: s.product.trim() || s.label }))
       : [];
 
-    const { error } = await (supabase as any).from("product_posts").insert({
-      product_id: hotPick?.id ?? null,
+    const { data: insertedPost, error } = await (supabase as any).from("product_posts").insert({
+      product_id: isLook ? null : hotPick?.id ?? null,
       user_id: viewer.userId,
       username: viewer.username,
       avatar_url: viewer.avatarUrl,
       skin_type: viewer.skinType,
       headline: promptContext ? promptContext.trim() : null,
+      title: isLook ? lookTitle.trim() : null,
+      loved: loved.trim() || null,
       body,
-      verdict: verdict,
-      usage_duration: details.timelineChoice || null,
-      when_to_use: details.whenChoice || null,
-      how_much: details.howMuch.trim() || null,
+      verdict: isLook ? null : verdict,
+      usage_duration: isLook ? null : details.timelineChoice || null,
+      when_to_use: isLook ? null : details.whenChoice || null,
+      how_much: isLook ? null : details.howMuch.trim() || null,
       watch_out: details.watchOut.trim() || null,
       post_type: postType,
       tag,
       hashtags,
-      steps: routineSteps,
-      // No photo is written: there is no bucket, and a blob: URL is meaningless to anyone else.
-      photo_urls: [],
+      steps: isLook ? [] : routineSteps,
+      photo_urls: photos.slice(0, isLook ? 1 : 4).map((photo) => photo.publicUrl),
       quoted_post_id: quotedPostId ?? null,
-    });
+    }).select("id").single();
+
+    if (error || !insertedPost?.id) {
+      setSubmitting(false);
+      setSubmitError(`Couldn't post: ${error?.message ?? "the post could not be created"}`);
+      return;
+    }
+
+    const items = isLook
+      ? lookItems.map((item, index) => ({
+          post_id: insertedPost.id,
+          position: index + 1,
+          product_id: item.product?.id ?? null,
+          free_name: item.product ? null : item.freeName,
+          shade: item.shade.trim() || null,
+          verdict: item.verdict,
+          is_pr: item.isPr,
+          pin_x: item.pinX,
+          pin_y: item.pinY,
+        }))
+      : hotPick && verdict
+        ? [{ post_id: insertedPost.id, position: 1, product_id: hotPick.id, verdict, is_pr: hotPickIsPr }]
+        : [];
+
+    if (items.length) {
+      const { error: itemsError } = await (supabase as any).from("product_post_items").insert(items);
+      if (itemsError) {
+        await (supabase as any).from("product_posts").delete().eq("id", insertedPost.id).eq("user_id", viewer.userId);
+        setSubmitting(false);
+        setSubmitError(`Couldn't post: ${itemsError.message}`);
+        return;
+      }
+    }
 
     setSubmitting(false);
-    // On failure the sheet stays open with everything the poster typed.
-    if (error) { setSubmitError(`Couldn't post: ${error.message}`); return; }
     onPosted();
   }
 
@@ -1091,8 +1482,10 @@ function ComposeSheet({
   const textBlockProps = { text, setText, hashtags, setHashtags, hashtagInput, setHashtagInput };
   const hotPickPropsBase = { hotPick, setHotPick, search, setSearch, searchResults, searchStatus, onSelect: selectHotPick };
 
-  const spillReady = !!text.trim() && !submitting;
-  const skinTeaReady = !!text.trim() && !!hotPick && !submitting;
+  const canSubmitPhotos = !uploading && !uploadError;
+  const spillReady = !!text.trim() && !submitting && canSubmitPhotos;
+  const skinTeaReady = !!text.trim() && !!hotPick && !submitting && canSubmitPhotos;
+  const lookTeaReady = !!photos[0]?.publicUrl && !!lookTitle.trim() && lookItems.length > 0 && lookItems.every((item) => !!item.verdict) && !submitting && canSubmitPhotos;
 
   const submitBar = (label: string, ready: boolean, onClick: () => void) => (
     <div style={{ padding: "10px 16px 16px", borderTop: CARD_BORDER, background: WARM_WHITE }}>
@@ -1119,7 +1512,7 @@ function ComposeSheet({
     /* `example` is a made-up illustration of the format, so it is labelled as an example
        and never rendered inside quotation marks — nobody said these words. */
     { type: "skin-tea" as const, label: "Skin Tea", desc: "Skincare — one product, a full routine, skin prep, ingredients. Anything about your skin.", example: "Example: two weeks on this niacinamide and my t-zone is actually calm", open: true },
-    { type: "look-tea" as const, label: "Look Tea", desc: "A makeup look — show your face, then break down how you built it.", example: "Photo uploads aren't open yet, and a look with no look isn't a Look Tea.", open: false },
+    { type: "look-tea" as const, label: "Look Tea", desc: "A makeup look — show your face, then break down how you built it.", example: "Example: dolphin makeup for date night", open: true },
     { type: "spill" as const, label: "Spill", desc: "Raw honest take — warning, hot opinion, experience others need to know. No steps needed.", example: "Example: nobody warned me tretinoin makes you look worse for 3 months", open: true },
   ];
 
@@ -1138,26 +1531,20 @@ function ComposeSheet({
           <button
             type="button"
             key={opt.type}
-            onClick={() => (opt.open ? setStage(opt.type as ComposeStage) : setLookClosedOpen(true))}
+            onClick={() => setStage(opt.type)}
             style={{
               width: "100%", background: "#fff", border: CARD_BORDER, borderRadius: 12, padding: "14px 16px",
               marginBottom: 10, textAlign: "left", cursor: "pointer", fontFamily: SANS,
               opacity: opt.open ? 1 : 0.65,
             }}
           >
-            <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: ESPRESSO, marginBottom: 7 }}>
-              {opt.label}{!opt.open && " — not open yet"}
+            <div style={{ fontSize: 13, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: ESPRESSO, marginBottom: 7 }}>
+              {opt.label}
             </div>
             <div style={{ fontSize: 13, color: ESPRESSO, lineHeight: 1.5, marginBottom: 5 }}>{opt.desc}</div>
             <div style={{ fontSize: 13, color: CAPTION }}>{opt.example}</div>
           </button>
         ))}
-        {lookClosedOpen && (
-          <div style={{ background: WARM_WHITE, border: CARD_BORDER, borderRadius: 10, padding: "12px 13px", fontSize: 13, color: ESPRESSO, lineHeight: 1.5 }}>
-            Look Tea needs a photo of your look, and photo uploads aren't open yet. Nothing you type here would be lost,
-            because there is no form to fill in. Skin Tea and Spill post now.
-          </div>
-        )}
       </div>
     </div>
   );
@@ -1185,7 +1572,15 @@ function ComposeSheet({
           ))}
         </div>
 
-        <PhotoNotice />
+        <PhotoUploadField
+          label="Photos"
+          photos={photos}
+          max={4}
+          uploading={uploading}
+          error={uploadError}
+          onFiles={(files) => void uploadPhotos(files, "skin-tea")}
+          onRemove={removePhoto}
+        />
         <TextHashtagBlock {...textBlockProps} placeholder="what did this actually do for your skin?" />
 
         {skinTeaMode === "single" ? (
@@ -1220,14 +1615,6 @@ function ComposeSheet({
                   style={{ ...INPUT_STYLE, marginBottom: 14 }}
                 />
 
-                <div style={{ ...FIELD_LABEL, color: CRIMSON }}>Wish I knew before</div>
-                <input
-                  value={details.watchOut}
-                  placeholder="anything you'd warn someone about"
-                  onChange={(e) => setDetails((prev) => ({ ...prev, watchOut: e.target.value }))}
-                  style={{ ...INPUT_STYLE, marginBottom: 14 }}
-                />
-
                 <div style={FIELD_LABEL}>How long you used it</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
                   {["1 week", "2 weeks", "1 month", "3 months", "ongoing"].map((opt) => {
@@ -1255,10 +1642,108 @@ function ComposeSheet({
             <HotPickSelected {...hotPickPropsBase} />
           </>
         )}
+        {hotPick && <PrToggle value={hotPickIsPr} onChange={setHotPickIsPr} />}
+        <LovedField value={loved} onChange={setLoved} />
+        <WatchOutField value={details.watchOut} onChange={(watchOut) => setDetails((prev) => ({ ...prev, watchOut }))} />
         <VerdictPicker verdict={verdict} setVerdict={setVerdict} />
         <TagPicker tag={tag} setTag={setTag} />
       </div>
       {submitBar(hotPick ? "Post Skin Tea" : "Add a product to post", skinTeaReady, () => void submit("skin-tea"))}
+    </div>
+  );
+
+  const LookTeaStage = (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      <SheetHead title="Look Tea" backTo="type" />
+      <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+        {quotePreview}
+        <PhotoUploadField
+          label="Main photo"
+          required
+          photos={photos}
+          max={1}
+          uploading={uploading}
+          error={uploadError}
+          onFiles={(files) => void uploadPhotos(files, "look-tea")}
+          onRemove={removePhoto}
+          renderMain={(photo) => (
+            <div style={{ marginTop: 10 }}>
+              <div style={{ position: "relative", overflow: "hidden", borderRadius: 12, border: CARD_BORDER, background: NEUTRAL_FILL }}>
+                <img src={photo.previewUrl} alt="Selected Look Tea upload" style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover" }} />
+                <button
+                  type="button"
+                  onClick={placeLookPin}
+                  disabled={!selectedLookItemId}
+                  aria-label={selectedLookItemId ? "Place the selected product's number on the photo" : "Select a product before placing a number"}
+                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", padding: 0, background: "transparent", border: "none", cursor: selectedLookItemId ? "crosshair" : "default", touchAction: "manipulation" }}
+                >
+                  {lookItems.map((item, index) => item.pinX !== null && item.pinY !== null && (
+                    <span
+                      key={item.id}
+                      style={{ position: "absolute", left: `${item.pinX * 100}%`, top: `${item.pinY * 100}%`, transform: "translate(-50%, -50%)", width: 30, height: 30, borderRadius: "50%", background: ESPRESSO, color: WARM_WHITE, border: `2px solid ${WARM_WHITE}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 500, pointerEvents: "none" }}
+                    >
+                      {index + 1}
+                    </span>
+                  ))}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removePhoto(photo.id)}
+                  aria-label="Remove main photo"
+                  style={{ position: "absolute", zIndex: 2, top: 4, right: 4, minWidth: 44, minHeight: 44, border: "none", borderRadius: "50%", background: WARM_WHITE, color: ESPRESSO, cursor: "pointer" }}
+                >
+                  <X size={16} style={{ margin: "auto" }} />
+                </button>
+              </div>
+              <p style={{ margin: "8px 0 0", fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
+                Tap the photo to place a number for each product
+                {selectedLookItemId ? `. Selected: ${lookItems.find((item) => item.id === selectedLookItemId)?.product?.name ?? lookItems.find((item) => item.id === selectedLookItemId)?.freeName ?? ""}` : ". Select a product below first."}
+              </p>
+            </div>
+          )}
+        />
+
+        <div style={FIELD_LABEL}>Title — required, 80 characters maximum</div>
+        <input
+          value={lookTitle}
+          maxLength={80}
+          onChange={(e) => setLookTitle(e.target.value)}
+          placeholder="Dolphin makeup for date night"
+          style={{ ...INPUT_STYLE, marginBottom: 14 }}
+        />
+
+        <TagPicker tag={tag} setTag={setTag} />
+        <HashtagBlock hashtags={hashtags} setHashtags={setHashtags} hashtagInput={hashtagInput} setHashtagInput={setHashtagInput} />
+
+        <LookItemsBuilder
+          items={lookItems}
+          selectedItemId={selectedLookItemId}
+          onSelectItem={setSelectedLookItemId}
+          onChange={updateLookItem}
+          onRemove={removeLookItem}
+          onMove={moveLookItem}
+          search={search}
+          setSearch={setSearch}
+          searchResults={searchResults}
+          searchStatus={searchStatus}
+          onSelectProduct={addLookProduct}
+          onAddByName={addLookProductByName}
+          showSearch={showLookProductSearch}
+          setShowSearch={setShowLookProductSearch}
+        />
+
+        <LovedField value={loved} onChange={setLoved} />
+        <WatchOutField value={details.watchOut} onChange={(watchOut) => setDetails((prev) => ({ ...prev, watchOut }))} />
+
+        <div style={FIELD_LABEL}>Anything else — optional</div>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Anything else about this look"
+          style={{ ...INPUT_STYLE, minHeight: 96, resize: "none", lineHeight: 1.6, marginBottom: 14 }}
+        />
+      </div>
+      {submitBar("Post Look Tea", lookTeaReady, () => void submit("look-tea"))}
     </div>
   );
 
@@ -1271,9 +1756,20 @@ function ComposeSheet({
           Raw and honest. No product required. Just say what others won't.
         </div>
         <TextHashtagBlock {...textBlockProps} placeholder="nobody warned me… / hot take: … / don't do this…" />
-        <PhotoNotice />
+        <PhotoUploadField
+          label="Photos"
+          photos={photos}
+          max={4}
+          uploading={uploading}
+          error={uploadError}
+          onFiles={(files) => void uploadPhotos(files, "spill")}
+          onRemove={removePhoto}
+        />
         <div style={FIELD_LABEL}>Product mentioned — optional</div>
         <HotPickSelected {...hotPickPropsBase} />
+        {hotPick && <PrToggle value={hotPickIsPr} onChange={setHotPickIsPr} />}
+        <LovedField value={loved} onChange={setLoved} />
+        <WatchOutField value={details.watchOut} onChange={(watchOut) => setDetails((prev) => ({ ...prev, watchOut }))} />
         <VerdictPicker verdict={verdict} setVerdict={setVerdict} />
         <TagPicker tag={tag} setTag={setTag} />
       </div>
@@ -1290,6 +1786,7 @@ function ComposeSheet({
       >
         {stage === "type" && TypeStage}
         {stage === "skin-tea" && SkinTeaStage}
+        {stage === "look-tea" && LookTeaStage}
         {stage === "spill" && SpillStage}
       </SheetContent>
     </Sheet>

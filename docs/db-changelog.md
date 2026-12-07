@@ -1283,3 +1283,28 @@ Not changed: anon/authenticated still have MAINTAIN (`m`) on both objects, from 
   address (966 S Western Ave #204) and Instagram site. Chi's decision.
 - Verified: those 2 rows `rejected`; table totals staging 223, rejected 2, live 0.
 - Deleted session_ids: none. No rows deleted.
+
+## 2026-12-06
+
+### 2026-12-06 — Look Tea and post card redesign: schema
+- Who: owner-applied live database change; recorded by the app session on 2026-12-07. No SQL or migration was run while recording it.
+- What:
+  - `public.product_posts` gained nullable `title text` and `loved text` columns.
+  - New table `public.product_post_items`: `id uuid` primary key default `gen_random_uuid()`; `post_id uuid NOT NULL`
+    references `product_posts(id)` ON DELETE CASCADE; `position smallint NOT NULL` CHECK 1–20; nullable `product_id uuid`
+    references `products(id)` ON DELETE SET NULL; nullable `free_name text` (1–120 characters, used when the product is not
+    in the catalog; these rows double as the catalog add-request list); nullable `shade text` (1–80 characters);
+    `verdict text NOT NULL` CHECK one of `Repurchased`, `Would buy again`, `On the fence`, `Wouldn't repurchase`;
+    `is_pr boolean NOT NULL DEFAULT false`; nullable `pin_x` and `pin_y numeric(4,3)`, each CHECK 0–1 for the numbered tag's
+    position on the main photo; `created_at timestamptz DEFAULT now()`. A CHECK requires `product_id` or `free_name`;
+    `(post_id, position)` is unique; `product_id` is indexed. RLS is enabled: anyone may SELECT; authenticated users may
+    INSERT and DELETE only when the parent `product_posts` row belongs to `auth.uid()`; there is no UPDATE policy.
+  - `public.posts` (Treatment Talk) and `public.surgery_posts` gained nullable `loved text` and nullable `clinic_id uuid`
+    references `clinics(id)` ON DELETE SET NULL. Column-level SELECT, INSERT and UPDATE grants on these two columns were
+    added for anon and authenticated, matching the other columns. `user_id` remains un-selectable.
+  - `public.saved_posts` CHECK constraint `saved_posts_post_type_check` now allows `post_type IN ('treatment', 'product')`;
+    it previously allowed only `treatment`.
+  - Storage gained public bucket `post-photos`, with an 8 MB limit and jpeg, png, webp and heic allowed. Policies on
+    `storage.objects` allow authenticated users to INSERT and DELETE only objects whose first folder is their own `auth.uid()`.
+- Why: schema support for Look Tea, post cards, product saves and post photo uploads.
+- Deleted session_ids: none. No rows deleted.

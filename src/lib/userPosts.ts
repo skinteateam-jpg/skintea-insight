@@ -1,6 +1,7 @@
 // A signed-in user's own posts and saved posts, read from the tables posting actually writes (2026-09-16):
 // product_posts (Post tea on a product page), posts (Treatment Talk), surgery_posts (Surgery Talk).
-// saved_posts holds saved Treatment Talk posts (post_type 'treatment'); surgery_saves holds saved Surgery Talk posts.
+// saved_posts holds saved Treatment Talk posts (post_type 'treatment') and, since 2026-12-06, saved Product
+// Talk posts including Look Tea (post_type 'product'); surgery_saves holds saved Surgery Talk posts.
 // There is no tea_posts table; nothing reads it.
 import { supabase } from "@/integrations/supabase/client";
 
@@ -16,6 +17,10 @@ export type UserPost = {
   href: string;
   /** Saved posts only: updates the author added since this reader saved or last opened the post (block 7). */
   newUpdates?: number;
+  /** Saved Product Talk posts only: the post is a Look Tea (product_posts.post_type 'look-tea'). */
+  isLook?: boolean;
+  /** Saved Product Talk posts only: the post's main photo (product_posts.photo_urls[0]), null when it has none. */
+  photoUrl?: string | null;
 };
 
 export const USER_POST_LABEL: Record<UserPostKind, { label: string; bg: string }> = {
@@ -33,6 +38,22 @@ function fromProduct(r: any): UserPost {
     title: firstText(r.headline, product) ?? "Product post",
     snippet: firstText(r.body), created_at: r.created_at,
     href: r.product_id ? `/product-detail/${r.product_id}` : "/products",
+  };
+}
+
+// Saved Product Talk posts: the post itself, so the reader opens the post, not the product page.
+const SAVED_PRODUCT_COLS = "id, product_id, headline, title, body, post_type, photo_urls, created_at, products(name, brand)";
+
+function fromSavedProduct(r: any): UserPost {
+  const product = r.products ? [r.products.brand, r.products.name].filter(Boolean).join(" ") : null;
+  const photos = Array.isArray(r.photo_urls) ? (r.photo_urls as string[]) : [];
+  return {
+    key: `product:${r.id}`, kind: "product", id: r.id,
+    title: firstText(r.title, r.headline, product) ?? "Product post",
+    snippet: firstText(r.body), created_at: r.created_at,
+    href: `/tea-products/${r.id}`,
+    isLook: r.post_type === "look-tea",
+    photoUrl: firstText(photos[0]),
   };
 }
 
@@ -87,25 +108,30 @@ export async function fetchUserPosts(userId: string): Promise<{ posts: UserPost[
   return { posts, error: !!(p.error || tIds.error || sIds.error || t.error || s.error) };
 }
 
-// The user's saved posts: Treatment Talk saves (saved_posts, post_type 'treatment') and Surgery Talk saves (surgery_saves).
+// The user's saved posts: Treatment Talk saves (saved_posts, post_type 'treatment'), saved Product Talk posts
+// (saved_posts, post_type 'product', 2026-12-06) and Surgery Talk saves (surgery_saves).
 // A saved post whose post was deleted is dropped. Other saved_posts types have no table behind them and are not shown.
 export async function fetchSavedPosts(userId: string): Promise<{ posts: UserPost[]; error: boolean }> {
   const db = supabase as any;
   const [sp, ss] = await Promise.all([
-    db.from("saved_posts").select("post_id, created_at, updates_seen_at").eq("user_id", userId).eq("post_type", "treatment"),
+    db.from("saved_posts").select("post_id, post_type, created_at, updates_seen_at").eq("user_id", userId).in("post_type", ["treatment", "product"]),
     db.from("surgery_saves").select("post_id, created_at, updates_seen_at").eq("user_id", userId),
   ]);
-  const treatmentIds = ((sp.data ?? []) as { post_id: string }[]).map((r) => r.post_id);
+  const saved = (sp.data ?? []) as { post_id: string; post_type: string; updates_seen_at: string }[];
+  const treatmentIds = saved.filter((r) => r.post_type === "treatment").map((r) => r.post_id);
+  const productIds = saved.filter((r) => r.post_type === "product").map((r) => r.post_id);
   const surgeryIds = ((ss.data ?? []) as { post_id: string }[]).map((r) => r.post_id);
-  const allIds = [...treatmentIds, ...surgeryIds];
-  const [t, s, u] = await Promise.all([
+  const allIds = [...treatmentIds, ...productIds, ...surgeryIds];
+  const [t, pr, s, u] = await Promise.all([
     treatmentIds.length ? db.from("posts").select(TREATMENT_COLS).in("id", treatmentIds) : Promise.resolve({ data: [], error: null }),
+    productIds.length ? db.from("product_posts").select(SAVED_PRODUCT_COLS).in("id", productIds) : Promise.resolve({ data: [], error: null }),
     surgeryIds.length ? db.from("surgery_posts").select(SURGERY_COLS).in("id", surgeryIds) : Promise.resolve({ data: [], error: null }),
     allIds.length ? db.from("post_updates").select("post_id, post_type, created_at").in("post_id", allIds) : Promise.resolve({ data: [], error: null }),
   ]);
   // Block 7: an update newer than the save's updates_seen_at is new to this reader. Opening the post page resets it.
+  // saved_posts.post_type and post_updates.post_type use the same words ('treatment' | 'product'), so the key matches directly.
   const seenAt = new Map<string, number>();
-  for (const r of (sp.data ?? []) as { post_id: string; updates_seen_at: string }[]) seenAt.set(`treatment:${r.post_id}`, Date.parse(r.updates_seen_at));
+  for (const r of saved) seenAt.set(`${r.post_type}:${r.post_id}`, Date.parse(r.updates_seen_at));
   for (const r of (ss.data ?? []) as { post_id: string; updates_seen_at: string }[]) seenAt.set(`surgery:${r.post_id}`, Date.parse(r.updates_seen_at));
   const unseen = new Map<string, number>();
   for (const r of (u.data ?? []) as { post_id: string; post_type: string; created_at: string }[]) {
@@ -115,7 +141,8 @@ export async function fetchSavedPosts(userId: string): Promise<{ posts: UserPost
   }
   const posts = [
     ...((t.data ?? []) as any[]).map(fromTreatment),
+    ...((pr.data ?? []) as any[]).map(fromSavedProduct),
     ...((s.data ?? []) as any[]).map(fromSurgery),
   ].map((p) => ({ ...p, newUpdates: unseen.get(p.key) ?? 0 })).sort(newestFirst);
-  return { posts, error: !!(sp.error || ss.error || t.error || s.error || u.error) };
+  return { posts, error: !!(sp.error || ss.error || t.error || pr.error || s.error || u.error) };
 }

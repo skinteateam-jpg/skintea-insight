@@ -6,18 +6,22 @@
  *   2. Context row    — subject pill left, verdict stamp right (one stamp, never the unselected options)
  *   3. Body           — 17px / 500, the hook on the first line
  *   4. Module         — supplied by the caller: product card, routine steps, photo carousel, receipt strip
+ *   4b. Honest lines  — always-visible Loved / Watch out / Expected vs real / clinic block
+ *                        (2026-12-06: the honest lines are never hidden behind a chevron)
  *   5. Detail rows    — collapsible, first line as preview with a chevron
  *   6. Action row     — reply, quote, save, share (plus an optional leading action, e.g. Surgery Talk's like)
  *
  * Rules this file enforces so the three routes cannot drift:
  *   - An empty field is omitted. Nothing ever renders an em dash placeholder.
+ *   - The honest lines are never collapsible. Loved / Watch out / Expected vs real / clinic sit outside the
+ *     detail rows, so a reader never has to tap to meet them.
  *   - No author name is invented. `authorName` null renders "Anonymous" with no avatar and no link, so an
  *     anonymous post carries nothing that leads back to a person. The author also sees "Your post".
  *   - No emoji, no gradients, no shadows, no pastel skin-type colours. Icons are inline stroke SVG.
  *   - Body text is never below 13px; the post body is 17px; every tap target is at least 44px.
  */
 import * as React from "react";
-import { Bookmark, ChevronDown, Heart, MessageCircle, Share2, Trash2 } from "lucide-react";
+import { Bookmark, Building2, ChevronDown, ChevronRight, Heart, MessageCircle, Share2, Trash2 } from "lucide-react";
 
 /* ---------- Design tokens ---------- */
 
@@ -347,6 +351,19 @@ function DetailRow({ detail, first }: { detail: TalkDetail; first: boolean }) {
   );
 }
 
+/** One always-visible honest line: a coloured label, then the poster's own words in full. Never truncated. */
+function HonestLine({
+  label, labelColor, labelWeight = 400, text,
+}: {
+  label: string; labelColor: string; labelWeight?: number; text: string;
+}) {
+  return (
+    <div style={{ fontSize: 13, lineHeight: 1.5, color: ESPRESSO, whiteSpace: "pre-line" }}>
+      <span style={{ color: labelColor, fontWeight: labelWeight }}>{label} </span>{text}
+    </div>
+  );
+}
+
 /* ---------- Actions ---------- */
 
 export type TalkAction = {
@@ -416,6 +433,12 @@ export type TalkPostCardProps = {
   quoted?: React.ReactNode;
   /** Product card, routine steps, photo carousel or receipt strip — whatever this tab shows. */
   module?: React.ReactNode;
+  /** Always-visible honest lines (2026-12-06). Null or empty renders nothing for that piece. */
+  loved?: string | null;
+  watchOut?: string | null;
+  expectedVsReal?: string | null;
+  /** The clinic a treatment post names. `href` only when the clinic has a page of its own. */
+  clinic?: { name: string; href?: string | null } | null;
   details?: TalkDetail[];
   /** "Readers who tried it" — the agreement vote. Sits under the details, above the actions. */
   voteBlock?: React.ReactNode;
@@ -436,7 +459,8 @@ export type TalkPostCardProps = {
 export default function TalkPostCard({
   authorName = null, authorAvatarUrl = null, authorHref = null, isOwn = false, skinType = null, age = null, createdAt = null,
   subject = null, subjectIcon = null, typeLabel = null, verdict = null, hook = null, body = null,
-  quoted = null, module = null, details = [], voteBlock = null, onOpen,
+  quoted = null, module = null, loved = null, watchOut = null, expectedVsReal = null, clinic = null,
+  details = [], voteBlock = null, onOpen,
   reply, quote, save, share, like, onDelete, error = null, footer = null,
 }: TalkPostCardProps) {
   const skin = normalizeSkin(skinType);
@@ -453,6 +477,13 @@ export default function TalkPostCard({
     isOwn ? "Your post" : null,
   ].filter(Boolean).join(" · ");
   const stop = (e: React.MouseEvent) => e.stopPropagation();
+  // The honest lines. An empty field renders nothing, so a card that passes none looks exactly as before.
+  const only = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+  const lovedText = only(loved);
+  const watchOutText = only(watchOut);
+  const expectedText = only(expectedVsReal);
+  const clinicName = only(clinic?.name);
+  const clinicHref = clinicName ? only(clinic?.href) : null;
 
   return (
     <article
@@ -571,6 +602,42 @@ export default function TalkPostCard({
 
       {/* 4. Module */}
       {module}
+
+      {/* 4b. The honest lines. Always visible, never behind a chevron (2026-12-06). Clinic first, then
+          Expected vs real, Loved, Watch out — the order a reader needs them in. */}
+      {(clinicName || expectedText || lovedText || watchOutText) && (
+        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 4 }}>
+          {clinicName && (
+            clinicHref ? (
+              <a
+                href={clinicHref}
+                onClick={stop}
+                style={{
+                  display: "flex", alignItems: "center", gap: 10, minHeight: 44, padding: 10,
+                  border: CARD_BORDER, borderRadius: 10, textDecoration: "none", cursor: "pointer",
+                }}
+              >
+                <Building2 size={18} strokeWidth={1.75} color={CAPTION} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: 13, color: ESPRESSO, minWidth: 0, flex: 1 }}>{clinicName}</span>
+                <ChevronRight size={18} strokeWidth={1.75} color={CAPTION} aria-hidden="true" style={{ flexShrink: 0 }} />
+              </a>
+            ) : (
+              <div
+                style={{
+                  display: "flex", alignItems: "center", gap: 10, minHeight: 44, padding: 10,
+                  border: CARD_BORDER, borderRadius: 10,
+                }}
+              >
+                <Building2 size={18} strokeWidth={1.75} color={CAPTION} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: 13, color: ESPRESSO, minWidth: 0, flex: 1 }}>{clinicName}</span>
+              </div>
+            )
+          )}
+          {expectedText && <HonestLine label="Expected vs real:" labelColor={CAPTION} text={expectedText} />}
+          {lovedText && <HonestLine label="Loved:" labelColor={ESPRESSO} labelWeight={500} text={lovedText} />}
+          {watchOutText && <HonestLine label="Watch out:" labelColor={CRIMSON} labelWeight={500} text={watchOutText} />}
+        </div>
+      )}
 
       {/* 5. Details */}
       {shownDetails.length > 0 && (

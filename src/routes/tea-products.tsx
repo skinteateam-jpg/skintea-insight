@@ -1032,7 +1032,54 @@ type ComposePhoto = {
   id: string;
   previewUrl: string;
   publicUrl: string;
+  blob: Blob;
 };
+
+async function composePhotoJpeg(file: File): Promise<Blob> {
+  let image: ImageBitmap | HTMLImageElement;
+  let objectUrl: string | null = null;
+  try {
+    try {
+      image = await createImageBitmap(file, { imageOrientation: "from-image" });
+    } catch {
+      objectUrl = URL.createObjectURL(file);
+      const fallback = new Image();
+      await new Promise<void>((resolve, reject) => {
+        fallback.onload = () => resolve();
+        fallback.onerror = () => reject(new Error("Couldn't read that photo. Try a JPG or PNG."));
+        fallback.src = objectUrl!;
+      });
+      image = fallback;
+    }
+    try {
+      const width = image instanceof HTMLImageElement ? image.naturalWidth : image.width;
+      const height = image instanceof HTMLImageElement ? image.naturalHeight : image.height;
+      if (!width || !height) throw new Error("Couldn't read that photo. Try a JPG or PNG.");
+      const scale = Math.min(1, 1600 / Math.max(width, height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Couldn't read that photo. Try a JPG or PNG.");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Couldn't read that photo. Try a JPG or PNG.")), "image/jpeg", 0.85);
+      });
+    } finally {
+      if (!(image instanceof HTMLImageElement)) image.close();
+    }
+  } catch {
+    throw new Error("Couldn't read that photo. Try a JPG or PNG.");
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function removeComposePhotoObject(path: string) {
+  void supabase.storage.from("post-photos").remove([path]).then(() => {}, () => {});
+}
 
 type LookItem = {
   id: string;
@@ -1068,7 +1115,7 @@ function PhotoUploadField({
       <input
         id={inputId}
         type="file"
-        accept=".jpg,.jpeg,.png,.webp,.heic,image/jpeg,image/png,image/webp,image/heic"
+        accept="image/jpeg,image/png,image/webp"
         multiple={max > 1}
         disabled={uploading || (full && max > 1)}
         onChange={(e) => {
@@ -1372,17 +1419,33 @@ function ComposeSheet({
   // poster's own claim about a product.
   const [details, setDetails] = React.useState({ whenChoice: "", howMuch: "", watchOut: "", timelineChoice: "" });
   const photosRef = React.useRef<ComposePhoto[]>([]);
-  React.useEffect(() => { photosRef.current = photos; }, [photos]);
-  React.useEffect(() => () => {
+  const uploadedPaths = React.useRef(new Set<string>());
+  const uploadGeneration = React.useRef(0);
+  const postingRef = React.useRef(false);
+  const openRef = React.useRef(open);
+  function discardUploadedPhotos() {
+    uploadedPaths.current.forEach(removeComposePhotoObject);
+    uploadedPaths.current.clear();
+  }
+  function releasePhotoPreviews() {
     photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+    photosRef.current = [];
+  }
+  React.useEffect(() => () => {
+    uploadGeneration.current++;
+    openRef.current = false;
+    if (!postingRef.current) discardUploadedPhotos();
+    releasePhotoPreviews();
   }, []);
 
   // The sheet is reset when it opens, never while it is open: a failed insert must leave
   // everything the poster typed exactly where it is.
   React.useEffect(() => {
+    openRef.current = open;
+    uploadGeneration.current++;
+    if (!postingRef.current) discardUploadedPhotos();
     if (!open) return;
-    photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
-    photosRef.current = [];
+    releasePhotoPreviews();
     setStage("type");
     setSkinTeaMode("single");
     setTag(null);
@@ -1421,49 +1484,56 @@ function ComposeSheet({
     const max = postType === "look-tea" ? 1 : 4;
     const room = postType === "look-tea" ? 1 : Math.max(0, max - photos.length);
     const selected = files.slice(0, room);
-    if (!selected.length || uploading) return;
+    if (!selected.length || uploading || postingRef.current) return;
     setUploading(true);
     setUploadError(null);
     setSubmitError(null);
-    const mimeExtensions: Record<string, string> = {
-      "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic",
-    };
-    const extensionMime: Record<string, string> = {
-      jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic",
-    };
+    const generation = uploadGeneration.current;
     try {
       for (const file of selected) {
-        const rawExtension = file.name.split(".").pop()?.toLowerCase() ?? "";
-        const extension = mimeExtensions[file.type] ?? (extensionMime[rawExtension] ? rawExtension : null);
-        if (!extension || file.size > 8 * 1024 * 1024) throw new Error("Unsupported photo");
-        const path = `${viewer.userId}/${crypto.randomUUID()}.${extension === "jpeg" ? "jpg" : extension}`;
-        const { error } = await supabase.storage.from("post-photos").upload(path, file, {
-          contentType: file.type || extensionMime[extension],
+        const blob = await composePhotoJpeg(file);
+        if (generation !== uploadGeneration.current || !openRef.current) return;
+        if (blob.size > 8 * 1024 * 1024) throw new Error("Converted photo too large");
+        const path = `${viewer.userId}/${crypto.randomUUID()}.jpg`;
+        const { error } = await supabase.storage.from("post-photos").upload(path, blob, {
+          contentType: "image/jpeg",
         });
         if (error) throw error;
+        if (generation !== uploadGeneration.current || !openRef.current) {
+          removeComposePhotoObject(path);
+          return;
+        }
+        uploadedPaths.current.add(path);
         const publicUrl = supabase.storage.from("post-photos").getPublicUrl(path).data.publicUrl;
-        const photo = { id: path, previewUrl: URL.createObjectURL(file), publicUrl };
-        setPhotos((prev) => {
-          if (postType === "look-tea") {
-            prev.forEach((oldPhoto) => URL.revokeObjectURL(oldPhoto.previewUrl));
-            return [photo];
-          }
-          return [...prev, photo];
-        });
+        const photo = { id: path, previewUrl: URL.createObjectURL(blob), publicUrl, blob };
+        if (postType === "look-tea") {
+          photosRef.current.forEach((oldPhoto) => {
+            if (uploadedPaths.current.delete(oldPhoto.id)) removeComposePhotoObject(oldPhoto.id);
+            URL.revokeObjectURL(oldPhoto.previewUrl);
+          });
+          photosRef.current = [photo];
+        } else {
+          photosRef.current = [...photosRef.current, photo];
+        }
+        setPhotos(photosRef.current);
       }
-    } catch {
-      setUploadError("Couldn't upload that photo. Try another.");
+    } catch (error) {
+      if (generation === uploadGeneration.current && openRef.current) {
+        setUploadError(error instanceof Error && error.message === "Couldn't read that photo. Try a JPG or PNG."
+          ? error.message : "Couldn't upload that photo. Try another.");
+      }
     } finally {
-      setUploading(false);
+      if (generation === uploadGeneration.current) setUploading(false);
     }
   }
 
   function removePhoto(id: string) {
-    setPhotos((prev) => {
-      const removed = prev.find((photo) => photo.id === id);
-      if (removed) URL.revokeObjectURL(removed.previewUrl);
-      return prev.filter((photo) => photo.id !== id);
-    });
+    if (postingRef.current) return;
+    const removed = photosRef.current.find((photo) => photo.id === id);
+    if (removed) URL.revokeObjectURL(removed.previewUrl);
+    if (uploadedPaths.current.delete(id)) removeComposePhotoObject(id);
+    photosRef.current = photosRef.current.filter((photo) => photo.id !== id);
+    setPhotos(photosRef.current);
     setUploadError(null);
   }
 
@@ -1531,6 +1601,30 @@ function ComposeSheet({
     }
     setSubmitting(true);
     setSubmitError(null);
+    postingRef.current = true;
+    // Rollback removes storage objects, but retains the picked JPEGs for a retry.
+    const postPhotos: ComposePhoto[] = [];
+    try {
+      for (const photo of photos.slice(0, isLook ? 1 : 4)) {
+        if (uploadedPaths.current.has(photo.id)) {
+          postPhotos.push(photo);
+          continue;
+        }
+        const path = `${viewer.userId}/${crypto.randomUUID()}.jpg`;
+        const { error: photoError } = await supabase.storage.from("post-photos").upload(path, photo.blob, { contentType: "image/jpeg" });
+        if (photoError) throw photoError;
+        uploadedPaths.current.add(path);
+        postPhotos.push({ ...photo, id: path, publicUrl: supabase.storage.from("post-photos").getPublicUrl(path).data.publicUrl });
+      }
+      photosRef.current = postPhotos;
+      setPhotos(postPhotos);
+    } catch {
+      postingRef.current = false;
+      if (!openRef.current) discardUploadedPhotos();
+      setSubmitting(false);
+      setUploadError("Couldn't upload that photo. Try another.");
+      return;
+    }
 
     const routineSteps = postType === "skin-tea" && skinTeaMode === "routine"
       ? steps.map((s, i) => ({ num: i + 1, label: s.label, product: s.product.trim() || s.label }))
@@ -1555,11 +1649,13 @@ function ComposeSheet({
       tag,
       hashtags,
       steps: isLook ? [] : routineSteps,
-      photo_urls: photos.slice(0, isLook ? 1 : 4).map((photo) => photo.publicUrl),
+      photo_urls: postPhotos.map((photo) => photo.publicUrl),
       quoted_post_id: quotedPostId ?? null,
     }).select("id").single();
 
     if (error || !insertedPost?.id) {
+      postingRef.current = false;
+      if (!openRef.current) discardUploadedPhotos();
       setSubmitting(false);
       setSubmitError(`Couldn't post: ${error?.message ?? "the post could not be created"}`);
       return;
@@ -1585,12 +1681,17 @@ function ComposeSheet({
       const { error: itemsError } = await (supabase as any).from("product_post_items").insert(items);
       if (itemsError) {
         await (supabase as any).from("product_posts").delete().eq("id", insertedPost.id).eq("user_id", viewer.userId);
+        discardUploadedPhotos();
+        postingRef.current = false;
         setSubmitting(false);
         setSubmitError(`Couldn't post: ${itemsError.message}`);
         return;
       }
     }
 
+    postPhotos.forEach((photo) => uploadedPaths.current.delete(photo.id));
+    postingRef.current = false;
+    if (!openRef.current) discardUploadedPhotos();
     setSubmitting(false);
     onPosted();
   }

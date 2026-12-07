@@ -45,6 +45,7 @@ const MUTED = CAPTION;
 // signed-in author, so posts cannot be seeded. No author name is shown on a post (profiles.name is the full sign-up name).
 
 type TreatmentOption = { id: string; name: string };
+type ClinicOption = { id: string; name: string };
 
 // Active treatments from the table only. There is no hard-coded fallback list: while loading the chips show a skeleton,
 // and a failed load says so (a stale list once included the inactive "Laser").
@@ -131,8 +132,9 @@ const NEGATIVE_OUTCOMES = new Set<Outcome>(["wouldnt"]);
 
 /* Every column the feed and the post page read, and deliberately not user_id: an anonymous post must not carry
    its author to the browser. */
-export const TREATMENT_POST_COLS =
-  "id, is_named, quoted_post_id, treatment_id, cost, sessions, what_happened, surprised_me, works_for, warn_if, outcome, tags, skin_type, created_at";
+const TREATMENT_POST_BASE_COLS =
+  "id, is_named, quoted_post_id, treatment_id, cost, sessions, what_happened, surprised_me, works_for, warn_if, loved, clinic_id, outcome, tags, skin_type, created_at";
+export const TREATMENT_POST_COLS = `${TREATMENT_POST_BASE_COLS}, clinics(id, name)`;
 
 export type PostRow = {
   id: string;
@@ -147,6 +149,9 @@ export type PostRow = {
   surprised_me: string | null;
   works_for: string | null;
   warn_if: string | null;
+  loved: string | null;
+  clinic_id: string | null;
+  clinics: { id: string; name: string } | { id: string; name: string }[] | null;
   outcome: Outcome | null;
   tags: string[];
   skin_type: string | null;
@@ -236,6 +241,8 @@ export function PostCard({
     ["Sessions", post.sessions],
     // `posts` has no downtime column, so that cell is never built rather than drawn empty.
   ]);
+  const clinicRow = Array.isArray(post.clinics) ? (post.clinics[0] ?? null) : post.clinics;
+  const clinic = clinicRow?.id && clinicRow.name ? clinicRow : null;
 
   return (
     <TalkPostCard
@@ -254,6 +261,9 @@ export function PostCard({
           : null
       }
       body={post.what_happened ?? ""}
+      loved={post.loved}
+      watchOut={post.warn_if}
+      clinic={clinic ? { name: clinic.name, href: `/clinics/${clinic.id}` } : null}
       quoted={quotedBox}
       module={
         <>
@@ -265,7 +275,6 @@ export function PostCard({
       }
       details={[
         { label: "What surprised me", value: post.surprised_me ?? "" },
-        { label: "Wish I knew before", value: post.warn_if ?? "", warning: true },
         { label: "Who it's for", value: post.works_for ?? "" },
       ]}
       voteBlock={
@@ -330,7 +339,13 @@ export function Composer({
   const [treatmentId, setTreatmentId] = useState("");
   const [cost, setCost] = useState("");
   const [sessions, setSessions] = useState("");
-  const [text, setText] = useState({ what_happened: "", surprised_me: "", works_for: "", warn_if: "" });
+  const [text, setText] = useState({ what_happened: "", surprised_me: "", works_for: "", warn_if: "", loved: "" });
+  const [clinic, setClinic] = useState<ClinicOption | null>(null);
+  const [clinicQuery, setClinicQuery] = useState("");
+  const [clinicResults, setClinicResults] = useState<ClinicOption[]>([]);
+  const [clinicSearching, setClinicSearching] = useState(false);
+  const [clinicSearchDone, setClinicSearchDone] = useState(false);
+  const [clinicSearchError, setClinicSearchError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [skinType, setSkinType] = useState<string | null>(null);
   const [tags, setTags] = useState("");
@@ -342,11 +357,46 @@ export function Composer({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const query = clinicQuery.trim();
+    if (query.length < 2) {
+      setClinicResults([]);
+      setClinicSearching(false);
+      setClinicSearchDone(false);
+      setClinicSearchError(null);
+      return;
+    }
+    let cancelled = false;
+    setClinicSearching(true);
+    setClinicSearchDone(false);
+    setClinicSearchError(null);
+    const timer = window.setTimeout(async () => {
+      const { data, error: searchError } = await supabase
+        .from("clinics")
+        .select("id, name")
+        .ilike("name", `%${query}%`)
+        .limit(8);
+      if (cancelled) return;
+      if (searchError) {
+        setClinicResults([]);
+        setClinicSearchError("Couldn't search clinics. Try again.");
+      } else {
+        setClinicResults(((data ?? []) as ClinicOption[]).filter((row) => row.id && row.name));
+      }
+      setClinicSearching(false);
+      setClinicSearchDone(true);
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [clinicQuery]);
+
   const missing = [
     treatmentId === "" ? "treatment" : null,
     outcome == null ? "outcome" : null,
     skinType == null ? "skin type" : null,
-    Object.values(text).every((v) => !v.trim()) ? "at least one of the four written answers" : null,
+    Object.values(text).every((v) => !v.trim()) ? "at least one written answer" : null,
   ].filter((m): m is string => m !== null);
 
   async function submit() {
@@ -367,6 +417,8 @@ export function Composer({
       surprised_me: text.surprised_me.trim() || null,
       works_for: text.works_for.trim() || null,
       warn_if: text.warn_if.trim() || null,
+      loved: text.loved.trim() || null,
+      clinic_id: clinic?.id ?? null,
       outcome,
       skin_type: skinType,
       tags: tagList,
@@ -425,15 +477,79 @@ export function Composer({
               <input value={sessions} onChange={(e) => setSessions(e.target.value)} className="w-full rounded-lg px-3" style={inputStyle} placeholder="e.g. 1 · forehead" />
             </div>
           </div>
+          <div>
+            <label className={label} style={{ color: MUTED }}>Clinic (optional)</label>
+            {clinic ? (
+              <div className="flex items-center justify-between gap-3 rounded-lg px-3" style={{ ...inputStyle, minHeight: 48 }}>
+                <span style={{ fontSize: 13, color: ESPRESSO }}>{clinic.name}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClinic(null);
+                    setClinicQuery("");
+                    setClinicResults([]);
+                  }}
+                  style={{ minWidth: 44, minHeight: 44, fontSize: 13, color: CRIMSON, fontFamily: SANS }}
+                >
+                  Clear
+                </button>
+              </div>
+            ) : (
+              <>
+                <input
+                  value={clinicQuery}
+                  onChange={(e) => setClinicQuery(e.target.value)}
+                  className="w-full rounded-lg px-3"
+                  style={inputStyle}
+                  placeholder="Type at least 2 characters"
+                  autoComplete="off"
+                />
+                {clinicSearching && <div className="mt-1" style={{ fontSize: 13, color: MUTED }}>Searching…</div>}
+                {clinicSearchError && <div className="mt-1" style={{ fontSize: 13, color: CRIMSON }}>{clinicSearchError}</div>}
+                {!clinicSearching && !clinicSearchError && clinicSearchDone && clinicResults.length === 0 && (
+                  <div className="mt-1" style={{ fontSize: 13, color: MUTED }}>No clinic found. You can post without one.</div>
+                )}
+                {clinicResults.length > 0 && (
+                  <div className="mt-1 overflow-hidden rounded-lg" style={{ border: CARD_BORDER, background: "#fff" }}>
+                    {clinicResults.map((result) => (
+                      <button
+                        key={result.id}
+                        type="button"
+                        onClick={() => {
+                          setClinic(result);
+                          setClinicQuery("");
+                          setClinicResults([]);
+                          setClinicSearchDone(false);
+                        }}
+                        className="block w-full px-3 text-left"
+                        style={{ minHeight: 44, borderTop: CARD_BORDER, fontSize: 13, color: ESPRESSO, fontFamily: SANS }}
+                      >
+                        {result.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
           {([
             ["what_happened", "What happened", "Walk us through it..."],
             ["surprised_me", "What surprised me", "The thing nobody told you..."],
-            ["warn_if", "Wish I knew before", "Red flags or who should skip..."],
+            ["warn_if", "Watch out", "Red flags or who should skip..."],
+            ["loved", "Loved", "What actually worked"],
             ["works_for", "Who it's for", "Who is this actually good for?"],
           ] as const).map(([key, lab, ph]) => (
             <div key={key}>
               <label className={label} style={{ color: key === "warn_if" ? CRIMSON : MUTED }}>{lab}</label>
-              <textarea rows={2} value={text[key]} onChange={(e) => setText((t) => ({ ...t, [key]: e.target.value }))} className="w-full rounded-lg px-3 py-2" style={{ ...inputStyle, minHeight: 60 }} placeholder={ph} />
+              <textarea
+                rows={2}
+                value={text[key]}
+                maxLength={key === "loved" ? 280 : undefined}
+                onChange={(e) => setText((t) => ({ ...t, [key]: e.target.value }))}
+                className="w-full rounded-lg px-3 py-2"
+                style={{ ...inputStyle, minHeight: 60 }}
+                placeholder={ph}
+              />
             </div>
           ))}
           <div>
@@ -514,14 +630,45 @@ export function TreatmentTalkContent({ embedded = false }: { embedded?: boolean 
 
   const loadPosts = useCallback(async () => {
     setPostsLoading(true);
-    const { data, error } = await supabase
+    const embeddedRead = await supabase
       .from("posts")
       // user_id is never selected: an anonymous post must not carry its author to the browser.
       .select(TREATMENT_POST_COLS)
       .order("created_at", { ascending: false })
       .limit(100);
-    setPostsError(!!error);
-    setPosts(((data ?? []) as unknown as PostRow[]).map((p) => ({ ...p, tags: p.tags ?? [] })));
+    if (!embeddedRead.error) {
+      setPostsError(false);
+      setPosts(((embeddedRead.data ?? []) as unknown as PostRow[]).map((p) => ({ ...p, tags: p.tags ?? [], clinics: p.clinics ?? null })));
+      setPostsLoading(false);
+      return;
+    }
+
+    // A failed embedded relation must not hide the posts. Read the same public post columns without
+    // the join, then resolve only the referenced clinic names in one bounded query.
+    const plainRead = await supabase
+      .from("posts")
+      .select(TREATMENT_POST_BASE_COLS)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (plainRead.error) {
+      setPostsError(true);
+      setPosts([]);
+      setPostsLoading(false);
+      return;
+    }
+    const rows = ((plainRead.data ?? []) as unknown as PostRow[]).map((p) => ({ ...p, tags: p.tags ?? [] }));
+    const clinicIds = Array.from(new Set(rows.map((p) => p.clinic_id).filter((id): id is string => !!id)));
+    const clinicById = new Map<string, ClinicOption>();
+    if (clinicIds.length > 0) {
+      const clinicRead = await supabase.from("clinics").select("id, name").in("id", clinicIds);
+      if (!clinicRead.error) {
+        for (const row of (clinicRead.data ?? []) as ClinicOption[]) {
+          if (row.id && row.name) clinicById.set(row.id, row);
+        }
+      }
+    }
+    setPosts(rows.map((p) => ({ ...p, clinics: (p.clinic_id && clinicById.get(p.clinic_id)) || null })));
+    setPostsError(false);
     setPostsLoading(false);
   }, []);
   useEffect(() => { void loadPosts(); }, [loadPosts]);

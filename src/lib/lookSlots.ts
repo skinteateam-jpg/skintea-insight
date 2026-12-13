@@ -47,11 +47,6 @@ export function slotFilter(key: LookSlotKey): string | null {
     : `category.eq.${quoted(entry.category)}`).join(",");
 }
 
-/** Search words safe to put in a PostgREST filter; at most 4. */
-export function searchWords(term: string): string[] {
-  return term.replace(/[,()"%*\\:]/g, " ").split(/\s+/).map((word) => word.trim()).filter(Boolean).slice(0, 4);
-}
-
 export type CatalogRow = {
   id: string;
   name: string;
@@ -60,6 +55,8 @@ export type CatalogRow = {
   shade_name: string | null;
   size_variant: string | null;
   product_family_name: string | null;
+  /** Other names the product goes by; read only for search. */
+  aliases?: string[] | null;
   category?: string | null;
   subcategory?: string | null;
 };

@@ -10,9 +10,10 @@ import {
 } from "@/components/TalkPostCard";
 import {
   LOOK_SLOTS, brandsByProductCount, draftItemName, emptyLookSteps, familyCountLabel, groupItemsBySlot, groupPicksByStep, groupProductFamilies, isLookSlot,
-  lookPickKey, lookRatingMissing, searchWords, slotFilter, slotForProduct, slotLabel, variantLabel, withHashtag,
+  lookPickKey, lookRatingMissing, slotFilter, slotForProduct, slotLabel, slotMatchesProduct, variantLabel, withHashtag,
   type CatalogRow, type LookDraftItem, type LookProduct, type LookSlotKey, type ProductFamily,
 } from "@/lib/lookSlots";
+import { buildSearchIndex, mostUsed, queryWords, searchCatalog, textMatchesQuery, type SearchHit } from "@/lib/lookSearch";
 
 export const LOOK_VERDICTS = ["Repurchased", "Would buy again", "On the fence", "Wouldn't repurchase"] as const;
 /** One-tap labels for the rating step; the stored verdict stays the full wording. */
@@ -113,10 +114,7 @@ function candidate(product: LookProduct | null, freeName: string | null, shade: 
 const candidateName = (pick: Pick<LookCandidate, "product" | "freeName">) => draftItemName(pick);
 
 function matchesTerm(pick: LookCandidate, term: string): boolean {
-  const words = term.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return true;
-  const text = `${candidateName(pick)} ${pick.product?.name ?? ""} ${pick.product?.brand ?? ""} ${pick.shade}`.toLowerCase();
-  return words.every((word) => text.includes(word));
+  return textMatchesQuery(`${candidateName(pick)} ${pick.product?.name ?? ""} ${pick.product?.brand ?? ""} ${pick.shade}`, term);
 }
 
 /** A shade's place in the list of chips: full name, wraps, never cut short. */
@@ -448,31 +446,100 @@ function useLastLookPicks(userId: string): PickList {
   return state;
 }
 
-type CatalogState = { status: "idle" | "loading" | "done" | "failed"; families: ProductFamily[]; total: number };
+type UseRow = { post_id: string; position: number; slot: string | null; free_name: string | null; shade: string | null; is_pr: boolean; products: JoinedProduct };
 
-/** Catalog search, one row per product family: over every category, or only a makeup step's categories when one is given. */
-function useCatalogSearch(term: string, scope: LookSlotKey | null): CatalogState {
-  const [state, setState] = React.useState<CatalogState>({ status: "idle", families: [], total: 0 });
+/** The products in at least two of the poster's own Look Teas, most looks first, each with its usual shade. Read-only. */
+function useMostUsedPicks(userId: string): PickList {
+  const [state, setState] = React.useState<PickList>({ status: "loading", picks: [] });
   React.useEffect(() => {
-    const words = searchWords(term);
-    if (words.join("").length < 2) { setState({ status: "idle", families: [], total: 0 }); return; }
-    const scopeFilter = scope ? slotFilter(scope) : null;
-    // A step the catalog has no category for (Brows today) has nothing to search.
-    if (scope && !scopeFilter) { setState({ status: "done", families: [], total: 0 }); return; }
     let cancelled = false;
-    setState((prev) => ({ ...prev, status: "loading" }));
-    const timer = window.setTimeout(async () => {
-      let query = supabase.from("products").select(CATALOG_COLS).eq("is_active", true);
-      if (scopeFilter) query = query.or(scopeFilter);
-      for (const word of words) query = query.or(`name.ilike.%${word}%,brand.ilike.%${word}%,product_family_name.ilike.%${word}%`);
-      const { data, error } = await query.order("brand").order("name").limit(1000);
+    void (async () => {
+      const { data: posts, error: postError } = await supabase.from("product_posts")
+        .select("id").eq("user_id", userId).eq("post_type", "look-tea").order("created_at", { ascending: false }).limit(200);
       if (cancelled) return;
-      if (error) { console.error("catalog search failed", error); setState({ status: "failed", families: [], total: 0 }); return; }
-      const grouped = groupProductFamilies((data ?? []) as CatalogRow[], 50);
-      setState({ status: "done", families: grouped.families, total: grouped.total });
-    }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [term, scope]);
+      if (postError) { console.error("own looks read failed", postError); setState({ status: "failed", picks: [] }); return; }
+      const ids = ((posts ?? []) as { id: string }[]).map((post) => post.id);
+      if (ids.length < 2) { setState({ status: "done", picks: [] }); return; }
+      const recency = new Map(ids.map((id, index) => [id, index]));
+      const uses: Parameters<typeof mostUsed<LookCandidate>>[0] = [];
+      for (let at = 0; at < ids.length; at += 50) {
+        const chunk = ids.slice(at, at + 50);
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await supabase.from("product_post_items")
+            .select(`post_id, position, slot, free_name, shade, is_pr, products(${CATALOG_COLS})`)
+            .in("post_id", chunk).order("post_id").order("position").range(from, from + 999);
+          if (cancelled) return;
+          if (error) { console.error("own look items read failed", error); setState({ status: "failed", picks: [] }); return; }
+          for (const row of (data ?? []) as unknown as UseRow[]) {
+            const product = joined(row.products);
+            const pick = product
+              ? candidate(toLookProduct(product), null, row.shade ?? product.shade_name ?? "", row.is_pr, row.slot)
+              : row.free_name?.trim() ? candidate(null, row.free_name.trim(), row.shade ?? "", row.is_pr, row.slot) : null;
+            if (!pick) continue;
+            // The product whatever its shade: brand + family for the catalog, the typed name otherwise.
+            const identity = pick.product
+              ? `c:${pick.product.brand.trim().toLowerCase()}|${(pick.product.familyName?.trim() || pick.product.name.trim()).toLowerCase()}`
+              : `n:${(pick.freeName ?? "").toLowerCase()}`;
+            uses.push({ product: identity, shade: pick.shade.toLowerCase(), postId: row.post_id, recency: recency.get(row.post_id) ?? ids.length, pick });
+          }
+          if ((data ?? []).length < 1000) break;
+        }
+      }
+      setState({ status: "done", picks: uniquePicks(mostUsed(uses)) });
+    })();
+    return () => { cancelled = true; };
+  }, [userId]);
+  return state;
+}
+
+/** The products the poster saved, newest first. Read-only. */
+function useSavedPicks(userId: string): PickList {
+  const [state, setState] = React.useState<PickList>({ status: "loading", picks: [] });
+  React.useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const { data, error } = await supabase.from("saved_products")
+        .select(`created_at, products(${CATALOG_COLS})`).eq("user_id", userId).order("created_at", { ascending: false });
+      if (cancelled) return;
+      if (error) { console.error("saved products read failed", error); setState({ status: "failed", picks: [] }); return; }
+      const next: LookCandidate[] = [];
+      for (const row of (data ?? []) as unknown as { products: JoinedProduct }[]) {
+        const product = joined(row.products);
+        if (product) next.push(candidate(toLookProduct(product), null, product.shade_name ?? "", false));
+      }
+      setState({ status: "done", picks: uniquePicks(next) });
+    })();
+    return () => { cancelled = true; };
+  }, [userId]);
+  return state;
+}
+
+type CatalogState = { status: "loading" | "done" | "failed"; rows: CatalogRow[] };
+
+/** The catalog as last read in this browser tab; search and browse work on it without a request per keystroke. */
+let catalogMemo: { at: number; rows: CatalogRow[] } | null = null;
+const CATALOG_FRESH_MS = 5 * 60 * 1000;
+
+/** Every active catalog row, read once when the sheet opens (and again after five minutes). Read-only. */
+function useCatalog(): CatalogState {
+  const [state, setState] = React.useState<CatalogState>({ status: "loading", rows: [] });
+  React.useEffect(() => {
+    if (catalogMemo && Date.now() - catalogMemo.at < CATALOG_FRESH_MS) { setState({ status: "done", rows: catalogMemo.rows }); return; }
+    let cancelled = false;
+    void (async () => {
+      const rows: CatalogRow[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("products").select(`${CATALOG_COLS}, aliases`).eq("is_active", true).order("id").range(from, from + 999);
+        if (cancelled) return;
+        if (error) { console.error("catalog read failed", error); setState({ status: "failed", rows: [] }); return; }
+        rows.push(...((data ?? []) as CatalogRow[]));
+        if ((data ?? []).length < 1000) break;
+      }
+      catalogMemo = { at: Date.now(), rows };
+      setState({ status: "done", rows });
+    })();
+    return () => { cancelled = true; };
+  }, []);
   return state;
 }
 
@@ -519,37 +586,6 @@ function PickRows({ label, picks, pickedKeys, onToggle }: { label: string; picks
   );
 }
 
-type StepCatalog = { status: "idle" | "loading" | "done" | "failed"; rows: CatalogRow[] };
-
-/** Every active catalog row of one makeup step, for browsing by brand without typing. Read-only; kept per step. */
-function useStepCatalog(slot: LookSlotKey | null): StepCatalog {
-  const cache = React.useRef(new Map<LookSlotKey, CatalogRow[]>());
-  const [state, setState] = React.useState<StepCatalog>({ status: "idle", rows: [] });
-  React.useEffect(() => {
-    if (!slot) { setState({ status: "idle", rows: [] }); return; }
-    const filter = slotFilter(slot);
-    if (!filter) { setState({ status: "done", rows: [] }); return; }
-    const known = cache.current.get(slot);
-    if (known) { setState({ status: "done", rows: known }); return; }
-    let cancelled = false;
-    setState({ status: "loading", rows: [] });
-    void (async () => {
-      const rows: CatalogRow[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("products").select(CATALOG_COLS).eq("is_active", true).or(filter).order("id").range(from, from + 999);
-        if (cancelled) return;
-        if (error) { console.error("step catalog read failed", error); setState({ status: "failed", rows: [] }); return; }
-        rows.push(...((data ?? []) as CatalogRow[]));
-        if ((data ?? []).length < 1000) break;
-      }
-      cache.current.set(slot, rows);
-      setState({ status: "done", rows });
-    })();
-    return () => { cancelled = true; };
-  }, [slot]);
-  return state;
-}
-
 /** How much of the bottom of the screen the on-screen keyboard covers, so the tray can sit above it. */
 function useKeyboardInset(): number {
   const [inset, setInset] = React.useState(0);
@@ -571,12 +607,7 @@ function hideKeyboard() {
   if (isTextField(active)) (active as HTMLElement).blur();
 }
 
-/** Catalog products, one row per family: a single product ticks directly, a family opens its shade chips. */
-function FamilyList({
-  label, families, openKey, pickedKeys, toKey, onOpen, onPick, onDone,
-}: {
-  label: string;
-  families: ProductFamily[];
+type FamilyRowProps = {
   openKey: string | null;
   pickedKeys: Set<string>;
   toKey: (row: CatalogRow) => string;
@@ -584,67 +615,97 @@ function FamilyList({
   onOpen: (key: string | null) => void;
   onPick: (row: CatalogRow, inFamily: boolean) => void;
   onDone: () => void;
-}) {
+};
+
+const RESULT_ROW: React.CSSProperties = { width: "100%", minHeight: 60, display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS };
+const RESULT_CARD: React.CSSProperties = { background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" };
+
+/** One catalog product: a single product ticks directly, a family opens its shade chips. */
+function FamilyRow({ family, openKey, pickedKeys, toKey, onOpen, onPick, onDone }: FamilyRowProps & { family: ProductFamily }) {
+  const single = family.variants.length === 1 ? family.variants[0] : undefined;
+  const count = familyCountLabel(family);
+  const pickedHere = family.variants.filter((row) => pickedKeys.has(toKey(row))).length;
+  const open = openKey === family.key;
+  const text = (
+    <span style={{ flex: 1, minWidth: 0 }}>
+      <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>
+        {family.name}{count ? ` · ${count}` : single?.shade_name?.trim() ? ` · ${single.shade_name.trim()}` : ""}
+      </span>
+      <span style={{ display: "block", fontSize: 13, color: CAPTION }}>
+        {family.brand}{pickedHere > 0 && !single ? `${family.brand ? " · " : ""}${pickedHere} picked` : ""}
+      </span>
+    </span>
+  );
   return (
-    <div role="group" aria-label={label} style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
-      {families.map((family, index) => {
-        const single = family.variants.length === 1 ? family.variants[0] : undefined;
-        const count = familyCountLabel(family);
-        const pickedHere = family.variants.filter((row) => pickedKeys.has(toKey(row))).length;
-        const open = openKey === family.key;
-        const rowStyle: React.CSSProperties = { width: "100%", minHeight: 60, display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS };
-        const text = (
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>
-              {family.name}{count ? ` · ${count}` : single?.shade_name?.trim() ? ` · ${single.shade_name.trim()}` : ""}
-            </span>
-            <span style={{ display: "block", fontSize: 13, color: CAPTION }}>
-              {family.brand}{pickedHere > 0 && !single ? `${family.brand ? " · " : ""}${pickedHere} picked` : ""}
-            </span>
-          </span>
-        );
+    <>
+      {single ? (
+        <button type="button" role="checkbox" aria-checked={pickedHere > 0} onClick={() => onPick(single, false)} style={RESULT_ROW}>
+          <Thumb src={family.image} size={44} />
+          {text}
+          <CheckMark on={pickedHere > 0} />
+        </button>
+      ) : (
+        <button type="button" aria-expanded={open} onClick={() => (open ? onDone() : onOpen(family.key))} style={RESULT_ROW}>
+          <Thumb src={family.image} size={44} />
+          {text}
+          {open ? <ChevronDown size={18} color={CAPTION} aria-hidden="true" /> : <ChevronRight size={18} color={CAPTION} aria-hidden="true" />}
+        </button>
+      )}
+      {open && !single && (
+        <div style={{ padding: "0 12px 12px" }}>
+          <ShadeChips
+            key={family.key}
+            label={`${family.name} ${family.allShades ? "shades" : "options"}`}
+            variants={family.variants}
+            isOn={(row) => pickedKeys.has(toKey(row))}
+            onPick={(row) => onPick(row, true)}
+          />
+          <button
+            type="button"
+            onClick={onDone}
+            aria-label={`Done with ${family.name}`}
+            style={{ marginTop: 10, minHeight: 44, padding: "0 20px", border: `1px solid ${ESPRESSO}`, borderRadius: 999, background: CARD_WHITE, color: ESPRESSO, fontSize: 14, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}
+          >
+            Done
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Catalog products, one row per family (browse by brand). */
+function FamilyList({ label, families, ...rest }: FamilyRowProps & { label: string; families: ProductFamily[] }) {
+  return (
+    <div role="group" aria-label={label} style={RESULT_CARD}>
+      {families.map((family, index) => (
+        <div key={family.key} style={{ borderTop: index === 0 ? "none" : CARD_BORDER }}>
+          <FamilyRow family={family} {...rest} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Search results: a shade row adds that shade with one tap; a family row opens its shades. */
+function SearchResults({ hits, ...rest }: FamilyRowProps & { hits: SearchHit[] }) {
+  return (
+    <div role="group" aria-label="Search results" style={RESULT_CARD}>
+      {hits.map((hit, index) => {
+        const { family } = hit;
+        const on = hit.kind === "shade" && rest.pickedKeys.has(rest.toKey(hit.row));
         return (
-          <div key={family.key} style={{ borderTop: index === 0 ? "none" : CARD_BORDER }}>
-            {single ? (
-              <>
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={pickedHere > 0}
-                  onClick={() => onPick(single, false)}
-                  style={rowStyle}
-                >
-                  <Thumb src={family.image} size={44} />
-                  {text}
-                  <CheckMark on={pickedHere > 0} />
-                </button>
-              </>
-            ) : (
-              <button type="button" aria-expanded={open} onClick={() => (open ? onDone() : onOpen(family.key))} style={rowStyle}>
-                <Thumb src={family.image} size={44} />
-                {text}
-                {open ? <ChevronDown size={18} color={CAPTION} aria-hidden="true" /> : <ChevronRight size={18} color={CAPTION} aria-hidden="true" />}
+          <div key={`${hit.kind}:${hit.key}`} style={{ borderTop: index === 0 ? "none" : CARD_BORDER }}>
+            {hit.kind === "shade" && family.variants.length > 1 ? (
+              <button type="button" role="checkbox" aria-checked={on} onClick={() => rest.onPick(hit.row, false)} style={RESULT_ROW}>
+                <Thumb src={hit.row.image_url ?? family.image} size={44} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>{family.name} · {variantLabel(hit.row)}</span>
+                  <span style={{ display: "block", fontSize: 13, color: CAPTION }}>{family.brand}</span>
+                </span>
+                <CheckMark on={on} />
               </button>
-            )}
-            {open && !single && (
-              <div style={{ padding: "0 12px 12px" }}>
-                <ShadeChips
-                  key={family.key}
-                  label={`${family.name} ${family.allShades ? "shades" : "options"}`}
-                  variants={family.variants}
-                  isOn={(row) => pickedKeys.has(toKey(row))}
-                  onPick={(row) => onPick(row, true)}
-                />
-                <button
-                  type="button"
-                  onClick={onDone}
-                  aria-label={`Done with ${family.name}`}
-                  style={{ marginTop: 10, minHeight: 44, padding: "0 20px", border: `1px solid ${ESPRESSO}`, borderRadius: 999, background: CARD_WHITE, color: ESPRESSO, fontSize: 14, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}
-                >
-                  Done
-                </button>
-              </div>
-            )}
+            ) : <FamilyRow family={family} {...rest} />}
           </div>
         );
       })}
@@ -652,9 +713,10 @@ function FamilyList({
   );
 }
 
-type AddTab = "all" | "shelf" | "last";
+type AddTab = "all" | "last" | "most" | "saved" | "shelf";
 const ADD_TABS: readonly { key: AddTab; label: string }[] = [
-  { key: "all", label: "All" }, { key: "shelf", label: "My Shelf" }, { key: "last", label: "Used last time" },
+  { key: "all", label: "All" }, { key: "last", label: "Used last time" }, { key: "most", label: "Most used" },
+  { key: "saved", label: "Saved" }, { key: "shelf", label: "My Shelf" },
 ];
 const NOTE: React.CSSProperties = { margin: "4px 0 10px", fontSize: 13, color: CAPTION, lineHeight: 1.5 };
 
@@ -679,6 +741,9 @@ export function LookAddProducts({
 
   const shelf = useShelfPicks(userId);
   const last = useLastLookPicks(userId);
+  const most = useMostUsedPicks(userId);
+  const saved = useSavedPicks(userId);
+  const catalog = useCatalog();
   /** The makeup step being browsed; typing while it is set searches only that step ("In: Base ×"). */
   const [scope, setScope] = React.useState<LookSlotKey | null>(null);
   const [brand, setBrand] = React.useState<string | null>(null);
@@ -691,11 +756,16 @@ export function LookAddProducts({
   const searchRef = React.useRef<HTMLInputElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const scopeLabel = slotLabel(scope);
-  const catalog = useCatalogSearch(tab === "all" ? term : "", scope);
   const pickedKeys = React.useMemo(() => new Set(items.map(lookPickKey)), [items]);
-  const searching = searchWords(term).join("").length >= 2;
-  const browsing = tab === "all" && !!scope && !searching;
-  const stepCatalog = useStepCatalog(browsing ? scope : null);
+  // Results start at the first typed character; the list itself follows the typing 150ms behind.
+  const searching = queryWords(term).length > 0;
+  const [query, setQuery] = React.useState("");
+  React.useEffect(() => {
+    if (!term.trim()) { setQuery(""); return; }
+    const timer = window.setTimeout(() => setQuery(term), 150);
+    return () => window.clearTimeout(timer);
+  }, [term]);
+  const index = React.useMemo(() => buildSearchIndex(catalog.rows), [catalog.rows]);
   const keyboardInset = useKeyboardInset();
 
   const variantPick = (row: CatalogRow) => candidate(toLookProduct(row), null, row.shade_name ?? "", false);
@@ -716,11 +786,32 @@ export function LookAddProducts({
   const listsLoading = shelf.status === "loading" || last.status === "loading";
   const listsFailed = shelf.status === "failed" || last.status === "failed";
 
-  const brands = React.useMemo(() => brandsByProductCount(stepCatalog.rows), [stepCatalog.rows]);
+  // What the poster already has (shelf, last look, most used, saved) ranks above other matches.
+  const ownedKeys = React.useMemo(
+    () => new Set([...shelf.picks, ...last.picks, ...most.picks, ...saved.picks].map((pick) => pick.key)),
+    [shelf.picks, last.picks, most.picks, saved.picks],
+  );
+  const results = React.useMemo(
+    () => (tab === "all" && queryWords(query).length > 0
+      ? searchCatalog(index, query, {
+        keyOf: variantKey, owned: ownedKeys,
+        ...(scope ? { inScope: (row: CatalogRow) => slotMatchesProduct(scope, row.category, row.subcategory) } : {}),
+      })
+      : null),
+    // variantKey only reads its argument.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tab, query, index, ownedKeys, scope],
+  );
+
+  // Browsing a step: its product families with every shade they have, grouped under brands.
+  const stepFamilies = React.useMemo(
+    () => (scope ? index.map((entry) => entry.family).filter((family) => family.variants.some((row) => slotMatchesProduct(scope, row.category, row.subcategory))) : []),
+    [index, scope],
+  );
+  const brands = React.useMemo(() => brandsByProductCount(stepFamilies.flatMap((family) => family.variants)), [stepFamilies]);
   const brandFamilies = React.useMemo(
-    () => (brand ? groupProductFamilies(stepCatalog.rows.filter((row) => (row.brand ?? "").trim() === brand), Number.POSITIVE_INFINITY).families
-      .sort((a, b) => a.name.localeCompare(b.name)) : []),
-    [stepCatalog.rows, brand],
+    () => (brand ? stepFamilies.filter((family) => family.brand === brand).sort((a, b) => a.name.localeCompare(b.name)) : []),
+    [stepFamilies, brand],
   );
 
   const startDone = React.useRef(false);
@@ -848,13 +939,25 @@ export function LookAddProducts({
             ref={searchRef}
             value={term}
             onChange={(event) => setTerm(event.target.value)}
-            placeholder={scope && scopeLabel && tab === "all" ? `Search ${scopeLabel}` : "Search products or brands"}
+            placeholder={scope && scopeLabel && tab === "all" ? `Search ${scopeLabel}` : "Brand, product or shade"}
             aria-label="Search products or brands"
             style={{ flex: 1, minWidth: 0, minHeight: 42, padding: 0, background: "transparent", border: "none", outline: "none", fontSize: 16, color: ESPRESSO, fontFamily: SANS }}
           />
+          {term && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={(event) => { event.stopPropagation(); pendingReturn.current = null; setTerm(""); setOpenKey(null); searchRef.current?.focus(); }}
+              style={{ width: 44, height: 42, marginRight: -12, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", cursor: "pointer" }}
+            >
+              <span style={{ width: 20, height: 20, borderRadius: "50%", background: CAPTION, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <X size={12} color={WARM_WHITE} aria-hidden="true" />
+              </span>
+            </button>
+          )}
         </div>
         {tab === "all" && <p style={{ ...NOTE, margin: "6px 2px 0" }}>Go top to bottom. Tick what you used.</p>}
-        <div role="tablist" aria-label="Where to pick from" style={{ display: "flex", gap: 4, marginTop: 6, borderBottom: CARD_BORDER }}>
+        <div role="tablist" aria-label="Where to pick from" style={{ display: "flex", gap: 2, marginTop: 6, borderBottom: CARD_BORDER, overflowX: "auto", scrollbarWidth: "none" }}>
           {ADD_TABS.map((entry) => {
             const on = tab === entry.key;
             return (
@@ -864,7 +967,7 @@ export function LookAddProducts({
                 aria-selected={on}
                 key={entry.key}
                 onClick={() => { pendingReturn.current = null; setTab(entry.key); setScope(null); setBrand(null); setOpenKey(null); }}
-                style={{ minHeight: 44, padding: "0 12px", background: "none", border: "none", borderBottom: `2px solid ${on ? ESPRESSO : "transparent"}`, color: on ? ESPRESSO : CAPTION, fontSize: 14, fontWeight: on ? 600 : 400, cursor: "pointer", fontFamily: SANS }}
+                style={{ minHeight: 44, padding: "0 9px", flexShrink: 0, whiteSpace: "nowrap", background: "none", border: "none", borderBottom: `2px solid ${on ? ESPRESSO : "transparent"}`, color: on ? ESPRESSO : CAPTION, fontSize: 14, fontWeight: on ? 600 : 400, cursor: "pointer", fontFamily: SANS }}
               >
                 {entry.label}
               </button>
@@ -876,6 +979,8 @@ export function LookAddProducts({
       <div ref={panelRef} role="tabpanel" aria-label={ADD_TABS.find((entry) => entry.key === tab)?.label} onTouchMove={hideKeyboard} onWheel={hideKeyboard} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 16 }}>
         {tab === "shelf" && listSection("My Shelf", shelf, "Your shelf has no products yet.", true)}
         {tab === "last" && listSection("Used last time", last, "You haven't posted a Look Tea yet.", true)}
+        {tab === "most" && listSection("Most used", most, "Nothing is in two of your Look Teas yet.", true)}
+        {tab === "saved" && listSection("Saved", saved, "You haven't saved any products yet.", true)}
 
         {tab === "all" && !searching && (
           <>
@@ -892,9 +997,9 @@ export function LookAddProducts({
                     <ChevronLeft size={18} aria-hidden="true" /> All steps
                   </button>
                   <h3 style={{ margin: "4px 0 8px", fontSize: 15, fontWeight: 600, color: ESPRESSO }}>{scopeLabel}</h3>
-                  {stepCatalog.status === "loading" && <p role="status" style={NOTE}>Loading…</p>}
-                  {stepCatalog.status === "failed" && <p role="alert" style={{ ...NOTE, color: CRIMSON }}>Couldn't load {scopeLabel} products. Try again.</p>}
-                  {stepCatalog.status === "done" && brands.length === 0 && (
+                  {catalog.status === "loading" && <p role="status" style={NOTE}>Loading…</p>}
+                  {catalog.status === "failed" && <p role="alert" style={{ ...NOTE, color: CRIMSON }}>Couldn't load {scopeLabel} products. Try again.</p>}
+                  {catalog.status === "done" && brands.length === 0 && (
                     <p style={NOTE}>The catalog has no {scopeLabel} products yet. Add yours by name below.</p>
                   )}
                   {brands.length > 0 && (
@@ -935,19 +1040,19 @@ export function LookAddProducts({
         )}
         {tab === "all" && searching && (
           <>
-            {catalog.status === "loading" && catalog.families.length === 0 && <p role="status" style={NOTE}>Searching…</p>}
+            {catalog.status === "loading" && <p role="status" style={NOTE}>Searching…</p>}
             {catalog.status === "failed" && <p role="alert" style={{ ...NOTE, color: CRIMSON }}>Couldn't load products. Try again.</p>}
-            {catalog.status === "done" && catalog.families.length === 0 && (
+            {catalog.status === "done" && results && results.hits.length === 0 && (
               <p style={NOTE}>
                 {scope && scopeLabel
                   ? (slotFilter(scope) ? `No ${scopeLabel} products match that search. Remove "In: ${scopeLabel}" to search everything.` : `The catalog has no ${scopeLabel} products yet. Remove "In: ${scopeLabel}" to search everything, or add yours by name below.`)
                   : "No products match that search."}
               </p>
             )}
-            {catalog.families.length > 0 && (
-              <FamilyList
-                label="Search results"
-                families={catalog.families}
+            {results && results.fuzzy && <p style={{ ...NOTE, marginTop: 0 }}>Nothing matches that exactly. These are the closest.</p>}
+            {results && results.hits.length > 0 && (
+              <SearchResults
+                hits={results.hits}
                 openKey={openKey}
                 pickedKeys={pickedKeys}
                 toKey={variantKey}
@@ -956,8 +1061,8 @@ export function LookAddProducts({
                 onDone={closeFamily}
               />
             )}
-            {catalog.total > catalog.families.length && (
-              <p style={{ ...NOTE, marginTop: 8 }}>Showing {catalog.families.length} of {catalog.total} products. Type more to narrow the list.</p>
+            {results && results.total > results.hits.length && (
+              <p style={{ ...NOTE, marginTop: 8 }}>Showing {results.hits.length} of {results.total}. Type more to narrow the list.</p>
             )}
           </>
         )}

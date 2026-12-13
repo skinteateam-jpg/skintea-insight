@@ -1309,3 +1309,17 @@ Not changed: anon/authenticated still have MAINTAIN (`m`) on both objects, from 
 - Why: schema support for Look Tea, post cards, product saves and post photo uploads.
 - Deleted session_ids: none. No rows deleted.
 Recorded via migration tool (idempotent, no-op on live). The post-photos bucket itself is not in the migration because the migration tool does not accept bucket inserts; it exists in the live project.
+
+## 2026-12-13
+
+### 2026-12-13 — My Shelf: Look Tea fields on shelf_items
+- Who: app session, through the migration tool (`drizzle/migrations/0001_shelf_items_look_tea_fields.sql`, idempotent).
+- What: `public.shelf_items` gained `is_pr boolean NOT NULL DEFAULT false`, nullable `rebought_at timestamptz`,
+  nullable `shade text`, and nullable `source_post_id uuid` references `product_posts(id)` ON DELETE SET NULL
+  (constraint `shelf_items_source_post_id_fkey`), plus index `shelf_items_source_post_id_idx`. No policy or grant changed.
+- Existing rows: the 13 existing rows were not modified or backfilled; they read `is_pr = false` from the column default
+  and NULL for the other three columns.
+- Not changed: the existing unique constraint `shelf_items_user_id_product_id_key (user_id, product_id)` is still in
+  place, so one user cannot yet hold two shelf rows for the same catalog product in different shades.
+- Why: items from a user's own Look Tea post are added to their shelf (PR mark, "I bought it again", shade, source post).
+- Deleted session_ids: none. No rows deleted.

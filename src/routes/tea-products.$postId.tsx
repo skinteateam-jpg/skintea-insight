@@ -4,7 +4,8 @@
  * that wrote it and the page rendered `helped` / `saved` counters that nothing measured. Both are
  * gone: the row comes from the table, and the card is the same TalkPostCard the feed renders. */
 import * as React from "react";
-import { createFileRoute, useParams, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useParams, useNavigate, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import {
   CAPTION, CARD_BORDER, CRIMSON, ESPRESSO, SANS, WARM_WHITE,
@@ -16,6 +17,7 @@ import LookTeaCard, { LOOK_ITEM_COLS, mapLookTeaItem, type LookTeaItem, type Loo
 import { useQuotedPosts } from "@/lib/talkQuotes";
 import { emptySplit, usePostVotes } from "@/lib/postVotes";
 import { profileHref } from "@/lib/talkAuthors";
+import { getRelatedLooks, type RelatedLook } from "@/lib/looks.functions";
 
 export const Route = createFileRoute("/tea-products/$postId")({
   component: PostDetailPage,
@@ -33,6 +35,7 @@ function PostDetailPage() {
   const [saved, setSaved] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [relatedLooks, setRelatedLooks] = React.useState<RelatedLook[]>([]);
   const postIds = React.useMemo(() => post ? [post.id] : [], [post]);
   const { splits, myVotes, vote, error: voteError } = usePostVotes("product", postIds, userId);
   // Quote tea: what this post quotes. Called before any early return, as hooks must be.
@@ -80,6 +83,20 @@ function PostDetailPage() {
     })();
     return () => { cancelled = true; };
   }, [postId]);
+
+  // More looks with these products: other Look Tea posts sharing a product with this one. A failed or empty read
+  // leaves the list empty and the section hidden; no tile is ever a stand-in.
+  const loadRelatedLooks = useServerFn(getRelatedLooks);
+  const isLookTea = post?.postType === "look-tea";
+  React.useEffect(() => {
+    let cancelled = false;
+    setRelatedLooks([]);
+    if (!isLookTea) return;
+    loadRelatedLooks({ data: { postId } })
+      .then((result) => { if (!cancelled) setRelatedLooks(result.looks); })
+      .catch((error) => { console.error("related looks fetch failed", error); });
+    return () => { cancelled = true; };
+  }, [postId, isLookTea, loadRelatedLooks]);
 
   async function toggleSave() {
     if (!userId) { void navigate({ to: "/login" }); return; }
@@ -252,6 +269,24 @@ function PostDetailPage() {
           share={{ key: "Share", title: "Copy a link to this post", onClick: copyLink }}
           footer={footer}
         />
+        {relatedLooks.length > 0 && (
+          <section aria-label="More looks with these products" style={{ marginTop: 24 }}>
+            <h2 style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, margin: "0 0 10px" }}>More looks with these products</h2>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+              {relatedLooks.map((look) => (
+                <Link
+                  key={look.id}
+                  to="/tea-products/$postId"
+                  params={{ postId: look.id }}
+                  aria-label={look.title ? `Open look: ${look.title}` : "Open look"}
+                  style={{ display: "block", aspectRatio: "4 / 5", borderRadius: 8, overflow: "hidden", border: CARD_BORDER, background: "#fff" }}
+                >
+                  <img src={look.photoUrl} alt={look.title ?? ""} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
       </>,
     );
   }

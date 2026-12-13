@@ -8,6 +8,7 @@ import { displayImages, useCategoryImages } from "@/lib/clinicPhotos";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchSavedPosts, fetchUserPosts, USER_POST_LABEL, type UserPost } from "@/lib/userPosts";
 import { useNavigate } from "@tanstack/react-router";
+import { shelfSectionOf } from "@/lib/shelfFromPost";
 
 export const Route = createFileRoute("/skin-profile")({
   component: SkinProfilePage,
@@ -89,6 +90,12 @@ export type ShelfItem = {
   match: Match | null;
   is_top_pick: boolean;
   image_url: string | null;
+  /** 'tossed' is the "Tried, not for me" section; anything else (null included) is "Using". */
+  status: string | null;
+  is_public: boolean;
+  is_pr: boolean;
+  rebought_at: string | null;
+  shade: string | null;
 };
 export type SavedProductRow = {
   id: string;
@@ -234,7 +241,7 @@ function SkinProfilePage() {
       try {
         const { data, error } = await supabase
           .from("shelf_items" as any)
-          .select("id,product_id,category,product_name,brand,emoji,match,is_top_pick,image_url")
+          .select("id,product_id,category,product_name,brand,emoji,match,is_top_pick,image_url,status,is_public,is_pr,rebought_at,shade")
           .eq("user_id", userId)
           .order("created_at", { ascending: false });
         if (error) throw error;
@@ -690,14 +697,21 @@ function UserPostList({ posts }: { posts: UserPost[] }) {
 // ---------- Tab 2: My Shelf ----------
 function ShelfTab({ shelfItems, setShelfItems, loadingShelf, shelfError, userId, onShelfAdded }: { shelfItems: ShelfItem[]; setShelfItems: React.Dispatch<React.SetStateAction<ShelfItem[]>>; loadingShelf: boolean; shelfError: boolean; userId: string | null; onShelfAdded: (it: ShelfItem) => void }) {
   const navigate = useNavigate();
-  const grouped = useMemo(() => {
-    const map = new Map<string, ShelfItem[]>();
-    for (const it of shelfItems) {
-      const list = map.get(it.category) ?? [];
-      list.push(it);
-      map.set(it.category, list);
-    }
-    return Array.from(map.entries());
+  // Two sections (2026-12-13): "Using" and "Tried, not for me" (status 'tossed'). Each keeps the category rows.
+  const sections = useMemo(() => {
+    const groupByCategory = (rows: ShelfItem[]) => {
+      const map = new Map<string, ShelfItem[]>();
+      for (const it of rows) {
+        const list = map.get(it.category) ?? [];
+        list.push(it);
+        map.set(it.category, list);
+      }
+      return Array.from(map.entries());
+    };
+    return [
+      { key: "using" as const, title: "Using", groups: groupByCategory(shelfItems.filter(i => shelfSectionOf(i.status) === "using")) },
+      { key: "tried" as const, title: "Tried, not for me", groups: groupByCategory(shelfItems.filter(i => shelfSectionOf(i.status) === "tried")) },
+    ];
   }, [shelfItems]);
 
   // The user's own starred shelf items only. Global picks are not the user's shelf, so they are never substituted here.
@@ -713,13 +727,31 @@ function ShelfTab({ shelfItems, setShelfItems, loadingShelf, shelfError, userId,
     { label: "Makeup", items: MAKEUP_CATS },
     { label: "Other", items: ["Perfume", "Body Care", "Device"] },
   ];
-  const visible = active === "All" ? grouped : grouped.filter(([c]) => c === active);
   const [addOpen, setAddOpen] = useState<{ category?: string } | null>(null);
 
   const toggleTopPick = async (itemId: string, current: boolean) => {
     setShelfItems(prev => prev.map(i => i.id === itemId ? { ...i, is_top_pick: !current } : i));
     await supabase.from("shelf_items" as any).update({ is_top_pick: !current }).eq("id", itemId);
   };
+
+  // Owner actions on one shelf row: move between the two sections, hide from the public profile, mark a PR item as
+  // bought again. The row changes on screen first and goes back if the save fails.
+  const [manageId, setManageId] = useState<string | null>(null);
+  const [shelfActionError, setShelfActionError] = useState<string | null>(null);
+  const manageItem = manageId ? shelfItems.find(i => i.id === manageId) ?? null : null;
+  const patchItem = async (itemId: string, patch: { status?: string | null; is_public?: boolean; rebought_at?: string }) => {
+    const before = shelfItems.find(i => i.id === itemId);
+    if (!before) return;
+    setShelfActionError(null);
+    setShelfItems(prev => prev.map(i => i.id === itemId ? { ...i, ...patch } : i));
+    const { error } = await supabase.from("shelf_items").update(patch).eq("id", itemId);
+    if (error) {
+      setShelfItems(prev => prev.map(i => i.id === itemId ? before : i));
+      setShelfActionError("Couldn't update that item. Try again.");
+    }
+  };
+  const smallBtn: CSSProperties = { width: "100%", minHeight: 44, borderRadius: 8, border: `1px solid ${C.borderStrong}`, background: C.surface, color: C.ink, fontSize: 11, fontWeight: 700, cursor: "pointer", padding: "4px 6px", lineHeight: 1.2 };
+  const markStyle: CSSProperties = { display: "inline-block", fontSize: 10, fontWeight: 800, letterSpacing: 0.3, padding: "2px 5px", borderRadius: 3, border: `1px solid ${C.borderStrong}`, color: C.textMid, background: C.bg, marginTop: 4, marginRight: 4 };
 
   return (
     <>
@@ -752,64 +784,111 @@ function ShelfTab({ shelfItems, setShelfItems, loadingShelf, shelfError, userId,
           Your shelf is empty. Save products to start.
         </div>
       )}
-      {visible.map(([cat, items]) => (
-        <div key={cat} style={{ marginTop: 24 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{cat}</div>
-          <div style={{ display: "flex", gap: 10, overflowX: "auto", margin: "0 -16px", padding: "0 16px 8px" }}>
-            {items.map((p) => {
-              const cardStyle: CSSProperties = { flexShrink: 0, width: 120, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, overflow: "hidden", position: "relative", display: "block" };
-              const starBtn = (
-                <button
-                  onClick={(e) => { e.stopPropagation(); e.preventDefault(); toggleTopPick(p.id, p.is_top_pick); }}
-                  style={{ position: "absolute", top: 6, right: 6, width: 24, height: 24, borderRadius: "50%", background: "#fff", border: "none", boxShadow: "0 1px 3px rgba(0,0,0,0.12)", display: "grid", placeItems: "center", cursor: "pointer", zIndex: 2 }}
-                >
-                  <Star size={12} fill={p.is_top_pick ? "#C9A227" : "transparent"} color={p.is_top_pick ? "#C9A227" : "#999"} />
-                </button>
-              );
-              return p.product_id ? (
-                <Link
-                  key={p.id}
-                  to="/product-detail/$id"
-                  params={{ id: p.product_id }}
-                  style={{ ...cardStyle, textDecoration: "none", color: "inherit" }}
-                >
-                  {p.is_top_pick && <div style={{ position: "absolute", top: 6, left: 6, background: C.gold, color: "#fff", fontSize: 10, fontWeight: 800, padding: "2px 5px", borderRadius: 3, letterSpacing: 0.5 }}>TOP PICK</div>}
-                  {starBtn}
-                  {p.image_url ? (
-                    <div style={{ aspectRatio: "1", background: `#F5F0EB url(${p.image_url}) center/cover no-repeat` }} />
-                  ) : (
-                    <div style={{ aspectRatio: "1", background: "#F5F0EB", display: "grid", placeItems: "center", fontSize: 36 }}>{p.emoji ?? "🧴"}</div>
+      {!loadingShelf && !shelfError && shelfActionError && (
+        <div role="alert" style={{ marginTop: 16, fontSize: 12, color: C.bad, background: C.badBg, borderRadius: 10, padding: "10px 12px", fontWeight: 600 }}>
+          {shelfActionError}
+        </div>
+      )}
+      {shelfItems.length > 0 && sections.map((section) => {
+        const groups = active === "All" ? section.groups : section.groups.filter(([c]) => c === active);
+        return (
+          <section key={section.key} aria-label={section.title} style={{ marginTop: 28 }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, paddingBottom: 6, borderBottom: `1px solid ${C.borderStrong}` }}>{section.title}</div>
+            {groups.length === 0 && (
+              <div style={{ marginTop: 12, fontSize: 12, color: C.textLight }}>
+                {section.key === "tried" ? "Nothing here yet." : "Nothing here."}
+              </div>
+            )}
+            {groups.map(([cat, items]) => (
+              <div key={cat} style={{ marginTop: 16 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{cat}</div>
+                <div style={{ display: "flex", gap: 10, overflowX: "auto", margin: "0 -16px", padding: "0 16px 8px" }}>
+                  {items.map((p) => {
+                    const cardStyle: CSSProperties = { flexShrink: 0, width: 132, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, overflow: "hidden", position: "relative", display: "flex", flexDirection: "column" };
+                    const body = (
+                      <>
+                        {p.image_url ? (
+                          <div style={{ aspectRatio: "1", background: `#F5F0EB url(${p.image_url}) center/cover no-repeat` }} />
+                        ) : (
+                          <div style={{ aspectRatio: "1", background: "#F5F0EB", display: "grid", placeItems: "center", fontSize: 36 }}>{p.emoji ?? ""}</div>
+                        )}
+                        <div style={{ padding: "8px 8px 0" }}>
+                          <div style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.2, minHeight: 26 }}>{p.product_name}</div>
+                          {p.brand && <div style={{ fontSize: 10, color: C.textLight, margin: "2px 0 0" }}>{p.brand}</div>}
+                          {p.shade && <div style={{ fontSize: 10, color: C.textMid, margin: "2px 0 0" }}>Shade: {p.shade}</div>}
+                          {isMatch(p.match) && <div style={{ marginTop: 6 }}><MatchPill match={p.match} /></div>}
+                        </div>
+                      </>
+                    );
+                    return (
+                      <div key={p.id} style={cardStyle}>
+                        {p.is_top_pick && <div style={{ position: "absolute", top: 6, left: 6, background: C.gold, color: "#fff", fontSize: 10, fontWeight: 800, padding: "2px 5px", borderRadius: 3, letterSpacing: 0.5, zIndex: 2 }}>TOP PICK</div>}
+                        <button
+                          onClick={() => toggleTopPick(p.id, p.is_top_pick)}
+                          aria-label={p.is_top_pick ? "Remove from top picks" : "Add to top picks"}
+                          style={{ position: "absolute", top: 6, right: 6, width: 24, height: 24, borderRadius: "50%", background: "#fff", border: "none", boxShadow: "0 1px 3px rgba(0,0,0,0.12)", display: "grid", placeItems: "center", cursor: "pointer", zIndex: 2 }}
+                        >
+                          <Star size={12} fill={p.is_top_pick ? "#C9A227" : "transparent"} color={p.is_top_pick ? "#C9A227" : "#999"} />
+                        </button>
+                        {p.product_id ? (
+                          <Link to="/product-detail/$id" params={{ id: p.product_id }} style={{ display: "block", textDecoration: "none", color: "inherit" }}>
+                            {body}
+                          </Link>
+                        ) : body}
+                        <div style={{ padding: "0 8px 8px", marginTop: "auto" }}>
+                          <div>
+                            {p.is_pr && <span style={markStyle}>{p.rebought_at ? "PR → Bought it again" : "PR"}</span>}
+                            {!p.is_public && <span style={markStyle}>Hidden</span>}
+                          </div>
+                          {p.is_pr && !p.rebought_at && (
+                            <button type="button" onClick={() => void patchItem(p.id, { rebought_at: new Date().toISOString() })} style={{ ...smallBtn, marginTop: 6 }}>
+                              I bought it again
+                            </button>
+                          )}
+                          <button type="button" onClick={() => { setShelfActionError(null); setManageId(p.id); }} style={{ ...smallBtn, marginTop: 6 }}>
+                            Move or hide
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {section.key === "using" && (
+                    <button onClick={() => setAddOpen({ category: cat })} aria-label={`Add to ${cat}`}
+                      style={{ flexShrink: 0, width: 120, minHeight: 150, border: `1.5px dashed ${C.borderStrong}`, borderRadius: 10, background: "transparent", cursor: "pointer", display: "grid", placeItems: "center", color: C.textLight }}>
+                      <Plus size={22} />
+                    </button>
                   )}
-                  <div style={{ padding: 8 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.2, minHeight: 26 }}>{p.product_name}</div>
-                    {p.brand && <div style={{ fontSize: 10, color: C.textLight, margin: "2px 0 6px" }}>{p.brand}</div>}
-                    {isMatch(p.match) && <MatchPill match={p.match} />}
-                  </div>
-                </Link>
-              ) : (
-                <div key={p.id} style={{ ...cardStyle, cursor: "default", textDecoration: "none", color: "inherit" }}>
-                  {p.is_top_pick && <div style={{ position: "absolute", top: 6, left: 6, background: C.gold, color: "#fff", fontSize: 10, fontWeight: 800, padding: "2px 5px", borderRadius: 3, letterSpacing: 0.5 }}>TOP PICK</div>}
-                  {starBtn}
-                  {p.image_url ? (
-                    <div style={{ aspectRatio: "1", background: `#F5F0EB url(${p.image_url}) center/cover no-repeat` }} />
-                  ) : (
-                    <div style={{ aspectRatio: "1", background: "#F5F0EB", display: "grid", placeItems: "center", fontSize: 36 }}>{p.emoji ?? "🧴"}</div>
-                  )}
-                  <div style={{ padding: 8 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.2, minHeight: 26 }}>{p.product_name}</div>
-                    {p.brand && <div style={{ fontSize: 10, color: C.textLight, margin: "2px 0 6px" }}>{p.brand}</div>}
-                    {isMatch(p.match) && <MatchPill match={p.match} />}
-                  </div>
                 </div>
-              );
-            })}
-            <button onClick={() => setAddOpen({ category: cat })}
-              style={{ flexShrink: 0, width: 120, aspectRatio: "0.78", border: `1.5px dashed ${C.borderStrong}`, borderRadius: 10, background: "transparent", cursor: "pointer", display: "grid", placeItems: "center", color: C.textLight }}>
-              <Plus size={22} />
+              </div>
+            ))}
+          </section>
+        );
+      })}
+      {manageItem && (
+        <Sheet onClose={() => setManageId(null)}>
+          <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, paddingRight: 36 }}>{manageItem.product_name}</div>
+          {manageItem.shade && <div style={{ fontSize: 13, color: C.textMid, marginTop: 2 }}>Shade: {manageItem.shade}</div>}
+          <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
+            <button
+              type="button"
+              onClick={() => { void patchItem(manageItem.id, { status: shelfSectionOf(manageItem.status) === "using" ? "tossed" : null }); setManageId(null); }}
+              style={{ ...smallBtn, fontSize: 13, minHeight: 48 }}
+            >
+              {shelfSectionOf(manageItem.status) === "using" ? "Move to Tried, not for me" : "Move to Using"}
+            </button>
+            <button
+              type="button"
+              onClick={() => { void patchItem(manageItem.id, { is_public: !manageItem.is_public }); setManageId(null); }}
+              style={{ ...smallBtn, fontSize: 13, minHeight: 48 }}
+            >
+              {manageItem.is_public ? "Hide from my public profile" : "Show on my public profile"}
             </button>
           </div>
-        </div>
-      ))}
+          <div style={{ fontSize: 12, color: C.textLight, marginTop: 12 }}>
+            {manageItem.is_public ? "Anyone who opens your profile can see this item." : "Only you can see this item."}
+          </div>
+        </Sheet>
+      )}
       {addOpen && userId && (
         <AddShelfSheet
           userId={userId}
@@ -1009,6 +1088,11 @@ function AddShelfSheet({ userId, defaultCategory, onClose, onSaved }: { userId: 
         match: row.match,
         is_top_pick: row.is_top_pick,
         image_url: row.image_url ?? null,
+        status: row.status ?? null,
+        is_public: row.is_public !== false,
+        is_pr: row.is_pr === true,
+        rebought_at: row.rebought_at ?? null,
+        shade: row.shade ?? null,
       } as ShelfItem);
     } catch (e: any) {
       setErr(e?.message ?? "Failed to save");

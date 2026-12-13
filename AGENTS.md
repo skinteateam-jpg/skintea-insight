@@ -1,0 +1,6 @@
+# Project rules
+
+- Cross-user aggregates over owner-private tables (for example save counts in `saved_posts`) are computed in a server function under `src/lib/*.functions.ts` with the admin client imported inside the handler; only the resulting ids/order leave it, never counts per user or who did what. Why: RLS hides those rows from browsers, and nothing may link a person to a save.
+- Rule logic that decides what the app stores (for example `planShelfRows` in `src/lib/shelfFromPost.ts`) is a pure function with a vitest test in `src/test/`; run `bunx vitest run`. Why: route files cannot hold tests and the rules must stay checkable.
+- Every schema change goes through the migration tool, is written idempotently, and gets a dated entry in `docs/db-changelog.md`. Why: the owner also applies changes by hand and needs one record.
+- Toasts use `sonner`; `<Toaster />` is mounted once in `src/routes/__root.tsx`. Why: the template has no other toast system.

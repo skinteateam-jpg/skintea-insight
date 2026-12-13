@@ -15,6 +15,8 @@ import { profileHref } from "@/lib/talkAuthors";
 import TalkQuoteBox from "@/components/TalkQuoteBox";
 import { useQuotedPosts } from "@/lib/talkQuotes";
 import { emptySplit, usePostVotes } from "@/lib/postVotes";
+import { toast } from "sonner";
+import { addLookItemsToShelf, undoShelfAdds } from "@/lib/shelfFromPost";
 
 export const Route = createFileRoute("/tea-products")({
   head: () => ({
@@ -1693,6 +1695,38 @@ function ComposeSheet({
     postingRef.current = false;
     if (!openRef.current) discardUploadedPhotos();
     setSubmitting(false);
+    // A Look Tea's products go on the poster's own shelf (2026-12-13). The post is already saved: a shelf failure
+    // never undoes or blocks it, and the toast shows only the count of rows that were really inserted.
+    if (isLook) {
+      const postId = insertedPost.id as string;
+      const userId = viewer.userId;
+      void addLookItemsToShelf({
+        userId,
+        postId,
+        // A post without a name is not tied to the poster's public profile, so its shelf rows stay private.
+        isPublic: !!viewer.username,
+        items: lookItems.map((item) => ({
+          productId: item.product?.id ?? null,
+          freeName: item.product ? null : item.freeName,
+          shade: item.shade.trim() || null,
+          verdict: item.verdict ?? "",
+          isPr: item.isPr,
+        })),
+      }).then((ids) => {
+        if (!ids.length) return;
+        toast(`${ids.length} ${ids.length === 1 ? "item" : "items"} added to your Shelf`, {
+          duration: 8000,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              void undoShelfAdds(userId, postId, ids).then((ok) => {
+                if (!ok) toast("Couldn't undo. Remove the items from My Shelf.");
+              });
+            },
+          },
+        });
+      }).catch((shelfError) => console.error("shelf add failed", shelfError));
+    }
     onPosted();
   }
 

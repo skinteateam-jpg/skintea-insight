@@ -4,6 +4,7 @@ import { Lock, X, User } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import { supabase } from "@/integrations/supabase/client";
+import { shelfSectionOf } from "@/lib/shelfFromPost";
 
 export const Route = createFileRoute("/profile/$username")({
   component: PublicProfilePage,
@@ -48,6 +49,11 @@ type ShelfItem = {
   brand: string | null;
   emoji: string | null;
   is_top_pick: boolean;
+  /** 'tossed' is "Tried, not for me"; anything else is "Using". */
+  status: string | null;
+  is_pr: boolean;
+  rebought_at: string | null;
+  shade: string | null;
 };
 type WishItem = {
   id: string;
@@ -125,7 +131,7 @@ function PublicProfilePage() {
       try {
         const { data, error } = await supabase
           .from("shelf_items" as any)
-          .select("id,category,product_name,brand,emoji,is_top_pick")
+          .select("id,category,product_name,brand,emoji,is_top_pick,status,is_pr,rebought_at,shade")
           .eq("user_id", uid)
           .eq("is_public", true)
           .order("created_at", { ascending: false });
@@ -151,14 +157,21 @@ function PublicProfilePage() {
   // Locked only when there is something behind the lock.
   const locked = !isMember && logs.length > 0;
 
-  const shelfGrouped = useMemo(() => {
-    const map = new Map<string, ShelfItem[]>();
-    for (const it of shelfItems) {
-      const list = map.get(it.category) ?? [];
-      list.push(it);
-      map.set(it.category, list);
-    }
-    return Array.from(map.entries());
+  // Same two sections as the owner's own shelf (2026-12-13). A section with no public items is not shown here.
+  const shelfSections = useMemo(() => {
+    const groupByCategory = (rows: ShelfItem[]) => {
+      const map = new Map<string, ShelfItem[]>();
+      for (const it of rows) {
+        const list = map.get(it.category) ?? [];
+        list.push(it);
+        map.set(it.category, list);
+      }
+      return Array.from(map.entries());
+    };
+    return [
+      { title: "Using", groups: groupByCategory(shelfItems.filter(i => shelfSectionOf(i.status) === "using")) },
+      { title: "Tried, not for me", groups: groupByCategory(shelfItems.filter(i => shelfSectionOf(i.status) === "tried")) },
+    ].filter(section => section.groups.length > 0);
   }, [shelfItems]);
 
   if (loading) {
@@ -271,7 +284,10 @@ function PublicProfilePage() {
             <div style={{ fontSize: 13, color: C.muted, textAlign: "center", padding: "32px 12px" }}>Shelf is empty.</div>
           ) : (
             <div>
-              {shelfGrouped.map(([cat, items]) => (
+              {shelfSections.map((section) => (
+              <section key={section.title} aria-label={section.title} style={{ marginTop: 20 }}>
+              <div style={{ fontSize: 16, fontWeight: 800, color: C.ink, paddingBottom: 6, borderBottom: `0.5px solid ${C.border}` }}>{section.title}</div>
+              {section.groups.map(([cat, items]) => (
                 <div key={cat} style={{ marginTop: 16 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: C.ink, marginBottom: 10 }}>{cat}</div>
                   <div style={{ display: "flex", gap: 10, overflowX: "auto", margin: "0 -16px", padding: "0 16px 8px" }}>
@@ -282,11 +298,19 @@ function PublicProfilePage() {
                         <div style={{ padding: 8 }}>
                           <div style={{ fontSize: 11, fontWeight: 700, color: C.ink, lineHeight: 1.2, minHeight: 26 }}>{p.product_name}</div>
                           {p.brand && <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>{p.brand}</div>}
+                          {p.shade && <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>Shade: {p.shade}</div>}
+                          {p.is_pr && (
+                            <span style={{ display: "inline-block", marginTop: 4, fontSize: 10, fontWeight: 800, letterSpacing: 0.3, padding: "2px 5px", borderRadius: 3, border: `0.5px solid ${C.border}`, color: C.ink }}>
+                              {p.rebought_at ? "PR → Bought it again" : "PR"}
+                            </span>
+                          )}
                         </div>
                       </div>
                     ))}
                   </div>
                 </div>
+              ))}
+              </section>
               ))}
             </div>
           )

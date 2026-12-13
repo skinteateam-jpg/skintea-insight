@@ -2189,12 +2189,16 @@ export type Database = {
           emoji: string | null
           id: string
           image_url: string | null
+          is_pr: boolean
           is_public: boolean
           is_top_pick: boolean
           match: string | null
           product_id: string | null
           product_name: string
+          rebought_at: string | null
+          shade: string | null
           sort_order: number | null
+          source_post_id: string | null
           status: string | null
           updated_at: string
           user_id: string
@@ -2207,12 +2211,16 @@ export type Database = {
           emoji?: string | null
           id?: string
           image_url?: string | null
+          is_pr?: boolean
           is_public?: boolean
           is_top_pick?: boolean
           match?: string | null
           product_id?: string | null
           product_name: string
+          rebought_at?: string | null
+          shade?: string | null
           sort_order?: number | null
+          source_post_id?: string | null
           status?: string | null
           updated_at?: string
           user_id: string
@@ -2224,12 +2232,16 @@ export type Database = {
           emoji?: string | null
           id?: string
           image_url?: string | null
+          is_pr?: boolean
           is_public?: boolean
           is_top_pick?: boolean
           match?: string | null
           product_id?: string | null
           product_name?: string
+          rebought_at?: string | null
+          shade?: string | null
           sort_order?: number | null
+          source_post_id?: string | null
           status?: string | null
           updated_at?: string
           user_id?: string
@@ -2240,6 +2252,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shelf_items_source_post_id_fkey"
+            columns: ["source_post_id"]
+            isOneToOne: false
+            referencedRelation: "product_posts"
             referencedColumns: ["id"]
           },
         ]

@@ -257,11 +257,12 @@ const REMINDER_SLOTS: readonly LookSlotKey[] = ["skin_prep", "base", "cheeks", "
 /**
  * The "All" list of the Add products step in makeup order (2026-12-13): every slot, in LOOK_SLOTS order, holding the
  * poster's last-look products first and then their shelf products, each product once across the whole list (the
- * last-look copy wins, so it keeps the slot it was posted under). Slots with nothing stay in the list, empty. Pure.
+ * last-look copy wins, so it keeps the slot it was posted under). Products picked from search or browse that are in
+ * neither list follow under their step, so everything picked shows in makeup order. Slots with nothing stay, empty. Pure.
  */
-export function groupPicksByStep<T extends { key: string; slot: LookSlotKey }>(lastUsed: T[], shelf: T[]): { key: LookSlotKey; label: string; picks: T[] }[] {
+export function groupPicksByStep<T extends { key: string; slot: LookSlotKey }>(lastUsed: T[], shelf: T[], picked: T[] = []): { key: LookSlotKey; label: string; picks: T[] }[] {
   const seen = new Set<string>();
-  const unique = [...lastUsed, ...shelf].filter((pick) => (seen.has(pick.key) ? false : (seen.add(pick.key), true)));
+  const unique = [...lastUsed, ...shelf, ...picked].filter((pick) => (seen.has(pick.key) ? false : (seen.add(pick.key), true)));
   return LOOK_SLOTS.map((slot) => ({ key: slot.key, label: slot.label, picks: unique.filter((pick) => pick.slot === slot.key) }));
 }
 
@@ -269,4 +270,19 @@ export function groupPicksByStep<T extends { key: string; slot: LookSlotKey }>(l
 export function emptyLookSteps(items: { slot: string | null }[]): { key: LookSlotKey; label: string }[] {
   const used = new Set(items.map((item) => item.slot));
   return LOOK_SLOTS.filter((slot) => REMINDER_SLOTS.includes(slot.key) && !used.has(slot.key)).map((slot) => ({ key: slot.key, label: slot.label }));
+}
+
+/** The most products one look can hold; `product_post_items.position` allows 1 to this number. */
+export const LOOK_MAX_PRODUCTS = 30;
+
+/**
+ * The brands of a makeup step for browsing without typing: most products first (a product with many shades or sizes
+ * counts once), then by name. Rows without a brand are left out; search still finds them. Pure.
+ */
+export function brandsByProductCount(rows: CatalogRow[]): { brand: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const family of groupProductFamilies(rows, Number.POSITIVE_INFINITY).families) {
+    if (family.brand) counts.set(family.brand, (counts.get(family.brand) ?? 0) + 1);
+  }
+  return [...counts.entries()].map(([brand, count]) => ({ brand, count })).sort((x, y) => y.count - x.count || x.brand.localeCompare(y.brand));
 }

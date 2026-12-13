@@ -139,3 +139,29 @@ describe("Add products in makeup order", () => {
     expect(emptyLookSteps([]).map((step) => step.key)).not.toContain("tools");
   });
 });
+
+import { LOOK_MAX_PRODUCTS, brandsByProductCount, type CatalogRow as BrowseRow } from "@/lib/lookSlots";
+
+describe("Add products: limit, browse and picked items", () => {
+  it("allows 30 products in one look", () => {
+    expect(LOOK_MAX_PRODUCTS).toBe(30);
+  });
+
+  it("orders a step's brands by how many products they have, shades and sizes counted once", () => {
+    const row = (id: string, brand: string, family: string, shade: string | null): BrowseRow =>
+      ({ id, name: `${family} ${shade ?? ""}`, brand, image_url: null, shade_name: shade, size_variant: null, product_family_name: family });
+    const brands = brandsByProductCount([
+      row("1", "Armani", "Luminous Silk", "1"), row("2", "Armani", "Luminous Silk", "2"), row("3", "Armani", "Luminous Silk", "3"),
+      row("4", "Rhode", "Pocket Blush", "Juice Box"), row("5", "Rhode", "Pocket Bronze", "Plunge"),
+      row("6", "Anua", "Cushion", "21"), row("7", "Anua", "Tint", "A"),
+    ]);
+    expect(brands).toEqual([{ brand: "Anua", count: 2 }, { brand: "Rhode", count: 2 }, { brand: "Armani", count: 1 }]);
+  });
+
+  it("shows products picked from search under their step, after last-look and shelf products", () => {
+    type Pick = { key: string; slot: LookSlotKey };
+    const steps = groupPicksByStep<Pick>([{ key: "lip-a", slot: "lips" }], [{ key: "lip-b", slot: "lips" }], [{ key: "lip-b", slot: "lips" }, { key: "lip-c", slot: "lips" }, { key: "powder", slot: "setting" }]);
+    expect(steps.find((step) => step.key === "lips")?.picks.map((pick) => pick.key)).toEqual(["lip-a", "lip-b", "lip-c"]);
+    expect(steps.find((step) => step.key === "setting")?.picks.map((pick) => pick.key)).toEqual(["powder"]);
+  });
+});

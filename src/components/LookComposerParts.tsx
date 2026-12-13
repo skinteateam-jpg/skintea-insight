@@ -2,13 +2,14 @@
  * Everything shown comes from the catalog, the poster's own shelf or real hashtag usage; nothing is a stand-in.
  * Inputs use 16px text so phones do not zoom the page when one is focused. */
 import * as React from "react";
-import { Check, ChevronDown, ChevronRight, Plus, Search, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
   BORDER, CAPTION, CARD_BORDER, CARD_WHITE, CRIMSON, DISABLED, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE,
 } from "@/components/TalkPostCard";
 import {
-  LOOK_SLOTS, draftItemName, emptyLookSteps, familyCountLabel, groupItemsBySlot, groupPicksByStep, groupProductFamilies, isLookSlot,
+  LOOK_MAX_PRODUCTS, LOOK_SLOTS, brandsByProductCount, draftItemName, emptyLookSteps, familyCountLabel, groupItemsBySlot, groupPicksByStep, groupProductFamilies, isLookSlot,
   lookPickKey, lookRatingMissing, searchWords, slotFilter, slotForProduct, slotLabel, variantLabel, withHashtag,
   type CatalogRow, type LookDraftItem, type LookProduct, type LookSlotKey, type ProductFamily,
 } from "@/lib/lookSlots";
@@ -18,13 +19,16 @@ export const LOOK_VERDICTS = ["Repurchased", "Would buy again", "On the fence", 
 const SHORT_VERDICT: Record<(typeof LOOK_VERDICTS)[number], string> = {
   "Repurchased": "Repurchased", "Would buy again": "Buy again", "On the fence": "On the fence", "Wouldn't repurchase": "Wouldn't",
 };
-export const LOOK_MAX_PRODUCTS = 12;
+export { LOOK_MAX_PRODUCTS };
+/** Shown wherever a tap cannot add because the look is full. */
+const LIMIT_TEXT = `${LOOK_MAX_PRODUCTS} is the most. Remove one to add another.`;
 
 export const LOOK_INPUT: React.CSSProperties = {
   width: "100%", boxSizing: "border-box", minHeight: 44, background: CARD_WHITE, border: CARD_BORDER, borderRadius: 10,
   padding: "10px 12px", fontSize: 16, color: ESPRESSO, outline: "none", fontFamily: SANS,
 };
 
+const LIMIT_NOTE: React.CSSProperties = { margin: "0 0 8px", padding: "8px 10px", borderRadius: 8, background: NEUTRAL_FILL, color: CRIMSON, fontSize: 13, fontWeight: 500, lineHeight: 1.4 };
 const SMALL_LABEL: React.CSSProperties = { fontSize: 13, fontWeight: 500, color: CAPTION, margin: "12px 0 6px" };
 
 export function LookVerdictChips({
@@ -156,8 +160,12 @@ function useFamilyShades(product: LookProduct | null): FamilyShades {
 }
 
 function ShadeChips({
-  label, variants, isOn, isDisabled, onPick,
+  label, variants, isOn, isDisabled, isBlocked, note, onPick,
 }: {
+  /** Chips that look unavailable but still take the tap, so the reason can be shown. */
+  isBlocked?: (row: CatalogRow) => boolean;
+  /** Why chips are unavailable, shown right above them. */
+  note?: string | null;
   label: string;
   variants: CatalogRow[];
   isOn: (row: CatalogRow) => boolean;
@@ -178,12 +186,14 @@ function ShadeChips({
           style={{ ...LOOK_INPUT, marginBottom: 8 }}
         />
       )}
+      {note && <p role="alert" style={LIMIT_NOTE}>{note}</p>}
       <div role="group" aria-label={label} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         {shown.map((row) => {
           const on = isOn(row);
           const disabled = !on && !!isDisabled?.(row);
+          const blocked = !on && !disabled && !!isBlocked?.(row);
           return (
-            <button type="button" key={row.id} aria-pressed={on} disabled={disabled} onClick={() => onPick(row)} style={chipStyle(on, disabled)}>
+            <button type="button" key={row.id} aria-pressed={on} aria-disabled={blocked || undefined} disabled={disabled} onClick={() => onPick(row)} style={chipStyle(on, disabled || blocked)}>
               {variantLabel(row)}
             </button>
           );
@@ -375,7 +385,7 @@ export function LookPickedList({
       >
         {!empty && <Plus size={16} aria-hidden="true" />} Add products
       </button>
-      {!canAdd && <div style={{ fontSize: 13, color: CAPTION, marginTop: 6 }}>{LOOK_MAX_PRODUCTS} products is the most one look can hold.</div>}
+      {!canAdd && <div style={{ fontSize: 13, color: CAPTION, marginTop: 6 }}>{LIMIT_TEXT}</div>}
     </section>
   );
 }
@@ -486,7 +496,7 @@ function CheckMark({ on }: { on: boolean }) {
   );
 }
 
-function PickRows({ label, picks, pickedKeys, full, onToggle }: { label: string; picks: LookCandidate[]; pickedKeys: Set<string>; full: boolean; onToggle: (pick: LookCandidate) => void }) {
+function PickRows({ label, picks, pickedKeys, full, blockedKey, onToggle }: { label: string; picks: LookCandidate[]; pickedKeys: Set<string>; full: boolean; blockedKey: string | null; onToggle: (pick: LookCandidate) => void }) {
   return (
     <div role="group" aria-label={label} style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
       {picks.map((pick, index) => {
@@ -494,12 +504,13 @@ function PickRows({ label, picks, pickedKeys, full, onToggle }: { label: string;
         const name = candidateName(pick);
         const brand = pick.product?.brand ?? "";
         return (
+          <React.Fragment key={pick.key}>
           <button
             type="button"
             role="checkbox"
             aria-checked={on}
-            disabled={!on && full}
-            key={pick.key}
+            aria-disabled={(!on && full) || undefined}
+            data-pick={pick.key}
             onClick={() => onToggle(pick)}
             aria-label={`${name}${pick.shade ? `, ${pick.shade}` : ""}`}
             style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "none", border: "none", borderTop: index === 0 ? "none" : CARD_BORDER, textAlign: "left", cursor: !on && full ? "not-allowed" : "pointer", fontFamily: SANS }}
@@ -514,6 +525,147 @@ function PickRows({ label, picks, pickedKeys, full, onToggle }: { label: string;
             </span>
             <CheckMark on={on} />
           </button>
+          {full && !on && blockedKey === pick.key && <p role="alert" style={{ ...LIMIT_NOTE, margin: "0 12px 8px" }}>{LIMIT_TEXT}</p>}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+type StepCatalog = { status: "idle" | "loading" | "done" | "failed"; rows: CatalogRow[] };
+
+/** Every active catalog row of one makeup step, for browsing by brand without typing. Read-only; kept per step. */
+function useStepCatalog(slot: LookSlotKey | null): StepCatalog {
+  const cache = React.useRef(new Map<LookSlotKey, CatalogRow[]>());
+  const [state, setState] = React.useState<StepCatalog>({ status: "idle", rows: [] });
+  React.useEffect(() => {
+    if (!slot) { setState({ status: "idle", rows: [] }); return; }
+    const filter = slotFilter(slot);
+    if (!filter) { setState({ status: "done", rows: [] }); return; }
+    const known = cache.current.get(slot);
+    if (known) { setState({ status: "done", rows: known }); return; }
+    let cancelled = false;
+    setState({ status: "loading", rows: [] });
+    void (async () => {
+      const rows: CatalogRow[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("products").select(CATALOG_COLS).eq("is_active", true).or(filter).order("id").range(from, from + 999);
+        if (cancelled) return;
+        if (error) { console.error("step catalog read failed", error); setState({ status: "failed", rows: [] }); return; }
+        rows.push(...((data ?? []) as CatalogRow[]));
+        if ((data ?? []).length < 1000) break;
+      }
+      cache.current.set(slot, rows);
+      setState({ status: "done", rows });
+    })();
+    return () => { cancelled = true; };
+  }, [slot]);
+  return state;
+}
+
+/** How much of the bottom of the screen the on-screen keyboard covers, so the tray can sit above it. */
+function useKeyboardInset(): number {
+  const [inset, setInset] = React.useState(0);
+  React.useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => setInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)));
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => { viewport.removeEventListener("resize", update); viewport.removeEventListener("scroll", update); };
+  }, []);
+  return inset;
+}
+
+const isTextField = (node: EventTarget | null) => node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement;
+function hideKeyboard() {
+  const active = document.activeElement;
+  if (isTextField(active)) (active as HTMLElement).blur();
+}
+
+/** Catalog products, one row per family: a single product ticks directly, a family opens its shade chips. */
+function FamilyList({
+  label, families, openKey, pickedKeys, full, blockedKey, toKey, onOpen, onPick, onDone,
+}: {
+  label: string;
+  families: ProductFamily[];
+  openKey: string | null;
+  pickedKeys: Set<string>;
+  full: boolean;
+  blockedKey: string | null;
+  toKey: (row: CatalogRow) => string;
+  /** Opens a family's shades, or closes the open one. */
+  onOpen: (key: string | null) => void;
+  onPick: (row: CatalogRow, inFamily: boolean) => void;
+  onDone: () => void;
+}) {
+  return (
+    <div role="group" aria-label={label} style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
+      {families.map((family, index) => {
+        const single = family.variants.length === 1 ? family.variants[0] : undefined;
+        const count = familyCountLabel(family);
+        const pickedHere = family.variants.filter((row) => pickedKeys.has(toKey(row))).length;
+        const open = openKey === family.key;
+        const rowStyle: React.CSSProperties = { width: "100%", minHeight: 60, display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS };
+        const text = (
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>
+              {family.name}{count ? ` · ${count}` : single?.shade_name?.trim() ? ` · ${single.shade_name.trim()}` : ""}
+            </span>
+            <span style={{ display: "block", fontSize: 13, color: CAPTION }}>
+              {family.brand}{pickedHere > 0 && !single ? `${family.brand ? " · " : ""}${pickedHere} picked` : ""}
+            </span>
+          </span>
+        );
+        return (
+          <div key={family.key} style={{ borderTop: index === 0 ? "none" : CARD_BORDER }}>
+            {single ? (
+              <>
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={pickedHere > 0}
+                  aria-disabled={(pickedHere === 0 && full) || undefined}
+                  onClick={() => onPick(single, false)}
+                  style={rowStyle}
+                >
+                  <Thumb src={family.image} size={44} />
+                  {text}
+                  <CheckMark on={pickedHere > 0} />
+                </button>
+                {full && pickedHere === 0 && blockedKey === toKey(single) && <p role="alert" style={{ ...LIMIT_NOTE, margin: "0 12px 8px" }}>{LIMIT_TEXT}</p>}
+              </>
+            ) : (
+              <button type="button" aria-expanded={open} onClick={() => (open ? onDone() : onOpen(family.key))} style={rowStyle}>
+                <Thumb src={family.image} size={44} />
+                {text}
+                {open ? <ChevronDown size={18} color={CAPTION} aria-hidden="true" /> : <ChevronRight size={18} color={CAPTION} aria-hidden="true" />}
+              </button>
+            )}
+            {open && !single && (
+              <div style={{ padding: "0 12px 12px" }}>
+                <ShadeChips
+                  key={family.key}
+                  label={`${family.name} ${family.allShades ? "shades" : "options"}`}
+                  variants={family.variants}
+                  isOn={(row) => pickedKeys.has(toKey(row))}
+                  isBlocked={() => full}
+                  note={full ? LIMIT_TEXT : null}
+                  onPick={(row) => onPick(row, true)}
+                />
+                <button
+                  type="button"
+                  onClick={onDone}
+                  aria-label={`Done with ${family.name}`}
+                  style={{ marginTop: 10, minHeight: 44, padding: "0 20px", border: `1px solid ${ESPRESSO}`, borderRadius: 999, background: CARD_WHITE, color: ESPRESSO, fontSize: 14, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}
+                >
+                  Done
+                </button>
+              </div>
+            )}
+          </div>
         );
       })}
     </div>
@@ -547,7 +699,17 @@ export function LookAddProducts({
 
   const shelf = useShelfPicks(userId);
   const last = useLastLookPicks(userId);
+  /** The makeup step being browsed; typing while it is set searches only that step ("In: Base ×"). */
   const [scope, setScope] = React.useState<LookSlotKey | null>(null);
+  const [brand, setBrand] = React.useState<string | null>(null);
+  /** Products added from search, browse or by name in this visit; they stay listed under their step even if unticked. */
+  const [extras, setExtras] = React.useState<LookCandidate[]>([]);
+  /** The product whose tap could not add because the look is full; the reason shows right under it. */
+  const [blockedKey, setBlockedKey] = React.useState<string | null>(null);
+  /** Where the makeup-order list should land after a pick. */
+  const [jump, setJump] = React.useState<{ slot: LookSlotKey; key: string; n: number } | null>(null);
+  /** The last shade added inside the open family; the list returns to it once the family is closed. */
+  const pendingReturn = React.useRef<LookCandidate | null>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const scopeLabel = slotLabel(scope);
@@ -555,18 +717,34 @@ export function LookAddProducts({
   const pickedKeys = React.useMemo(() => new Set(items.map(lookPickKey)), [items]);
   const full = items.length >= LOOK_MAX_PRODUCTS;
   const searching = searchWords(term).join("").length >= 2;
+  const browsing = tab === "all" && !!scope && !searching;
+  const stepCatalog = useStepCatalog(browsing ? scope : null);
+  const keyboardInset = useKeyboardInset();
 
   const variantPick = (row: CatalogRow) => candidate(toLookProduct(row), null, row.shade_name ?? "", false);
-  // A product typed while a step is being searched lands in that step.
+  const variantKey = (row: CatalogRow) => variantPick(row).key;
+  // A product typed while a step is open lands in that step.
   const freePick = freeName.trim() ? candidate(null, freeName.trim(), freeShade, false, scope) : null;
 
-  // The "All" list in makeup order: last-look products, then shelf products in "Using", each once.
+  // The "All" list in makeup order: last-look products, then shelf products in "Using", then everything else that is
+  // picked (from search, browse or typed), each once.
   const steps = React.useMemo(
-    () => groupPicksByStep(last.picks, shelf.picks.filter((pick) => !pick.tried)),
-    [last.picks, shelf.picks],
+    () => groupPicksByStep(
+      last.picks,
+      shelf.picks.filter((pick) => !pick.tried),
+      [...items.map((item) => candidate(item.product, item.freeName, item.shade, item.isPr, item.slot)), ...extras],
+    ),
+    [last.picks, shelf.picks, items, extras],
   );
   const listsLoading = shelf.status === "loading" || last.status === "loading";
   const listsFailed = shelf.status === "failed" || last.status === "failed";
+
+  const brands = React.useMemo(() => brandsByProductCount(stepCatalog.rows), [stepCatalog.rows]);
+  const brandFamilies = React.useMemo(
+    () => (brand ? groupProductFamilies(stepCatalog.rows.filter((row) => (row.brand ?? "").trim() === brand), Number.POSITIVE_INFINITY).families
+      .sort((a, b) => a.name.localeCompare(b.name)) : []),
+    [stepCatalog.rows, brand],
+  );
 
   const startDone = React.useRef(false);
   React.useEffect(() => {
@@ -575,31 +753,90 @@ export function LookAddProducts({
     panelRef.current?.querySelector(`[data-step="${startSlot}"]`)?.scrollIntoView({ block: "start" });
   }, [startSlot, listsLoading]);
 
-  const searchStep = (key: LookSlotKey) => {
-    setScope(key);
+  // After a pick the list is back in makeup order: land on the step, then make sure the new product itself is on screen.
+  React.useEffect(() => {
+    if (!jump) return;
+    const panel = panelRef.current;
+    panel?.querySelector(`[data-step="${jump.slot}"]`)?.scrollIntoView({ block: "start" });
+    const row = [...(panel?.querySelectorAll<HTMLElement>("[data-pick]") ?? [])].find((node) => node.dataset["pick"] === jump.key);
+    row?.scrollIntoView({ block: "nearest" });
+  }, [jump]);
+
+  /** Back to the makeup-order list at a step: typed text, step chip and keyboard all go. */
+  const returnToList = (pick: Pick<LookCandidate, "slot" | "key">) => {
+    pendingReturn.current = null;
     setTerm("");
+    setScope(null);
+    setBrand(null);
     setOpenKey(null);
-    panelRef.current?.scrollTo({ top: 0 });
-    searchRef.current?.focus();
+    setTab("all");
+    hideKeyboard();
+    setJump({ slot: pick.slot, key: pick.key, n: Date.now() });
   };
 
-  const stepSection = (step: { key: LookSlotKey; label: string; picks: LookCandidate[] }, withSearch: boolean) => (
+  /** A tap in one of the lists: ticks or unticks; a full look says why nothing was added, right under the tap. */
+  const toggleListed = (pick: LookCandidate) => {
+    if (!pickedKeys.has(pick.key) && full) { setBlockedKey(pick.key); return; }
+    setBlockedKey(null);
+    onToggle(pick);
+  };
+
+  /** A tap on a product or shade found by search, browse or typed by name. */
+  const pickFound = (pick: LookCandidate, inFamily: boolean) => {
+    const on = pickedKeys.has(pick.key);
+    if (!on && full) { setBlockedKey(pick.key); return; }
+    setBlockedKey(null);
+    onToggle(pick);
+    if (on) return;
+    setExtras((prev) => (prev.some((entry) => entry.key === pick.key) ? prev : [...prev, pick]));
+    toast(`Added · ${candidateName(pick)}${pick.shade ? `, ${pick.shade}` : ""}`, { id: "look-added", duration: 2000 });
+    // Inside a family several shades can be ticked; the list comes back when the family is closed.
+    if (inFamily) pendingReturn.current = pick;
+    else returnToList(pick);
+  };
+
+  const closeFamily = () => {
+    if (pendingReturn.current) returnToList(pendingReturn.current);
+    else setOpenKey(null);
+  };
+
+  const browseStep = (key: LookSlotKey) => {
+    pendingReturn.current = null;
+    setScope(key);
+    setBrand(null);
+    setTerm("");
+    setOpenKey(null);
+    hideKeyboard();
+    // A step the catalog has no category for can only be filled by name.
+    if (!slotFilter(key)) setFreeOpen(true);
+    panelRef.current?.scrollTo({ top: 0 });
+  };
+
+  const allSteps = () => {
+    const from = scope;
+    pendingReturn.current = null;
+    setScope(null);
+    setBrand(null);
+    setTerm("");
+    setOpenKey(null);
+    if (from) setJump({ slot: from, key: "", n: Date.now() });
+  };
+
+  const stepSection = (step: { key: LookSlotKey; label: string; picks: LookCandidate[] }) => (
     <section key={step.key} data-step={step.key} aria-label={step.label} style={{ marginBottom: 12, scrollMarginTop: 0 }}>
-      <div style={{ position: "sticky", top: -16, zIndex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 44, background: WARM_WHITE }}>
-        <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: ESPRESSO }}>{step.label}</h3>
-        {withSearch && (
-          <button
-            type="button"
-            onClick={() => searchStep(step.key)}
-            aria-label={`Search ${step.label}`}
-            style={{ minHeight: 44, padding: "0 4px", background: "none", border: "none", color: ESPRESSO, fontSize: 13, textDecoration: "underline", cursor: "pointer", fontFamily: SANS }}
-          >
-            + search
-          </button>
-        )}
-      </div>
+      <h3 style={{ position: "sticky", top: -16, zIndex: 1, margin: 0, background: WARM_WHITE }}>
+        <button
+          type="button"
+          onClick={() => browseStep(step.key)}
+          aria-label={`Browse ${step.label}`}
+          style={{ width: "100%", minHeight: 44, padding: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, background: "none", border: "none", cursor: "pointer", fontFamily: SANS, textAlign: "left" }}
+        >
+          <span style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO }}>{step.label}</span>
+          <span style={{ fontSize: 13, fontWeight: 400, color: ESPRESSO, textDecoration: "underline" }}>Browse ›</span>
+        </button>
+      </h3>
       {step.picks.length > 0
-        ? <PickRows label={`${step.label} products`} picks={step.picks} pickedKeys={pickedKeys} full={full} onToggle={onToggle} />
+        ? <PickRows label={`${step.label} products`} picks={step.picks} pickedKeys={pickedKeys} full={full} blockedKey={blockedKey} onToggle={toggleListed} />
         : !listsLoading && !listsFailed && <p style={{ ...NOTE, margin: "0 0 4px" }}>Nothing on your shelf yet</p>}
     </section>
   );
@@ -613,20 +850,24 @@ export function LookAddProducts({
     return (
       <div style={{ marginBottom: 16 }}>
         {!showEmpty && <div style={{ ...SMALL_LABEL, marginTop: 0 }}>{label}</div>}
-        <PickRows label={label} picks={shown} pickedKeys={pickedKeys} full={full} onToggle={onToggle} />
+        <PickRows label={label} picks={shown} pickedKeys={pickedKeys} full={full} blockedKey={blockedKey} onToggle={toggleListed} />
       </div>
     );
   };
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", fontFamily: SANS }}>
+    <div
+      // A tap anywhere but a text box puts the keyboard away; the padding keeps the tray above an open keyboard.
+      onClick={(event) => { if (!isTextField(event.target)) hideKeyboard(); }}
+      style={{ flex: 1, minHeight: 0, boxSizing: "border-box", paddingBottom: keyboardInset, display: "flex", flexDirection: "column", fontFamily: SANS }}
+    >
       <div style={{ padding: "12px 16px 0", flexShrink: 0 }}>
         <div style={{ ...LOOK_INPUT, position: "relative", display: "flex", alignItems: "center", gap: 4, borderRadius: 999, padding: "0 12px 0 38px" }}>
           <Search size={16} aria-hidden="true" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: CAPTION }} />
           {scope && scopeLabel && tab === "all" && (
             <button
               type="button"
-              onClick={() => { setScope(null); searchRef.current?.focus(); }}
+              onClick={() => { if (searching) { setScope(null); setBrand(null); setOpenKey(null); } else allSteps(); }}
               aria-label={`Remove filter: ${scopeLabel}`}
               style={{ minHeight: 42, padding: 0, flexShrink: 0, display: "flex", alignItems: "center", background: "none", border: "none", cursor: "pointer", fontFamily: SANS }}
             >
@@ -654,7 +895,7 @@ export function LookAddProducts({
                 role="tab"
                 aria-selected={on}
                 key={entry.key}
-                onClick={() => { setTab(entry.key); setScope(null); }}
+                onClick={() => { pendingReturn.current = null; setTab(entry.key); setScope(null); setBrand(null); setOpenKey(null); }}
                 style={{ minHeight: 44, padding: "0 12px", background: "none", border: "none", borderBottom: `2px solid ${on ? ESPRESSO : "transparent"}`, color: on ? ESPRESSO : CAPTION, fontSize: 14, fontWeight: on ? 600 : 400, cursor: "pointer", fontFamily: SANS }}
               >
                 {entry.label}
@@ -664,7 +905,7 @@ export function LookAddProducts({
         </div>
       </div>
 
-      <div ref={panelRef} role="tabpanel" aria-label={ADD_TABS.find((entry) => entry.key === tab)?.label} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 16 }}>
+      <div ref={panelRef} role="tabpanel" aria-label={ADD_TABS.find((entry) => entry.key === tab)?.label} onTouchMove={hideKeyboard} onWheel={hideKeyboard} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 16 }}>
         {tab === "shelf" && listSection("My Shelf", shelf, "Your shelf has no products yet.", true)}
         {tab === "last" && listSection("Used last time", last, "You haven't posted a Look Tea yet.", true)}
 
@@ -674,12 +915,56 @@ export function LookAddProducts({
             {listsFailed && <p role="alert" style={{ ...NOTE, color: CRIMSON }}>Couldn't load {shelf.status === "failed" ? "your shelf" : "your last look"}. Try again.</p>}
             {scope && scopeLabel
               ? (
-                <>
-                  <p style={NOTE}>Type 2 or more letters to search {scopeLabel} in the catalog.</p>
-                  {steps.filter((step) => step.key === scope).map((step) => stepSection(step, false))}
-                </>
+                <section aria-label={`Browse ${scopeLabel}`}>
+                  <button
+                    type="button"
+                    onClick={allSteps}
+                    style={{ minHeight: 44, padding: "0 8px 0 0", display: "flex", alignItems: "center", gap: 2, background: "none", border: "none", color: ESPRESSO, fontSize: 14, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}
+                  >
+                    <ChevronLeft size={18} aria-hidden="true" /> All steps
+                  </button>
+                  <h3 style={{ margin: "4px 0 8px", fontSize: 15, fontWeight: 600, color: ESPRESSO }}>{scopeLabel}</h3>
+                  {stepCatalog.status === "loading" && <p role="status" style={NOTE}>Loading…</p>}
+                  {stepCatalog.status === "failed" && <p role="alert" style={{ ...NOTE, color: CRIMSON }}>Couldn't load {scopeLabel} products. Try again.</p>}
+                  {stepCatalog.status === "done" && brands.length === 0 && (
+                    <p style={NOTE}>The catalog has no {scopeLabel} products yet. Add yours by name below.</p>
+                  )}
+                  {brands.length > 0 && (
+                    <div role="group" aria-label={`${scopeLabel} brands`} style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+                      {brands.map((entry) => {
+                        const on = brand === entry.brand;
+                        return (
+                          <button
+                            type="button"
+                            key={entry.brand}
+                            aria-pressed={on}
+                            onClick={() => { pendingReturn.current = null; setBrand(on ? null : entry.brand); setOpenKey(null); }}
+                            style={{ ...chipStyle(on), borderRadius: 999, fontSize: 14 }}
+                          >
+                            {entry.brand} <span style={{ color: on ? WARM_WHITE : CAPTION }}>{entry.count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {brands.length > 0 && !brand && <p style={NOTE}>Tap a brand to see its {scopeLabel} products.</p>}
+                  {brand && brandFamilies.length > 0 && (
+                    <FamilyList
+                      label={`${brand} ${scopeLabel} products`}
+                      families={brandFamilies}
+                      openKey={openKey}
+                      pickedKeys={pickedKeys}
+                      full={full}
+                      blockedKey={blockedKey}
+                      toKey={variantKey}
+                      onOpen={setOpenKey}
+                      onPick={(row, inFamily) => pickFound(variantPick(row), inFamily)}
+                      onDone={closeFamily}
+                    />
+                  )}
+                </section>
               )
-              : steps.map((step) => stepSection(step, true))}
+              : steps.map((step) => stepSection(step))}
           </>
         )}
         {tab === "all" && searching && (
@@ -694,61 +979,18 @@ export function LookAddProducts({
               </p>
             )}
             {catalog.families.length > 0 && (
-              <div role="group" aria-label="Search results" style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
-                {catalog.families.map((family, index) => {
-                  const single = family.variants.length === 1 ? family.variants[0] : undefined;
-                  const count = familyCountLabel(family);
-                  const pickedHere = family.variants.filter((row) => pickedKeys.has(variantPick(row).key)).length;
-                  const open = openKey === family.key;
-                  const rowStyle: React.CSSProperties = { width: "100%", minHeight: 60, display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS };
-                  const text = (
-                    <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>
-                        {family.name}{count ? ` · ${count}` : single?.shade_name?.trim() ? ` · ${single.shade_name.trim()}` : ""}
-                      </span>
-                      <span style={{ display: "block", fontSize: 13, color: CAPTION }}>
-                        {family.brand}{pickedHere > 0 && !single ? `${family.brand ? " · " : ""}${pickedHere} picked` : ""}
-                      </span>
-                    </span>
-                  );
-                  return (
-                    <div key={family.key} style={{ borderTop: index === 0 ? "none" : CARD_BORDER }}>
-                      {single ? (
-                        <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked={pickedHere > 0}
-                          disabled={pickedHere === 0 && full}
-                          onClick={() => onToggle(variantPick(single))}
-                          style={{ ...rowStyle, cursor: pickedHere === 0 && full ? "not-allowed" : "pointer" }}
-                        >
-                          <Thumb src={family.image} size={44} />
-                          {text}
-                          <CheckMark on={pickedHere > 0} />
-                        </button>
-                      ) : (
-                        <button type="button" aria-expanded={open} onClick={() => setOpenKey(open ? null : family.key)} style={rowStyle}>
-                          <Thumb src={family.image} size={44} />
-                          {text}
-                          {open ? <ChevronDown size={18} color={CAPTION} aria-hidden="true" /> : <ChevronRight size={18} color={CAPTION} aria-hidden="true" />}
-                        </button>
-                      )}
-                      {open && !single && (
-                        <div style={{ padding: "0 12px 12px" }}>
-                          <ShadeChips
-                            key={family.key}
-                            label={`${family.name} ${family.allShades ? "shades" : "options"}`}
-                            variants={family.variants}
-                            isOn={(row) => pickedKeys.has(variantPick(row).key)}
-                            isDisabled={() => full}
-                            onPick={(row) => onToggle(variantPick(row))}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              <FamilyList
+                label="Search results"
+                families={catalog.families}
+                openKey={openKey}
+                pickedKeys={pickedKeys}
+                full={full}
+                blockedKey={blockedKey}
+                toKey={variantKey}
+                onOpen={setOpenKey}
+                onPick={(row, inFamily) => pickFound(variantPick(row), inFamily)}
+                onDone={closeFamily}
+              />
             )}
             {catalog.total > catalog.families.length && (
               <p style={{ ...NOTE, marginTop: 8 }}>Showing {catalog.families.length} of {catalog.total} products. Type more to narrow the list.</p>
@@ -771,13 +1013,13 @@ export function LookAddProducts({
               <input value={freeShade} maxLength={80} onChange={(event) => setFreeShade(event.target.value)} placeholder="Shade (optional)" aria-label="Shade (optional)" style={{ ...LOOK_INPUT, marginBottom: 8 }} />
               {(!freePick || freeTaken || full) && (
                 <div style={{ fontSize: 13, color: CAPTION, marginBottom: 6 }}>
-                  {!freePick ? "Type the product name" : freeTaken ? "That one is already picked" : `${LOOK_MAX_PRODUCTS} products is the most one look can hold`}
+                  {!freePick ? "Type the product name" : freeTaken ? "That one is already picked" : LIMIT_TEXT}
                 </div>
               )}
               <button
                 type="button"
                 disabled={!freePick || freeTaken || full}
-                onClick={() => { if (!freePick || freeTaken || full) return; onToggle(freePick); setFreeName(""); setFreeShade(""); }}
+                onClick={() => { if (!freePick || freeTaken || full) return; pickFound(freePick, false); setFreeName(""); setFreeShade(""); setFreeOpen(false); }}
                 style={{ width: "100%", minHeight: 44, border: "none", borderRadius: 999, background: freePick && !freeTaken && !full ? ESPRESSO : NEUTRAL_FILL, color: freePick && !freeTaken && !full ? WARM_WHITE : DISABLED, fontSize: 14, fontWeight: 500, cursor: freePick && !freeTaken && !full ? "pointer" : "not-allowed", fontFamily: SANS }}
               >
                 Add by name
@@ -811,9 +1053,10 @@ export function LookAddProducts({
             })}
           </div>
         )}
+        {full && <p role="status" style={{ margin: "0 0 6px", fontSize: 13, fontWeight: 500, color: CRIMSON }}>{LIMIT_TEXT}</p>}
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <span role="status" style={{ flex: 1, fontSize: 14, color: ESPRESSO, fontWeight: 500 }}>
-            {items.length} picked{full ? ` · ${LOOK_MAX_PRODUCTS} is the most` : ""}
+            {items.length} picked
           </span>
           <button
             type="button"

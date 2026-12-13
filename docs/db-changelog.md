@@ -1350,3 +1350,17 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Follow-up, same day (`drizzle/migrations/0003_look_tea_social_grants.sql`, idempotent): the default table privileges on
   the two new tables were narrowed to what the rules need. `product_post_fires`: nothing for anon; SELECT, INSERT, DELETE
   for authenticated. `product_post_comments`: SELECT for anon; SELECT, INSERT, DELETE for authenticated. No data changed.
+
+### 2026-12-13 — Look Tea redesign: product slots and hashtag usage
+- Who: app session, through the migration tool (`drizzle/migrations/0004_look_tea_slots_hashtags.sql`, idempotent).
+- What:
+  - `public.product_post_items` gained nullable `slot text` with CHECK `product_post_items_slot_check`: NULL or one of
+    `skin_prep, base, cheeks, eyes, brows, lips, setting, tools, other`. Existing rows read NULL (posted before slots).
+  - New function `public.product_post_hashtags(p_prefix text, p_days integer, p_limit integer)` (SQL, STABLE, SECURITY
+    INVOKER): returns `hashtag, post_count` over `product_posts.hashtags`, lower-cased with the leading `#` removed,
+    optionally only tags starting with `p_prefix` and only posts of the last `p_days` days; at most 50 rows. EXECUTE
+    granted to anon, authenticated and service_role, revoked from PUBLIC. It returns totals only.
+- Why: the Look Tea form now adds products per slot and suggests real hashtags ("Popular now" = last 90 days).
+- Not changed: `product_posts.loved`, `watch_out` and `tag` stay; the Look Tea form no longer writes them.
+- Deleted session_ids: none. No rows deleted or modified.
+

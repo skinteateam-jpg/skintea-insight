@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { Bookmark, ChevronLeft, ChevronRight, ExternalLink, Flame, MessageCircle, Share2 } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, ExternalLink, Flame, MessageCircle, Share2, Tag } from "lucide-react";
 import {
   ESPRESSO,
   CRIMSON,
@@ -16,9 +16,8 @@ import {
   SKIN_PLAIN,
   normalizeSkin,
   shortAgo,
-  QuoteIcon,
 } from "@/components/TalkPostCard";
-import type { TalkAction } from "@/components/TalkPostCard";
+import { captionFirstLine, groupItemsBySlot } from "@/lib/lookSlots";
 import {
   Sheet,
   SheetContent,
@@ -29,7 +28,7 @@ import { buildShopButtons, fetchShopData, logOutboundClick } from "@/lib/retaile
 import type { ShopButton } from "@/lib/retailerShop";
 
 export const LOOK_ITEM_COLS =
-  "position, product_id, free_name, shade, verdict, is_pr, pin_x, pin_y, pin_photo, products(id, name, brand, image_url, shade_name, product_url, price)";
+  "position, slot, product_id, free_name, shade, verdict, is_pr, pin_x, pin_y, pin_photo, products(id, name, brand, image_url, shade_name, product_url, price)";
 
 export type LookTeaVariant = "feed" | "full";
 
@@ -76,6 +75,8 @@ export type LookTeaItem = {
   pin_y: number | null;
   /** Which photo (0-based) the number pin sits on. */
   pin_photo: number;
+  /** The slot the poster put it in (lookSlots.ts); null on items posted before slots existed. */
+  slot: string | null;
   products: LookTeaProduct | null;
 };
 
@@ -95,14 +96,10 @@ export function mapLookTeaItem(row: LookTeaItemRow): LookTeaItem {
     pin_x: row.pin_x,
     pin_y: row.pin_y,
     pin_photo: row.pin_photo ?? 0,
+    slot: row.slot ?? null,
     products: Array.isArray(row.products) ? (row.products[0] ?? null) : row.products,
   };
 }
-
-export type LookTeaAction = Pick<
-  TalkAction,
-  "key" | "label" | "onClick" | "disabled" | "title"
->;
 
 export type LookTeaCardProps = {
   post: LookTeaPost;
@@ -115,9 +112,6 @@ export type LookTeaCardProps = {
   /** The reader, used only for outbound-click attribution; never the post author. */
   viewerId?: string | null;
   voteBlock?: React.ReactNode;
-  reply?: LookTeaAction;
-  quote?: LookTeaAction;
-  share?: LookTeaAction;
   /** Fire, comments and share. When given, Save moves from the header to the right of this row. */
   social?: LookTeaSocial;
   footer?: React.ReactNode;
@@ -268,11 +262,13 @@ const CAROUSEL_ARROW_DISC: React.CSSProperties = {
 
 /** The look's photos, one per swipe, with dots. Pins are drawn on the photo they belong to. */
 function PhotoCarousel({
-  photos, alt, renderPins,
+  photos, alt, renderPins, onPhotoClick,
 }: {
   photos: string[];
   alt: string;
   renderPins?: ((photoIndex: number) => React.ReactNode) | undefined;
+  /** Tap on a photo (the detail page shows or hides its product numbers). */
+  onPhotoClick?: ((photoIndex: number) => void) | undefined;
 }) {
   const scroller = React.useRef<HTMLDivElement>(null);
   const [active, setActive] = React.useState(0);
@@ -296,6 +292,7 @@ function PhotoCarousel({
           {photos.map((url, index) => (
             <div
               key={`${url}-${index}`}
+              onClick={onPhotoClick ? (event) => { event.stopPropagation(); onPhotoClick(index); } : undefined}
               style={{ position: "relative", flex: "0 0 100%", aspectRatio: "4 / 5", scrollSnapAlign: "start", background: NEUTRAL_FILL }}
             >
               <img
@@ -347,15 +344,15 @@ function PhotoCarousel({
   );
 }
 
-function ProductImage({ item }: { item: LookTeaItem }) {
+function ProductImage({ item, size = 44 }: { item: LookTeaItem; size?: number }) {
   const imageUrl = clean(item.products?.image_url);
   return (
     <span
       style={{
         position: "relative",
         display: "block",
-        width: 44,
-        height: 44,
+        width: size,
+        height: size,
         flexShrink: 0,
         overflow: "hidden",
         borderRadius: 8,
@@ -462,125 +459,12 @@ function FeedProductStrip({ items }: { items: LookTeaItem[] }) {
   );
 }
 
-function FullProductRow({ item, first, id }: { item: LookTeaItem; first: boolean; id: string }) {
-  const productId = clean(item.product_id);
-  const freeName = clean(item.free_name);
-  const name = clean(item.products?.name) ?? freeName;
-  const brand = clean(item.products?.brand);
-  const shade = clean(item.shade) ?? clean(item.products?.shade_name);
-  const meta = [brand, shade].filter((part): part is string => Boolean(part)).join(" · ");
-  const content = (
-    <>
-      <span style={{ width: 20, flexShrink: 0, color: CAPTION, fontSize: 13, textAlign: "center" }}>
-        {item.position}
-      </span>
-      <ProductImage item={item} />
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-          {name && <span style={{ color: ESPRESSO, fontSize: 14, fontWeight: 500 }}>{name}</span>}
-          {item.is_pr && (
-            <span
-              style={{
-                border: CARD_BORDER,
-                borderRadius: 4,
-                color: ESPRESSO,
-                padding: "1px 4px",
-                fontSize: 11,
-                lineHeight: 1.3,
-                fontWeight: 600,
-              }}
-            >
-              PR
-            </span>
-          )}
-        </span>
-        {meta && (
-          <span style={{ display: "block", marginTop: 2, color: CAPTION, fontSize: 13 }}>{meta}</span>
-        )}
-        {!productId && freeName && (
-          <span style={{ display: "block", marginTop: 2, color: CAPTION, fontSize: 13 }}>
-            Not on Skintea yet
-          </span>
-        )}
-      </span>
-      <span
-        style={{
-          maxWidth: 116,
-          flexShrink: 0,
-          color: verdictColor(item.verdict),
-          fontSize: 13,
-          lineHeight: 1.35,
-          textAlign: "right",
-        }}
-      >
-        {item.verdict}
-      </span>
-      <ChevronRight size={18} color={CAPTION} style={{ flexShrink: 0 }} aria-hidden="true" />
-    </>
-  );
-  const rowStyle: React.CSSProperties = {
-    minHeight: 68,
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-    padding: "10px 12px",
-    borderTop: first ? "none" : CARD_BORDER,
-    color: ESPRESSO,
-    textDecoration: "none",
-  };
+const PR_CHIP: React.CSSProperties = {
+  border: CARD_BORDER, borderRadius: 4, color: ESPRESSO, padding: "1px 4px", fontSize: 11, lineHeight: 1.3, fontWeight: 600,
+};
 
-  return productId ? (
-    <Link
-      id={id}
-      to="/product-detail/$id"
-      params={{ id: productId }}
-      onClick={stop}
-      style={rowStyle}
-    >
-      {content}
-    </Link>
-  ) : (
-    <div id={id} style={rowStyle}>
-      {content}
-    </div>
-  );
-}
-
-function LookActionButton({ action, icon }: { action: LookTeaAction; icon: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={action.key}
-      title={action.title}
-      disabled={action.disabled}
-      onClick={(event) => {
-        event.stopPropagation();
-        action.onClick?.();
-      }}
-      style={{
-        minWidth: 44,
-        minHeight: 44,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        padding: "0 10px",
-        border: "none",
-        background: "transparent",
-        color: action.disabled ? CAPTION : ESPRESSO,
-        opacity: action.disabled ? 0.55 : 1,
-        fontFamily: SANS,
-        fontSize: 13,
-        cursor: action.disabled ? "not-allowed" : "pointer",
-      }}
-    >
-      {icon}
-      {action.label && <span>{action.label}</span>}
-    </button>
-  );
-}
-
-function ShopSheet({
+/** Every product in the look, grouped by slot, with shade, verdict, PR mark and where to buy it. */
+function ProductsSheet({
   open,
   onOpenChange,
   items,
@@ -600,6 +484,7 @@ function ShopSheet({
     }
     return [...byId.values()];
   }, [items]);
+  const groups = React.useMemo(() => groupItemsBySlot(items), [items]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -624,19 +509,9 @@ function ShopSheet({
             productUrl: item.products?.product_url ?? null,
             productPrice: item.products?.price ?? null,
           });
-          if (active) {
-            setShopStates((current) => ({
-              ...current,
-              [productId]: { status: "loaded", buttons },
-            }));
-          }
+          if (active) setShopStates((current) => ({ ...current, [productId]: { status: "loaded", buttons } }));
         } catch {
-          if (active) {
-            setShopStates((current) => ({
-              ...current,
-              [productId]: { status: "error", buttons: [] },
-            }));
-          }
+          if (active) setShopStates((current) => ({ ...current, [productId]: { status: "error", buttons: [] } }));
         }
       })();
     }
@@ -650,88 +525,98 @@ function ShopSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="max-h-[85vh] overflow-y-auto shadow-none [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center"
-        style={{
-          background: CARD_WHITE,
-          borderColor: BORDER,
-          color: ESPRESSO,
-          fontFamily: SANS,
-        }}
+        className="mx-auto max-h-[85vh] max-w-[480px] overflow-y-auto rounded-t-3xl shadow-none [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center"
+        style={{ background: CARD_WHITE, borderColor: BORDER, color: ESPRESSO, fontFamily: SANS }}
       >
         <SheetHeader>
-          <SheetTitle style={{ color: ESPRESSO, fontFamily: SANS, fontSize: 18 }}>
-            Shop this look
+          <SheetTitle style={{ color: ESPRESSO, fontFamily: SANS, fontSize: 18, textAlign: "left" }}>
+            Products in this look
           </SheetTitle>
         </SheetHeader>
-        <div style={{ marginTop: 8 }}>
-          {items.map((item) => {
-            const productId = clean(item.product_id);
-            if (!productId) return null;
-            const name = clean(item.products?.name) ?? clean(item.free_name);
-            const shade = clean(item.shade) ?? clean(item.products?.shade_name);
-            const state = shopStates[productId];
-            return (
-              <section key={item.position} style={{ borderTop: CARD_BORDER, padding: "16px 0" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <ProductImage item={item} />
-                  <div style={{ minWidth: 0 }}>
-                    {name && <div style={{ color: ESPRESSO, fontSize: 14, fontWeight: 500 }}>{name}</div>}
-                    {shade && <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>{shade}</div>}
-                  </div>
-                </div>
-                <div style={{ marginTop: 12 }}>
-                  {(!state || state.status === "loading") && (
-                    <div style={{ color: CAPTION, fontSize: 13 }}>Loading shops…</div>
-                  )}
-                  {state?.status === "error" && (
-                    <div style={{ color: CRIMSON, fontSize: 13 }}>Couldn't load shops. Try again.</div>
-                  )}
-                  {state?.status === "loaded" && state.buttons.length === 0 && (
-                    <div style={{ color: CAPTION, fontSize: 13 }}>No shop links yet</div>
-                  )}
-                  {state?.status === "loaded" && state.buttons.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                      {state.buttons.map((button) => (
-                        <a
-                          key={button.retailerId}
-                          href={button.url}
-                          target="_blank"
-                          rel="sponsored noopener noreferrer"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            logOutboundClick({
-                              productId,
-                              retailerId: button.retailerId,
-                              userId: viewerId,
-                              linkType: button.linkType,
-                              sourcePage: "look_tea",
-                            });
-                          }}
-                          style={{
-                            minHeight: 44,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 6,
-                            border: CARD_BORDER,
-                            borderRadius: 999,
-                            background: WARM_WHITE,
-                            color: ESPRESSO,
-                            padding: "0 14px",
-                            textDecoration: "none",
-                            fontSize: 13,
-                            fontWeight: 500,
-                          }}
-                        >
-                          {button.linkType === "search" ? `Search ${button.name}` : button.name}
-                          <ExternalLink size={14} aria-hidden="true" />
-                        </a>
-                      ))}
+        <div style={{ marginTop: 4 }}>
+          {groups.map((group) => (
+            <section key={group.key} aria-label={group.label ?? "Products"}>
+              {group.label && (
+                <h3 style={{ margin: "14px 0 0", color: CAPTION, fontSize: 13, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                  {group.label}
+                </h3>
+              )}
+              {group.items.map((item) => {
+                const productId = clean(item.product_id);
+                const freeName = clean(item.free_name);
+                const name = clean(item.products?.name) ?? freeName;
+                const brand = clean(item.products?.brand);
+                const shade = clean(item.shade) ?? clean(item.products?.shade_name);
+                const meta = [brand, shade].filter((part): part is string => Boolean(part)).join(" · ");
+                const state = productId ? shopStates[productId] : undefined;
+                const nameStyle: React.CSSProperties = { color: ESPRESSO, fontSize: 14, fontWeight: 500, textDecoration: "none" };
+                return (
+                  <div key={item.position} style={{ borderBottom: CARD_BORDER, padding: "12px 0" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span style={{ width: 18, flexShrink: 0, color: CAPTION, fontSize: 13, textAlign: "center" }}>{item.position}</span>
+                      <ProductImage item={item} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                          {name && (productId ? (
+                            <Link to="/product-detail/$id" params={{ id: productId }} style={nameStyle}>{name}</Link>
+                          ) : (
+                            <span style={nameStyle}>{name}</span>
+                          ))}
+                          {item.is_pr && <span style={PR_CHIP}>PR</span>}
+                        </div>
+                        {meta && <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>{meta}</div>}
+                        {!productId && freeName && <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>Not on Skintea yet</div>}
+                        <div style={{ marginTop: 2, color: verdictColor(item.verdict), fontSize: 13, fontWeight: 500 }}>{item.verdict}</div>
+                      </div>
                     </div>
-                  )}
-                </div>
-              </section>
-            );
-          })}
+                    {productId && (
+                      <div style={{ marginTop: 10, paddingLeft: 28 }}>
+                        {(!state || state.status === "loading") && (
+                          <div style={{ color: CAPTION, fontSize: 13 }}>Loading shops…</div>
+                        )}
+                        {state?.status === "error" && (
+                          <div style={{ color: CRIMSON, fontSize: 13 }}>Couldn't load shops. Try again.</div>
+                        )}
+                        {state?.status === "loaded" && state.buttons.length === 0 && (
+                          <div style={{ color: CAPTION, fontSize: 13 }}>No shop links yet</div>
+                        )}
+                        {state?.status === "loaded" && state.buttons.length > 0 && (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                            {state.buttons.map((button) => (
+                              <a
+                                key={button.retailerId}
+                                href={button.url}
+                                target="_blank"
+                                rel="sponsored noopener noreferrer"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  logOutboundClick({
+                                    productId,
+                                    retailerId: button.retailerId,
+                                    userId: viewerId,
+                                    linkType: button.linkType,
+                                    sourcePage: "look_tea",
+                                  });
+                                }}
+                                style={{
+                                  minHeight: 44, display: "inline-flex", alignItems: "center", gap: 6, border: CARD_BORDER,
+                                  borderRadius: 999, background: WARM_WHITE, color: ESPRESSO, padding: "0 14px",
+                                  textDecoration: "none", fontSize: 13, fontWeight: 500,
+                                }}
+                              >
+                                {button.linkType === "search" ? `Search ${button.name}` : button.name}
+                                <ExternalLink size={14} aria-hidden="true" />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          ))}
         </div>
       </SheetContent>
     </Sheet>
@@ -748,22 +633,19 @@ export default function LookTeaCard({
   onOpen,
   viewerId = null,
   voteBlock = null,
-  reply,
-  quote,
-  share,
   social,
   footer = null,
 }: LookTeaCardProps) {
-  const [shopOpen, setShopOpen] = React.useState(false);
-  const instanceId = React.useId();
+  const [productsOpen, setProductsOpen] = React.useState(false);
+  // The detail page keeps the photo clean: product numbers appear when the photo is tapped.
+  const [pinsShown, setPinsShown] = React.useState(false);
   const orderedItems = React.useMemo(
     () => [...items].sort((a, b) => a.position - b.position),
     [items],
   );
-  const shopItems = React.useMemo(
-    () => orderedItems.filter((item) => clean(item.product_id)),
-    [orderedItems],
-  );
+  const hasPin = (item: LookTeaItem) =>
+    item.pin_x !== null && item.pin_y !== null && Number.isFinite(item.pin_x) && Number.isFinite(item.pin_y);
+  const anyPins = orderedItems.some(hasPin);
   const full = variant === "full";
   const skin = normalizeSkin(post.skin_type);
   const handle = clean(post.username);
@@ -773,13 +655,15 @@ export default function LookTeaCard({
   const loved = clean(post.loved);
   const watchOut = clean(post.watch_out);
   const body = clean(post.body);
+  const captionLine = captionFirstLine(post.body);
   const time = full ? shortAgo(post.created_at) : null;
   const plainLine = [skin ? SKIN_PLAIN[skin] : null, time].filter(Boolean).join(" · ");
-  const tag = clean(post.tag);
+  // Older looks carry one of the fixed tags as a key ("warned-you"); it reads as its label.
+  const rawTag = clean(post.tag);
+  const tag = rawTag === "grwm" ? "GRWM" : rawTag ? rawTag.split("-").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ") : null;
   const hashtags = (post.hashtags ?? [])
     .map((value) => clean(value)?.replace(/^#+/, "") ?? null)
     .filter((value): value is string => Boolean(value));
-  const rowId = (position: number) => `${instanceId}-look-item-${position}`;
 
   return (
     <>
@@ -894,255 +778,127 @@ export default function LookTeaCard({
           <PhotoCarousel
             photos={photos}
             alt={title ?? "Look Tea post"}
-            renderPins={full ? (photoIndex) => orderedItems.map((item) => {
-              if (item.pin_x === null || item.pin_y === null || item.pin_photo !== photoIndex) return null;
-              if (!Number.isFinite(item.pin_x) || !Number.isFinite(item.pin_y)) return null;
+            onPhotoClick={full && anyPins ? () => setPinsShown((shown) => !shown) : undefined}
+            renderPins={full && anyPins ? (photoIndex) => {
+              const onPhoto = orderedItems.filter((item) => hasPin(item) && item.pin_photo === photoIndex);
+              if (onPhoto.length === 0) return null;
               return (
-                <button
-                  key={item.position}
-                  type="button"
-                  aria-label={`Go to item ${item.position}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    document.getElementById(rowId(item.position))?.scrollIntoView({
-                      behavior: "smooth",
-                      block: "center",
-                    });
-                  }}
-                  style={{
-                    position: "absolute",
-                    left: `${item.pin_x * 100}%`,
-                    top: `${item.pin_y * 100}%`,
-                    width: 44,
-                    height: 44,
-                    transform: "translate(-50%, -50%)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    border: "none",
-                    background: "transparent",
-                    padding: 0,
-                    cursor: "pointer",
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 26,
-                      height: 26,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      border: `1px solid ${BORDER}`,
-                      borderRadius: "50%",
-                      background: CARD_WHITE,
-                      color: ESPRESSO,
-                      fontSize: 13,
-                      fontWeight: 600,
-                    }}
+                <>
+                  {pinsShown && onPhoto.map((item) => (
+                    <button
+                      key={item.position}
+                      type="button"
+                      aria-label={`Product ${item.position}: ${clean(item.products?.name) ?? clean(item.free_name) ?? "open the product list"}`}
+                      onClick={(event) => { event.stopPropagation(); setProductsOpen(true); }}
+                      style={{
+                        position: "absolute", left: `${(item.pin_x ?? 0) * 100}%`, top: `${(item.pin_y ?? 0) * 100}%`,
+                        width: 44, height: 44, transform: "translate(-50%, -50%)", display: "flex", alignItems: "center",
+                        justifyContent: "center", border: "none", background: "transparent", padding: 0, cursor: "pointer",
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 26, height: 26, display: "flex", alignItems: "center", justifyContent: "center",
+                          border: `1px solid ${BORDER}`, borderRadius: "50%", background: CARD_WHITE, color: ESPRESSO,
+                          fontSize: 13, fontWeight: 600,
+                        }}
+                      >
+                        {item.position}
+                      </span>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    aria-pressed={pinsShown}
+                    aria-label={pinsShown ? "Hide products on this photo" : "Show products on this photo"}
+                    onClick={(event) => { event.stopPropagation(); setPinsShown((shown) => !shown); }}
+                    style={{ position: "absolute", left: 4, bottom: 4, width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", border: "none", background: "transparent", padding: 0, cursor: "pointer" }}
                   >
-                    {item.position}
-                  </span>
-                </button>
+                    <span style={{ width: 30, height: 30, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "50%", background: pinsShown ? CARD_WHITE : ESPRESSO, color: pinsShown ? ESPRESSO : CARD_WHITE, border: `1px solid ${pinsShown ? BORDER : ESPRESSO}` }}>
+                      <Tag size={15} aria-hidden="true" />
+                    </span>
+                  </button>
+                </>
               );
-            }) : undefined}
+            } : undefined}
           />
         )}
 
         {social && <SocialRow social={social} saved={saved} onSave={onSave} />}
 
-        <div style={{ padding: 14 }}>
+        {full && orderedItems.length > 0 && (
+          <button
+            type="button"
+            aria-label={`${orderedItems.length} ${orderedItems.length === 1 ? "product" : "products"}, open the list`}
+            onClick={(event) => { event.stopPropagation(); setProductsOpen(true); }}
+            style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "6px 14px", border: "none", background: "transparent", cursor: "pointer", fontFamily: SANS, textAlign: "left" }}
+          >
+            <span style={{ flex: 1, minWidth: 0, display: "flex", gap: 6, overflow: "hidden" }}>
+              {orderedItems.slice(0, 6).map((item) => <ProductImage key={item.position} item={item} size={40} />)}
+            </span>
+            <span style={{ flexShrink: 0, color: ESPRESSO, fontSize: 13, fontWeight: 500 }}>
+              {orderedItems.length} {orderedItems.length === 1 ? "product" : "products"}
+            </span>
+            <ChevronRight size={18} color={ESPRESSO} style={{ flexShrink: 0 }} aria-hidden="true" />
+          </button>
+        )}
+
+        <div style={{ padding: full ? "6px 14px 14px" : 14 }}>
           {title && (
-            <h2
-              style={{
-                margin: 0,
-                color: ESPRESSO,
-                fontSize: full ? 20 : 15,
-                fontWeight: full ? 600 : 500,
-                lineHeight: 1.35,
-              }}
-            >
+            <h2 style={{ margin: 0, color: ESPRESSO, fontSize: full ? 16 : 15, fontWeight: full ? 700 : 500, lineHeight: 1.35 }}>
               {title}
             </h2>
           )}
 
-          {full && (tag || hashtags.length > 0) && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-              {tag && (
-                <span
-                  style={{
-                    border: CARD_BORDER,
-                    borderRadius: 999,
-                    background: WARM_WHITE,
-                    color: ESPRESSO,
-                    padding: "5px 10px",
-                    fontSize: 13,
-                  }}
-                >
-                  {tag}
-                </span>
-              )}
-              {hashtags.map((hashtag, index) => (
-                <span
-                  key={`${hashtag}-${index}`}
-                  style={{
-                    border: CARD_BORDER,
-                    borderRadius: 999,
-                    background: WARM_WHITE,
-                    color: CAPTION,
-                    padding: "5px 10px",
-                    fontSize: 13,
-                  }}
-                >
-                  #{hashtag.replace(/^#+/, "")}
-                </span>
-              ))}
-            </div>
+          {/* Feed: the caption's first line, two lines at most. */}
+          {!full && captionLine && (
+            <p className="line-clamp-2" style={{ margin: title ? "4px 0 0" : 0, color: ESPRESSO, fontSize: 13, lineHeight: 1.45, overflowWrap: "anywhere" }}>
+              {captionLine}
+            </p>
           )}
 
           {!full && orderedItems.length > 0 && (
-            <div style={{ marginTop: title ? 12 : 0 }}>
+            <div style={{ marginTop: title || captionLine ? 12 : 0 }}>
               <FeedProductStrip items={orderedItems} />
             </div>
           )}
 
-          {!full && watchOut && (
-            <div
-              style={{
-                display: "flex",
-                marginTop: 12,
-                color: ESPRESSO,
-                fontSize: 13,
-                lineHeight: 1.4,
-                whiteSpace: "nowrap",
-              }}
-            >
-              <span style={{ flexShrink: 0, color: CRIMSON, fontWeight: 500 }}>Watch out:&nbsp;</span>
-              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{watchOut}</span>
-            </div>
+          {/* Detail: the caption. Posts written before the single caption box keep their Loved / Watch out lines here. */}
+          {full && body && (
+            <p style={{ margin: title ? "4px 0 0" : 0, color: ESPRESSO, fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
+              {body}
+            </p>
           )}
-
-          {full && orderedItems.length > 0 && (
-            <div
-              style={{
-                marginTop: 14,
-                overflow: "hidden",
-                border: CARD_BORDER,
-                borderRadius: 10,
-              }}
-            >
-              {orderedItems.map((item, index) => (
-                <FullProductRow
-                  key={item.position}
-                  item={item}
-                  first={index === 0}
-                  id={rowId(item.position)}
-                />
-              ))}
-            </div>
-          )}
-
           {full && loved && (
-            <p style={{ margin: "14px 0 0", color: ESPRESSO, fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line" }}>
+            <p style={{ margin: "8px 0 0", color: ESPRESSO, fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line" }}>
               <span style={{ fontWeight: 600 }}>Loved:&nbsp;</span>
               {loved}
             </p>
           )}
-
           {full && watchOut && (
-            <p style={{ margin: "10px 0 0", color: ESPRESSO, fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line" }}>
+            <p style={{ margin: "8px 0 0", color: ESPRESSO, fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line" }}>
               <span style={{ color: CRIMSON, fontWeight: 600 }}>Watch out:&nbsp;</span>
               {watchOut}
             </p>
           )}
 
-          {full && body && (
-            <p style={{ margin: "14px 0 0", color: ESPRESSO, fontSize: 15, lineHeight: 1.55, whiteSpace: "pre-line" }}>
-              {body}
+          {full && (tag || hashtags.length > 0) && (
+            <p style={{ margin: "8px 0 0", color: CAPTION, fontSize: 13, lineHeight: 1.6, overflowWrap: "anywhere" }}>
+              {[...(tag ? [tag] : []), ...hashtags.map((hashtag) => `#${hashtag}`)].join("  ")}
             </p>
           )}
 
-          {full && (
-            <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onSave();
-                }}
-                style={{
-                  flex: 1,
-                  minHeight: 44,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 7,
-                  border: `1px solid ${ESPRESSO}`,
-                  borderRadius: 999,
-                  background: saved ? WARM_WHITE : ESPRESSO,
-                  color: saved ? ESPRESSO : WARM_WHITE,
-                  fontFamily: SANS,
-                  fontSize: 13,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
-              >
-                <Bookmark size={17} fill={saved ? ESPRESSO : "none"} aria-hidden="true" />
-                Save look
-              </button>
-              {shopItems.length > 0 && (
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setShopOpen(true);
-                  }}
-                  style={{
-                    flex: 1,
-                    minHeight: 44,
-                    border: CARD_BORDER,
-                    borderRadius: 999,
-                    background: WARM_WHITE,
-                    color: ESPRESSO,
-                    fontFamily: SANS,
-                    fontSize: 13,
-                    fontWeight: 500,
-                    cursor: "pointer",
-                  }}
-                >
-                  Shop {shopItems.length} {shopItems.length === 1 ? "item" : "items"}
-                </button>
-              )}
-            </div>
-          )}
-
           {full && voteBlock}
-
-          {full && (reply || quote || share) && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 4,
-                marginTop: 10,
-                paddingTop: 6,
-                borderTop: CARD_BORDER,
-              }}
-            >
-              {reply && <LookActionButton action={reply} icon={<MessageCircle size={18} aria-hidden="true" />} />}
-              {quote && <LookActionButton action={quote} icon={<QuoteIcon size={18} />} />}
-              {share && <LookActionButton action={share} icon={<Share2 size={18} aria-hidden="true" />} />}
-            </div>
-          )}
 
           {full && footer}
         </div>
       </article>
 
-      {full && shopItems.length > 0 && (
-        <ShopSheet
-          open={shopOpen}
-          onOpenChange={setShopOpen}
-          items={shopItems}
+      {full && orderedItems.length > 0 && (
+        <ProductsSheet
+          open={productsOpen}
+          onOpenChange={setProductsOpen}
+          items={orderedItems}
           viewerId={viewerId}
         />
       )}

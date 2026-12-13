@@ -1,5 +1,5 @@
 import * as React from "react";
-import { createFileRoute, useNavigate, Outlet, useMatchRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Outlet, useMatchRoute, Link } from "@tanstack/react-router";
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -18,6 +18,8 @@ import { emptySplit, usePostVotes } from "@/lib/postVotes";
 import { toast } from "sonner";
 import { addLookItemsToShelf, undoShelfAdds } from "@/lib/shelfFromPost";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
+import { LOOK_INPUT, LookHashtagField, LookProductPicker, LookSlotList, type LookPick } from "@/components/LookComposerParts";
+import { draftItemName, lookMissingRequirement, orderBySlot, slotLabel, type LookDraftItem, type LookSlotKey } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
   head: () => ({
@@ -166,7 +168,7 @@ export function mapProductPost(row: any): ProductPost {
   };
 }
 
-type ComposeStage = "type" | "skin-tea" | "look-tea" | "spill";
+type ComposeStage = "type" | "skin-tea" | "look-tea" | "look-picker" | "spill";
 type SkinTeaMode = "single" | "routine";
 
 type ComposeStep = {
@@ -1098,18 +1100,7 @@ function removeComposePhotoObject(path: string) {
   void supabase.storage.from("post-photos").remove([path]).then(() => {}, () => {});
 }
 
-type LookItem = {
-  id: string;
-  product: TaggedProduct | null;
-  freeName: string | null;
-  shade: string;
-  verdict: string | null;
-  isPr: boolean;
-  pinX: number | null;
-  pinY: number | null;
-  /** Which photo (0-based) the number pin sits on. */
-  pinPhoto: number;
-};
+type LookItem = LookDraftItem;
 
 function PhotoUploadField({
   label, required = false, photos, max, uploading, error, onFiles, onRemove, renderMain,
@@ -1297,99 +1288,16 @@ function StepBuilder({
   );
 }
 
-function LookItemsBuilder({
-  items, selectedItemId, onSelectItem, onChange, onRemove, onMove,
-  search, setSearch, searchResults, searchStatus, onSelectProduct, onAddByName,
-  showSearch, setShowSearch,
-}: {
-  items: LookItem[];
-  selectedItemId: string | null;
-  onSelectItem: (id: string) => void;
-  onChange: (id: string, patch: Partial<LookItem>) => void;
-  onRemove: (id: string) => void;
-  onMove: (id: string, direction: -1 | 1) => void;
-  search: string;
-  setSearch: React.Dispatch<React.SetStateAction<string>>;
-  searchResults: TaggedProduct[];
-  searchStatus: ProductSearchState["status"];
-  onSelectProduct: (product: TaggedProduct) => void;
-  onAddByName: (name: string) => void;
-  showSearch: boolean;
-  setShowSearch: React.Dispatch<React.SetStateAction<boolean>>;
-}) {
+/* A member without a username posts without a name. The composer says so before they post and points at the
+   place a username is set; it never blocks posting. */
+function UsernamePrompt({ warnDraft = false }: { warnDraft?: boolean }) {
   return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={FIELD_LABEL}>Products — 1 to 12, verdict required</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {items.map((item, index) => {
-          const name = item.product?.name ?? item.freeName ?? "";
-          const selected = selectedItemId === item.id;
-          return (
-            <div key={item.id} style={{ background: "#fff", border: `1px solid ${selected ? CRIMSON : BORDER}`, borderRadius: 12, padding: "10px 12px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <button
-                  type="button"
-                  aria-pressed={selected}
-                  aria-label={`Select product ${index + 1} for its photo pin`}
-                  onClick={() => onSelectItem(item.id)}
-                  style={{ flex: 1, minWidth: 0, minHeight: 44, display: "flex", alignItems: "center", gap: 9, padding: 0, background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS }}
-                >
-                  <span style={{ width: 26, height: 26, borderRadius: "50%", background: ESPRESSO, color: WARM_WHITE, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, flexShrink: 0 }}>{index + 1}</span>
-                  {item.product?.image && <img src={item.product.image} alt="" style={{ width: 38, height: 38, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} />}
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 13, fontWeight: 500, color: ESPRESSO }}>{name}</span>
-                    <span style={{ display: "block", fontSize: 13, color: CAPTION }}>{item.product?.brand ?? "Not on Skintea yet"}</span>
-                  </span>
-                </button>
-                <button type="button" disabled={index === 0} onClick={() => onMove(item.id, -1)} aria-label={`Move ${name} up`} style={{ minWidth: 44, minHeight: 44, background: "none", border: "none", color: index === 0 ? DISABLED : ESPRESSO, fontSize: 13, cursor: index === 0 ? "not-allowed" : "pointer", fontFamily: SANS }}>Up</button>
-                <button type="button" disabled={index === items.length - 1} onClick={() => onMove(item.id, 1)} aria-label={`Move ${name} down`} style={{ minWidth: 44, minHeight: 44, background: "none", border: "none", color: index === items.length - 1 ? DISABLED : ESPRESSO, fontSize: 13, cursor: index === items.length - 1 ? "not-allowed" : "pointer", fontFamily: SANS }}>Down</button>
-                <button type="button" onClick={() => onRemove(item.id)} aria-label={`Remove ${name}`} style={{ minWidth: 44, minHeight: 44, background: "none", border: "none", color: CAPTION, cursor: "pointer" }}><X size={16} style={{ margin: "auto" }} /></button>
-              </div>
-              <input
-                value={item.shade}
-                maxLength={80}
-                onChange={(e) => onChange(item.id, { shade: e.target.value })}
-                placeholder="Shade — optional"
-                aria-label={`Shade for ${name}`}
-                style={{ ...INPUT_STYLE, margin: "8px 0 10px" }}
-              />
-              <div style={{ ...FIELD_LABEL, marginBottom: 6 }}>Verdict — required</div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {PRODUCT_VERDICTS.map((option) => {
-                  const on = item.verdict === option;
-                  const tone = NEGATIVE_VERDICTS.has(option) ? CRIMSON : ESPRESSO;
-                  return (
-                    <button
-                      type="button"
-                      key={option}
-                      aria-pressed={on}
-                      onClick={() => onChange(item.id, { verdict: on ? null : option })}
-                      style={{ fontSize: 13, minHeight: 44, padding: "0 12px", borderRadius: 999, cursor: "pointer", fontFamily: SANS, background: on ? tone : WARM_WHITE, color: on ? WARM_WHITE : tone, border: `1px solid ${on ? tone : BORDER}` }}
-                    >
-                      {option}
-                    </button>
-                  );
-                })}
-              </div>
-              <PrToggle value={item.isPr} onChange={(isPr) => onChange(item.id, { isPr })} />
-            </div>
-          );
-        })}
-      </div>
-      {showSearch ? (
-        <div style={{ marginTop: 10 }}>
-          <ProductSearch search={search} setSearch={setSearch} searchResults={searchResults} searchStatus={searchStatus} onSelect={onSelectProduct} onAddByName={onAddByName} />
-          <button type="button" onClick={() => { setShowSearch(false); setSearch(""); }} style={{ minHeight: 44, marginTop: 6, padding: "0 12px", background: "none", border: "none", color: CAPTION, fontSize: 13, cursor: "pointer", fontFamily: SANS }}>Cancel product search</button>
-        </div>
-      ) : items.length < 12 ? (
-        <button
-          type="button"
-          onClick={() => setShowSearch(true)}
-          style={{ display: "flex", alignItems: "center", gap: 6, background: NEUTRAL_FILL, border: "none", borderRadius: 999, minHeight: 44, marginTop: 10, padding: "0 16px", fontSize: 13, color: ESPRESSO, cursor: "pointer", fontFamily: SANS }}
-        >
-          <Plus size={14} color={ESPRESSO} /> Add product
-        </button>
-      ) : null}
+    <div role="note" style={{ background: "#fff", border: `1px solid ${CRIMSON}`, borderRadius: 10, padding: "8px 12px", marginBottom: 14, fontSize: 13, color: ESPRESSO, lineHeight: 1.5 }}>
+      You have no username yet, so your post will show without a name.
+      {warnDraft ? " Leaving this form clears what you have filled in." : ""}{" "}
+      <Link to="/skin-profile" style={{ display: "inline-flex", alignItems: "center", minHeight: 44, color: CRIMSON, fontWeight: 500 }}>
+        Set a username on your profile
+      </Link>
     </div>
   );
 }
@@ -1433,7 +1341,11 @@ function ComposeSheet({
   const [selectedLookItemId, setSelectedLookItemId] = React.useState<string | null>(null);
   // Which of the look's photos the composer is showing; number pins are placed on this one.
   const [activeLookPhoto, setActiveLookPhoto] = React.useState(0);
-  const [showLookProductSearch, setShowLookProductSearch] = React.useState(false);
+  // Which slot the product picker is adding to, and which slot the form scrolls back to afterwards.
+  const [pickerSlot, setPickerSlot] = React.useState<LookSlotKey | null>(null);
+  const returnSlot = React.useRef<LookSlotKey | null>(null);
+  // Slot order (Skin prep first); a product's number on the photos is its place in this list.
+  const orderedLookItems = React.useMemo(() => orderBySlot(lookItems), [lookItems]);
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   // Every detail field starts empty. Pre-filled usage guidance would ship as the
@@ -1487,7 +1399,7 @@ function ComposeSheet({
     setLookItems([]);
     setSelectedLookItemId(null);
     setActiveLookPhoto(0);
-    setShowLookProductSearch(false);
+    setPickerSlot(null);
     setSubmitting(false);
     setSubmitError(null);
     setDetails({ whenChoice: "", howMuch: "", watchOut: "", timelineChoice: "" });
@@ -1557,23 +1469,28 @@ function ComposeSheet({
     setUploadError(null);
   }
 
-  const addLookProduct = (product: TaggedProduct) => {
+  const openLookPicker = (slot: LookSlotKey) => {
     if (lookItems.length >= 12) return;
-    const id = crypto.randomUUID();
-    setLookItems((prev) => [...prev, { id, product, freeName: null, shade: product.shadeName ?? "", verdict: null, isPr: false, pinX: null, pinY: null, pinPhoto: 0 }]);
-    setSelectedLookItemId(id);
-    setShowLookProductSearch(false);
-    setSearch("");
+    setPickerSlot(slot);
+    returnSlot.current = slot;
+    setStage("look-picker");
   };
 
-  const addLookProductByName = (name: string) => {
-    if (lookItems.length >= 12 || !name.trim()) return;
+  const addLookPick = (pick: LookPick) => {
+    if (!pickerSlot || lookItems.length >= 12) return;
     const id = crypto.randomUUID();
-    setLookItems((prev) => [...prev, { id, product: null, freeName: name.trim(), shade: "", verdict: null, isPr: false, pinX: null, pinY: null, pinPhoto: 0 }]);
-    setSelectedLookItemId(id);
-    setShowLookProductSearch(false);
-    setSearch("");
+    setLookItems((prev) => [...prev, { id, slot: pickerSlot, product: pick.product, freeName: pick.freeName, shade: pick.shade, verdict: pick.verdict, isPr: pick.isPr, pinX: null, pinY: null, pinPhoto: 0 }]);
+    // An item added without a verdict (one tap from the shelf) opens so its verdict can be picked straight away.
+    setSelectedLookItemId(pick.verdict ? null : id);
+    setStage("look-tea");
   };
+
+  // Back from the picker, the form returns to the slot it was opened from instead of the top.
+  React.useEffect(() => {
+    if (stage !== "look-tea" || !returnSlot.current) return;
+    document.getElementById(`look-slot-${returnSlot.current}`)?.scrollIntoView({ block: "center" });
+    returnSlot.current = null;
+  }, [stage]);
 
   const updateLookItem = (id: string, patch: Partial<LookItem>) => {
     setLookItems((prev) => prev.map((item) => item.id === id ? { ...item, ...patch } : item));
@@ -1582,19 +1499,6 @@ function ComposeSheet({
   const removeLookItem = (id: string) => {
     setLookItems((prev) => prev.filter((item) => item.id !== id));
     setSelectedLookItemId((current) => current === id ? null : current);
-  };
-
-  const moveLookItem = (id: string, direction: -1 | 1) => {
-    setLookItems((prev) => {
-      const index = prev.findIndex((item) => item.id === id);
-      const destination = index + direction;
-      if (index < 0 || destination < 0 || destination >= prev.length) return prev;
-      const next = [...prev];
-      const [item] = next.splice(index, 1);
-      if (!item) return prev;
-      next.splice(destination, 0, item);
-      return next;
-    });
   };
 
   const placeLookPin = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -1611,11 +1515,12 @@ function ComposeSheet({
    * the just-created owned post is deleted and every compose field stays untouched.
    */
   async function submit(postType: PostType) {
-    if (submitting || uploading || uploadError) return;
     const isLook = postType === "look-tea";
+    // An earlier photo that could not be read never blocks a look that has a good photo.
+    if (submitting || uploading || (uploadError && !isLook)) return;
     const body = text.trim();
     if (isLook) {
-      if (!photos[0]?.publicUrl || !lookTitle.trim() || !lookItems.length || lookItems.some((item) => !item.verdict)) return;
+      if (lookMissing) return;
     } else {
       if (!body || (postType === "skin-tea" && !hotPick)) return;
     }
@@ -1658,15 +1563,16 @@ function ComposeSheet({
       skin_type: viewer.skinType,
       headline: promptContext ? promptContext.trim() : null,
       title: isLook ? lookTitle.trim() : null,
-      loved: loved.trim() || null,
+      // A Look Tea has one caption (body); Loved, Watch out and the fixed tag are not part of its form.
+      loved: isLook ? null : loved.trim() || null,
       body,
       verdict: isLook ? null : verdict,
       usage_duration: isLook ? null : details.timelineChoice || null,
       when_to_use: isLook ? null : details.whenChoice || null,
       how_much: isLook ? null : details.howMuch.trim() || null,
-      watch_out: details.watchOut.trim() || null,
+      watch_out: isLook ? null : details.watchOut.trim() || null,
       post_type: postType,
-      tag,
+      tag: isLook ? null : tag,
       hashtags,
       steps: isLook ? [] : routineSteps,
       photo_urls: postPhotos.map((photo) => photo.publicUrl),
@@ -1682,9 +1588,10 @@ function ComposeSheet({
     }
 
     const items = isLook
-      ? lookItems.map((item, index) => ({
+      ? orderedLookItems.map((item, index) => ({
           post_id: insertedPost.id,
           position: index + 1,
+          slot: item.slot,
           product_id: item.product?.id ?? null,
           free_name: item.product ? null : item.freeName,
           shade: item.shade.trim() || null,
@@ -1724,7 +1631,7 @@ function ComposeSheet({
         postId,
         // A post without a name is not tied to the poster's public profile, so its shelf rows stay private.
         isPublic: !!viewer.username,
-        items: lookItems.map((item) => ({
+        items: orderedLookItems.map((item) => ({
           productId: item.product?.id ?? null,
           freeName: item.product ? null : item.freeName,
           shade: item.shade.trim() || null,
@@ -1780,11 +1687,19 @@ function ComposeSheet({
   const canSubmitPhotos = !uploading && !uploadError;
   const spillReady = !!text.trim() && !submitting && canSubmitPhotos;
   const skinTeaReady = !!text.trim() && !!hotPick && !submitting && canSubmitPhotos;
-  const lookTeaReady = !!photos[0]?.publicUrl && !!lookTitle.trim() && lookItems.length > 0 && lookItems.every((item) => !!item.verdict) && !submitting && canSubmitPhotos;
+  // What still stops the look from posting, named for the poster; null when it can post.
+  const lookMissing = lookMissingRequirement({
+    photoCount: photos[0]?.publicUrl ? photos.length : 0,
+    uploading,
+    title: lookTitle,
+    items: orderedLookItems.map((item) => ({ name: draftItemName(item), verdict: item.verdict })),
+  });
+  const lookTeaReady = !lookMissing && !submitting;
 
-  const submitBar = (label: string, ready: boolean, onClick: () => void) => (
+  const submitBar = (label: string, ready: boolean, onClick: () => void, missing: string | null = null) => (
     <div style={{ padding: "10px 16px 16px", borderTop: CARD_BORDER, background: WARM_WHITE }}>
       {submitError && <div style={{ fontSize: 13, color: CRIMSON, marginBottom: 8 }}>{submitError}</div>}
+      {missing && !submitting && <div role="status" style={{ fontSize: 13, fontWeight: 500, color: ESPRESSO, marginBottom: 8 }}>To post: {missing}</div>}
       <button
         type="button"
         disabled={!ready}
@@ -1815,6 +1730,7 @@ function ComposeSheet({
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <SheetHead title="What are you spilling?" />
       <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+        {!viewer.username && <UsernamePrompt />}
         {quotePreview}
         {promptContext && (
           <div style={{ background: WARM_WHITE, border: CARD_BORDER, borderRadius: 10, padding: "10px 12px", marginBottom: 14 }}>
@@ -1947,10 +1863,12 @@ function ComposeSheet({
     </div>
   );
 
+  const selectedLookItem = orderedLookItems.find((item) => item.id === selectedLookItemId) ?? null;
   const LookTeaStage = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <SheetHead title="Look Tea" backTo="type" />
       <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+        {!viewer.username && <UsernamePrompt warnDraft />}
         {quotePreview}
         <PhotoUploadField
           label="Photos (up to 4, the first is the cover)"
@@ -1987,11 +1905,11 @@ function ComposeSheet({
                 <button
                   type="button"
                   onClick={placeLookPin}
-                  disabled={!selectedLookItemId}
-                  aria-label={selectedLookItemId ? "Place the selected product's number on the photo" : "Select a product before placing a number"}
-                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", padding: 0, background: "transparent", border: "none", cursor: selectedLookItemId ? "crosshair" : "default", touchAction: "manipulation" }}
+                  disabled={!selectedLookItem}
+                  aria-label={selectedLookItem ? "Place the selected product's number on the photo" : "Select a product before placing a number"}
+                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", padding: 0, background: "transparent", border: "none", cursor: selectedLookItem ? "crosshair" : "default", touchAction: "manipulation" }}
                 >
-                  {lookItems.map((item, index) => item.pinX !== null && item.pinY !== null && item.pinPhoto === photoIndex && (
+                  {orderedLookItems.map((item, index) => item.pinX !== null && item.pinY !== null && item.pinPhoto === photoIndex && (
                     <span
                       key={item.id}
                       style={{ position: "absolute", left: `${item.pinX * 100}%`, top: `${item.pinY * 100}%`, transform: "translate(-50%, -50%)", width: 30, height: 30, borderRadius: "50%", background: ESPRESSO, color: WARM_WHITE, border: `2px solid ${WARM_WHITE}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 500, pointerEvents: "none" }}
@@ -2009,58 +1927,65 @@ function ComposeSheet({
                   <X size={16} style={{ margin: "auto" }} />
                 </button>
               </div>
-              <p style={{ margin: "8px 0 0", fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
-                Tap a photo to place a number for each product
-                {selectedLookItemId ? `. Selected: ${lookItems.find((item) => item.id === selectedLookItemId)?.product?.name ?? lookItems.find((item) => item.id === selectedLookItemId)?.freeName ?? ""}` : ". Select a product below first."}
-              </p>
+              {/* Pins are optional and never stop a post. */}
+              {selectedLookItem && (
+                <p style={{ margin: "8px 0 0", fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
+                  Optional: tap the photo to pin the number for {draftItemName(selectedLookItem)}.
+                </p>
+              )}
             </div>
             );
           }}
         />
 
-        <div style={FIELD_LABEL}>Title — required, 80 characters maximum</div>
+        <label htmlFor="look-title" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>Title</label>
         <input
+          id="look-title"
           value={lookTitle}
           maxLength={80}
           onChange={(e) => setLookTitle(e.target.value)}
           placeholder="Dolphin makeup for date night"
-          style={{ ...INPUT_STYLE, marginBottom: 14 }}
+          style={{ ...LOOK_INPUT, marginBottom: 12 }}
         />
 
-        <TagPicker tag={tag} setTag={setTag} />
-        <HashtagBlock hashtags={hashtags} setHashtags={setHashtags} hashtagInput={hashtagInput} setHashtagInput={setHashtagInput} />
-
-        <LookItemsBuilder
-          items={lookItems}
-          selectedItemId={selectedLookItemId}
-          onSelectItem={setSelectedLookItemId}
-          onChange={updateLookItem}
-          onRemove={removeLookItem}
-          onMove={moveLookItem}
-          search={search}
-          setSearch={setSearch}
-          searchResults={searchResults}
-          searchStatus={searchStatus}
-          onSelectProduct={addLookProduct}
-          onAddByName={addLookProductByName}
-          showSearch={showLookProductSearch}
-          setShowSearch={setShowLookProductSearch}
-        />
-
-        <LovedField value={loved} onChange={setLoved} />
-        <WatchOutField value={details.watchOut} onChange={(watchOut) => setDetails((prev) => ({ ...prev, watchOut }))} />
-
-        <div style={FIELD_LABEL}>Anything else — optional</div>
         <textarea
           value={text}
+          maxLength={2200}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Anything else about this look"
-          style={{ ...INPUT_STYLE, minHeight: 96, resize: "none", lineHeight: 1.6, marginBottom: 14 }}
+          placeholder="Write a caption…"
+          aria-label="Caption"
+          style={{ ...LOOK_INPUT, minHeight: 104, resize: "vertical", lineHeight: 1.5, marginBottom: 18 }}
         />
+
+        <LookSlotList
+          items={orderedLookItems}
+          selectedId={selectedLookItemId}
+          onSelect={setSelectedLookItemId}
+          onChange={updateLookItem}
+          onRemove={removeLookItem}
+          onAdd={openLookPicker}
+          canAdd={lookItems.length < 12}
+          hasPhotos={photos.length > 0}
+        />
+
+        <LookHashtagField hashtags={hashtags} setHashtags={setHashtags} />
       </div>
-      {submitBar("Post Look Tea", lookTeaReady, () => void submit("look-tea"))}
+      {submitBar("Post Look Tea", lookTeaReady, () => void submit("look-tea"), lookMissing)}
     </div>
   );
+
+  const PickerStage = pickerSlot ? (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      <SheetHead title={`Add to ${slotLabel(pickerSlot) ?? "your look"}`} backTo="look-tea" />
+      <LookProductPicker
+        key={pickerSlot}
+        slot={pickerSlot}
+        userId={viewer.userId}
+        taken={lookItems.map((item) => ({ productId: item.product?.id ?? null, shade: item.shade }))}
+        onAdd={addLookPick}
+      />
+    </div>
+  ) : null;
 
   const SpillStage = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -2102,6 +2027,7 @@ function ComposeSheet({
         {stage === "type" && TypeStage}
         {stage === "skin-tea" && SkinTeaStage}
         {stage === "look-tea" && LookTeaStage}
+        {stage === "look-picker" && PickerStage}
         {stage === "spill" && SpillStage}
       </SheetContent>
     </Sheet>

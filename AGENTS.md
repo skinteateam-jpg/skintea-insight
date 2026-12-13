@@ -5,3 +5,6 @@
 - Every schema change goes through the migration tool, is written idempotently, and gets a dated entry in `docs/db-changelog.md`. Why: the owner also applies changes by hand and needs one record.
 - Toasts use `sonner`; `<Toaster />` is mounted once in `src/routes/__root.tsx`. Why: the template has no other toast system.
 - Reaction and comment totals for Product Talk posts come from the `look_post_counts` RPC through `useLookSocial` in `src/lib/lookSocial.ts`; reaction rows are selectable only by their owner, and a total that has not loaded is `null`, never shown as 0. Why: totals are public, who reacted is not.
+- The Look Tea slot list and its mapping to catalog `category` / `subcategory` values live only in `LOOK_SLOTS` in `src/lib/lookSlots.ts`; the composer, picker and product sheet read it, and a slot key must also be allowed by the `product_post_items_slot_check` constraint. Why: one mapping to edit when the catalog gains categories.
+- Hashtag suggestions and "Popular now" come from the `product_post_hashtags` RPC; an empty result renders nothing. Why: hashtags are never invented.
+

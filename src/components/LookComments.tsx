@@ -1,6 +1,7 @@
 /* Comments on a Look Tea post (2026-12-13). One level of replies; the database attaches a reply to a reply to
  * the top-level comment. Names and avatars come from the commenter's own profile; a commenter without a
- * username is shown without one, never with an invented name. */
+ * username is shown without one, never with an invented name. The input is fixed to the bottom of the screen;
+ * the post page has no bottom navigation bar, so it sits on the bottom edge. */
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -147,65 +148,74 @@ export default function LookComments({
 
   const replyName = replyTo ? profiles.get(replyTo.userId)?.username ?? null : null;
 
+  const canSend = !!text.trim() && !posting;
+
   return (
-    <section id="comments" aria-label="Comments" style={{ marginTop: 24, scrollMarginTop: 64, fontFamily: SANS }}>
-      <h2 style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, margin: "0 0 10px" }}>
-        Comments{state === "ready" && comments.length > 0 ? ` (${comments.length})` : ""}
-      </h2>
+    <>
+      {/* The list starts straight under the post; the input is fixed to the bottom of the screen. */}
+      <section id="comments" aria-label="Comments" style={{ marginTop: 16, scrollMarginTop: 64, fontFamily: SANS }}>
+        <h2 style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, margin: 0 }}>
+          Comments{state === "ready" && comments.length > 0 ? ` (${comments.length})` : ""}
+        </h2>
+        {state === "loading" && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>Loading comments…</p>}
+        {state === "failed" && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>Couldn't load comments. Reload to try again.</p>}
+        {state === "ready" && threads.length === 0 && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>No comments yet.</p>}
+        {threads.map((thread, index) => (
+          <div key={thread.comment.id} style={{ borderTop: index === 0 ? "none" : CARD_BORDER, marginTop: index === 0 ? 0 : 8 }}>
+            {renderComment(thread.comment, false)}
+            {thread.replies.map((reply) => renderComment(reply, true))}
+          </div>
+        ))}
+      </section>
 
-      <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, padding: 14 }}>
-        {userId ? (
-          <>
-            {replyTo && (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 13, color: CAPTION }}>
-                <span>{replyName ? `Replying to @${replyName}` : "Replying to a comment"}</span>
-                <button type="button" onClick={() => setReplyTo(null)} style={{ ...TEXT_BUTTON, color: ESPRESSO }}>Cancel</button>
+      <div
+        style={{
+          position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 30, background: CARD_WHITE, borderTop: CARD_BORDER,
+          paddingBottom: "env(safe-area-inset-bottom)", fontFamily: SANS,
+        }}
+      >
+        <div style={{ maxWidth: 480, margin: "0 auto", padding: "8px 12px" }}>
+          {error && <p role="alert" style={{ margin: "0 0 6px", fontSize: 13, color: CRIMSON }}>{error}</p>}
+          {userId ? (
+            <>
+              {replyTo && (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 13, color: CAPTION }}>
+                  <span>{replyName ? `Replying to @${replyName}` : "Replying to a comment"}</span>
+                  <button type="button" onClick={() => setReplyTo(null)} style={{ ...TEXT_BUTTON, color: ESPRESSO }}>Cancel</button>
+                </div>
+              )}
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
+                <label htmlFor={inputId} style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>
+                  {replyTo ? "Write a reply" : "Write a comment"}
+                </label>
+                <textarea
+                  id={inputId}
+                  ref={inputRef}
+                  value={text}
+                  maxLength={1000}
+                  rows={1}
+                  onChange={(event) => setText(event.target.value)}
+                  placeholder={replyTo ? "Write a reply" : "Write a comment"}
+                  style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, boxSizing: "border-box", border: CARD_BORDER, borderRadius: 22, background: WARM_WHITE, color: ESPRESSO, padding: "10px 14px", fontFamily: SANS, fontSize: 16, lineHeight: 1.4, resize: "none", outline: "none" }}
+                />
+                <button
+                  type="button"
+                  onClick={() => void submit()}
+                  disabled={!canSend}
+                  aria-label={replyTo ? "Post reply" : "Post comment"}
+                  style={{ flexShrink: 0, minHeight: 44, padding: "0 16px", border: "none", borderRadius: 999, background: "transparent", color: canSend ? CRIMSON : CAPTION, fontFamily: SANS, fontSize: 14, fontWeight: 600, cursor: canSend ? "pointer" : "not-allowed", opacity: canSend ? 1 : 0.6 }}
+                >
+                  {posting ? "Posting…" : "Post"}
+                </button>
               </div>
-            )}
-            <label htmlFor={inputId} style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>
-              {replyTo ? "Write a reply" : "Write a comment"}
-            </label>
-            <textarea
-              id={inputId}
-              ref={inputRef}
-              value={text}
-              maxLength={1000}
-              rows={2}
-              onChange={(event) => setText(event.target.value)}
-              placeholder={replyTo ? "Write a reply" : "Write a comment"}
-              style={{ width: "100%", boxSizing: "border-box", border: CARD_BORDER, borderRadius: 10, background: WARM_WHITE, color: ESPRESSO, padding: "10px 12px", fontFamily: SANS, fontSize: 14, lineHeight: 1.5, resize: "vertical" }}
-            />
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8 }}>
-              <span style={{ fontSize: 13, color: CAPTION }}>{text.length}/1000</span>
-              <button
-                type="button"
-                onClick={() => void submit()}
-                disabled={!text.trim() || posting}
-                style={{ minHeight: 44, padding: "0 20px", border: "none", borderRadius: 999, background: ESPRESSO, color: WARM_WHITE, fontFamily: SANS, fontSize: 13, fontWeight: 500, cursor: !text.trim() || posting ? "not-allowed" : "pointer", opacity: !text.trim() || posting ? 0.5 : 1 }}
-              >
-                {posting ? "Posting…" : replyTo ? "Post reply" : "Post comment"}
-              </button>
-            </div>
-          </>
-        ) : (
-          <Link to="/login" style={{ display: "flex", alignItems: "center", minHeight: 44, color: ESPRESSO, fontSize: 13, fontWeight: 500 }}>
-            Sign in to comment
-          </Link>
-        )}
-        {error && <p role="alert" style={{ margin: "8px 0 0", fontSize: 13, color: CRIMSON }}>{error}</p>}
-
-        <div style={{ marginTop: 6 }}>
-          {state === "loading" && <p style={{ margin: "12px 0 0", fontSize: 13, color: CAPTION }}>Loading comments…</p>}
-          {state === "failed" && <p style={{ margin: "12px 0 0", fontSize: 13, color: CAPTION }}>Couldn't load comments. Reload to try again.</p>}
-          {state === "ready" && threads.length === 0 && <p style={{ margin: "12px 0 0", fontSize: 13, color: CAPTION }}>No comments yet.</p>}
-          {threads.map((thread) => (
-            <div key={thread.comment.id} style={{ borderTop: CARD_BORDER, marginTop: 12 }}>
-              {renderComment(thread.comment, false)}
-              {thread.replies.map((reply) => renderComment(reply, true))}
-            </div>
-          ))}
+            </>
+          ) : (
+            <Link to="/login" style={{ display: "flex", alignItems: "center", minHeight: 44, color: ESPRESSO, fontSize: 13, fontWeight: 500 }}>
+              Sign in to comment
+            </Link>
+          )}
         </div>
       </div>
-    </section>
+    </>
   );
 }

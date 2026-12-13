@@ -163,8 +163,9 @@ function PostDetailPage() {
     </div>
   );
 
-  const shell = (inner: React.ReactNode) => (
-    <div style={{ background: WARM_WHITE, fontFamily: SANS, minHeight: "100vh", paddingBottom: 96 }}>
+  // A look keeps its comment box fixed to the bottom of the screen, so the page leaves room for it.
+  const shell = (inner: React.ReactNode, bottomSpace = 96) => (
+    <div style={{ background: WARM_WHITE, fontFamily: SANS, minHeight: "100vh", paddingBottom: bottomSpace }}>
       <div style={{ maxWidth: 480, margin: "0 auto" }}>
         {back}
         <div style={{ padding: "0 16px" }}>{inner}</div>
@@ -281,7 +282,6 @@ function PostDetailPage() {
           saved={saved}
           onSave={() => void toggleSave()}
           voteBlock={voteBlock}
-          quote={{ key: "Quote", label: "Quote", disabled: true, title: "Open Product Talk to quote this post" }}
           social={{
             fireCount: lookCounts.get(post.id)?.fires ?? null,
             fired: firedIds.has(post.id),
@@ -294,7 +294,7 @@ function PostDetailPage() {
         />
         <LookComments postId={post.id} postOwnerId={post.userId} userId={userId} onCount={onCommentCount} />
         {relatedLooks.length > 0 && (
-          <section aria-label="More looks with these products" style={{ marginTop: 24 }}>
+          <section aria-label="More looks with these products" style={{ marginTop: 28 }}>
             <h2 style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, margin: "0 0 10px" }}>More looks with these products</h2>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
               {relatedLooks.map((look) => (
@@ -312,6 +312,7 @@ function PostDetailPage() {
           </section>
         )}
       </>,
+      176,
     );
   }
 

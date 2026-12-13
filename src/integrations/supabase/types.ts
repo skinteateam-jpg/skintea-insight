@@ -1694,6 +1694,7 @@ export type Database = {
           post_id: string
           product_id: string | null
           shade: string | null
+          slot: string | null
           verdict: string
         }
         ComputedFields: never
@@ -1709,6 +1710,7 @@ export type Database = {
           post_id: string
           product_id?: string | null
           shade?: string | null
+          slot?: string | null
           verdict: string
         }
         Update: {
@@ -1723,6 +1725,7 @@ export type Database = {
           post_id?: string
           product_id?: string | null
           shade?: string | null
+          slot?: string | null
           verdict?: string
         }
         Relationships: [
@@ -3549,6 +3552,13 @@ export type Database = {
           post_id: string
           same_pct: number
           total: number
+        }[]
+      }
+      product_post_hashtags: {
+        Args: { p_days?: number; p_limit?: number; p_prefix?: string }
+        Returns: {
+          hashtag: string
+          post_count: number
         }[]
       }
       quiz_response_save: {

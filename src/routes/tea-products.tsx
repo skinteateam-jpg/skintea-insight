@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { addLookItemsToShelf, undoShelfAdds } from "@/lib/shelfFromPost";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
 import { LOOK_INPUT, LOOK_MAX_PRODUCTS, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
-import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, type LookDraftItem } from "@/lib/lookSlots";
+import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, type LookDraftItem, type LookSlotKey } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
   head: () => ({
@@ -1477,6 +1477,9 @@ function ComposeSheet({
     });
   };
 
+  /** The makeup step the Add products list opens at when the form's "Forgot anything?" box is tapped. */
+  const [lookAddStart, setLookAddStart] = React.useState<LookSlotKey | null>(null);
+
   const backToLookForm = () => {
     returnToProducts.current = true;
     setSelectedLookItemId(null);
@@ -1960,7 +1963,7 @@ function ComposeSheet({
           onSelect={setSelectedLookItemId}
           onChange={updateLookItem}
           onRemove={removeLookItem}
-          onAdd={() => setStage("look-add")}
+          onAdd={(slot) => { setLookAddStart(slot ?? null); setStage("look-add"); }}
           canAdd={lookItems.length < LOOK_MAX_PRODUCTS}
           hasPhotos={photos.length > 0}
         />
@@ -1986,7 +1989,8 @@ function ComposeSheet({
         items={lookItems}
         onToggle={toggleLookPick}
         onRemove={removeLookItem}
-        onNext={() => setStage("look-rate")}
+        onNext={() => { setLookAddStart(null); setStage("look-rate"); }}
+        startSlot={lookAddStart}
       />
     </div>
   );

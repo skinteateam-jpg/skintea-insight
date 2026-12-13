@@ -8,8 +8,8 @@ import {
   BORDER, CAPTION, CARD_BORDER, CARD_WHITE, CRIMSON, DISABLED, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE,
 } from "@/components/TalkPostCard";
 import {
-  LOOK_SLOTS, draftItemName, familyCountLabel, groupItemsBySlot, groupProductFamilies, isLookSlot, lookPickKey,
-  lookRatingMissing, searchWords, slotForProduct, slotLabel, variantLabel, withHashtag,
+  LOOK_SLOTS, draftItemName, emptyLookSteps, familyCountLabel, groupItemsBySlot, groupPicksByStep, groupProductFamilies, isLookSlot,
+  lookPickKey, lookRatingMissing, searchWords, slotFilter, slotForProduct, slotLabel, variantLabel, withHashtag,
   type CatalogRow, type LookDraftItem, type LookProduct, type LookSlotKey, type ProductFamily,
 } from "@/lib/lookSlots";
 
@@ -97,6 +97,8 @@ export type LookCandidate = {
   shade: string;
   isPr: boolean;
   slot: LookSlotKey;
+  /** A shelf product in "Tried, not for me"; it stays in the My Shelf tab and out of the makeup-order list. */
+  tried?: boolean;
 };
 
 function candidate(product: LookProduct | null, freeName: string | null, shade: string, isPr: boolean, slot?: string | null): LookCandidate {
@@ -276,12 +278,16 @@ export function LookPickedList({
   onSelect: (id: string | null) => void;
   onChange: (id: string, patch: Partial<LookDraftItem>) => void;
   onRemove: (id: string) => void;
-  onAdd: () => void;
+  /** Opens the Add products step, at a makeup step when one is given. */
+  onAdd: (slot?: LookSlotKey) => void;
   canAdd: boolean;
   hasPhotos: boolean;
 }) {
   const groups = groupItemsBySlot(items);
   const empty = items.length === 0;
+  // A reminder only, never a requirement: the makeup steps that still have nothing in them.
+  const forgot = !empty && canAdd ? emptyLookSteps(items) : [];
+  const firstForgot = forgot[0];
   return (
     <section id="look-products" aria-label="What did you use?" style={{ marginBottom: 18 }}>
       <div style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 2 }}>What did you use?</div>
@@ -341,10 +347,26 @@ export function LookPickedList({
           ))}
         </div>
       )}
+      {firstForgot && (
+        <div style={{ marginBottom: 10 }}>
+          <div role="group" aria-label="Forgot anything?" style={{ display: "flex", alignItems: "center", gap: 8, border: `1px dashed ${BORDER}`, borderRadius: 12, padding: "4px 4px 4px 12px", color: CAPTION, fontSize: 13, lineHeight: 1.4 }}>
+            <span style={{ flex: 1, minWidth: 0, padding: "6px 0" }}>Forgot anything? {forgot.map((step) => step.label).join(" · ")}</span>
+            <button
+              type="button"
+              onClick={() => onAdd(firstForgot.key)}
+              aria-label={`Add ${forgot.map((step) => step.label).join(", ")}`}
+              style={{ minHeight: 44, padding: "0 12px", flexShrink: 0, display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", color: ESPRESSO, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}
+            >
+              <Plus size={14} aria-hidden="true" /> Add
+            </button>
+          </div>
+          <div style={{ fontSize: 12, color: CAPTION, marginTop: 4 }}>Optional. You can post without them.</div>
+        </div>
+      )}
       <button
         type="button"
         disabled={!canAdd}
-        onClick={onAdd}
+        onClick={() => onAdd()}
         style={{
           width: "100%", minHeight: 48, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 999, fontSize: 14, fontWeight: 500,
           fontFamily: SANS, cursor: canAdd ? "pointer" : "not-allowed",
@@ -361,7 +383,7 @@ export function LookPickedList({
 /* ---------- Step 1: add products (multi-select) ---------- */
 
 type JoinedProduct = CatalogRow | CatalogRow[] | null;
-type ShelfRow = { id: string; product_name: string | null; brand: string | null; image_url: string | null; shade: string | null; is_pr: boolean; rebought_at: string | null; products: JoinedProduct };
+type ShelfRow = { id: string; status: string | null; product_name: string | null; brand: string | null; image_url: string | null; shade: string | null; is_pr: boolean; rebought_at: string | null; products: JoinedProduct };
 type LastItemRow = { position: number; slot: string | null; free_name: string | null; shade: string | null; is_pr: boolean; products: JoinedProduct };
 type PickList = { status: "loading" | "done" | "failed"; picks: LookCandidate[] };
 
@@ -379,7 +401,7 @@ function useShelfPicks(userId: string): PickList {
     let cancelled = false;
     void (async () => {
       const { data, error } = await supabase.from("shelf_items")
-        .select(`id, product_name, brand, image_url, shade, is_pr, rebought_at, products(${CATALOG_COLS})`)
+        .select(`id, status, product_name, brand, image_url, shade, is_pr, rebought_at, products(${CATALOG_COLS})`)
         .eq("user_id", userId).order("created_at", { ascending: false });
       if (cancelled) return;
       if (error) { console.error("shelf read failed", error); setState({ status: "failed", picks: [] }); return; }
@@ -388,8 +410,9 @@ function useShelfPicks(userId: string): PickList {
         const product = joined(row.products);
         // A PR item the poster has since bought again is no longer a gift on their shelf.
         const isPr = row.is_pr && !row.rebought_at;
-        if (product) next.push(candidate(toLookProduct(product), null, row.shade ?? product.shade_name ?? "", isPr));
-        else if (row.product_name?.trim()) next.push(candidate(null, row.product_name.trim(), row.shade ?? "", isPr));
+        const tried = row.status === "tossed";
+        if (product) next.push({ ...candidate(toLookProduct(product), null, row.shade ?? product.shade_name ?? "", isPr), tried });
+        else if (row.product_name?.trim()) next.push({ ...candidate(null, row.product_name.trim(), row.shade ?? "", isPr), tried });
       }
       setState({ status: "done", picks: uniquePicks(next) });
     })();
@@ -429,16 +452,20 @@ function useLastLookPicks(userId: string): PickList {
 
 type CatalogState = { status: "idle" | "loading" | "done" | "failed"; families: ProductFamily[]; total: number };
 
-/** Catalog search over every category, one row per product family. */
-function useCatalogSearch(term: string): CatalogState {
+/** Catalog search, one row per product family: over every category, or only a makeup step's categories when one is given. */
+function useCatalogSearch(term: string, scope: LookSlotKey | null): CatalogState {
   const [state, setState] = React.useState<CatalogState>({ status: "idle", families: [], total: 0 });
   React.useEffect(() => {
     const words = searchWords(term);
     if (words.join("").length < 2) { setState({ status: "idle", families: [], total: 0 }); return; }
+    const scopeFilter = scope ? slotFilter(scope) : null;
+    // A step the catalog has no category for (Brows today) has nothing to search.
+    if (scope && !scopeFilter) { setState({ status: "done", families: [], total: 0 }); return; }
     let cancelled = false;
     setState((prev) => ({ ...prev, status: "loading" }));
     const timer = window.setTimeout(async () => {
       let query = supabase.from("products").select(CATALOG_COLS).eq("is_active", true);
+      if (scopeFilter) query = query.or(scopeFilter);
       for (const word of words) query = query.or(`name.ilike.%${word}%,brand.ilike.%${word}%,product_family_name.ilike.%${word}%`);
       const { data, error } = await query.order("brand").order("name").limit(1000);
       if (cancelled) return;
@@ -447,7 +474,7 @@ function useCatalogSearch(term: string): CatalogState {
       setState({ status: "done", families: grouped.families, total: grouped.total });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [term]);
+  }, [term, scope]);
   return state;
 }
 
@@ -500,10 +527,12 @@ const ADD_TABS: readonly { key: AddTab; label: string }[] = [
 const NOTE: React.CSSProperties = { margin: "4px 0 10px", fontSize: 13, color: CAPTION, lineHeight: 1.5 };
 
 export function LookAddProducts({
-  userId, items, onToggle, onRemove, onNext,
+  userId, items, onToggle, onRemove, onNext, startSlot = null,
 }: {
   userId: string;
   items: LookDraftItem[];
+  /** The makeup step the "All" list opens scrolled to. */
+  startSlot?: LookSlotKey | null;
   /** Checks a product into the look, or takes it out when it is already there. */
   onToggle: (pick: LookCandidate) => void;
   onRemove: (id: string) => void;
@@ -518,13 +547,62 @@ export function LookAddProducts({
 
   const shelf = useShelfPicks(userId);
   const last = useLastLookPicks(userId);
-  const catalog = useCatalogSearch(tab === "all" ? term : "");
+  const [scope, setScope] = React.useState<LookSlotKey | null>(null);
+  const searchRef = React.useRef<HTMLInputElement>(null);
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const scopeLabel = slotLabel(scope);
+  const catalog = useCatalogSearch(tab === "all" ? term : "", scope);
   const pickedKeys = React.useMemo(() => new Set(items.map(lookPickKey)), [items]);
   const full = items.length >= LOOK_MAX_PRODUCTS;
   const searching = searchWords(term).join("").length >= 2;
 
   const variantPick = (row: CatalogRow) => candidate(toLookProduct(row), null, row.shade_name ?? "", false);
-  const freePick = freeName.trim() ? candidate(null, freeName.trim(), freeShade, false) : null;
+  // A product typed while a step is being searched lands in that step.
+  const freePick = freeName.trim() ? candidate(null, freeName.trim(), freeShade, false, scope) : null;
+
+  // The "All" list in makeup order: last-look products, then shelf products in "Using", each once.
+  const steps = React.useMemo(
+    () => groupPicksByStep(last.picks, shelf.picks.filter((pick) => !pick.tried)),
+    [last.picks, shelf.picks],
+  );
+  const listsLoading = shelf.status === "loading" || last.status === "loading";
+  const listsFailed = shelf.status === "failed" || last.status === "failed";
+
+  const startDone = React.useRef(false);
+  React.useEffect(() => {
+    if (!startSlot || startDone.current || listsLoading) return;
+    startDone.current = true;
+    panelRef.current?.querySelector(`[data-step="${startSlot}"]`)?.scrollIntoView({ block: "start" });
+  }, [startSlot, listsLoading]);
+
+  const searchStep = (key: LookSlotKey) => {
+    setScope(key);
+    setTerm("");
+    setOpenKey(null);
+    panelRef.current?.scrollTo({ top: 0 });
+    searchRef.current?.focus();
+  };
+
+  const stepSection = (step: { key: LookSlotKey; label: string; picks: LookCandidate[] }, withSearch: boolean) => (
+    <section key={step.key} data-step={step.key} aria-label={step.label} style={{ marginBottom: 12, scrollMarginTop: 0 }}>
+      <div style={{ position: "sticky", top: -16, zIndex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 44, background: WARM_WHITE }}>
+        <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: ESPRESSO }}>{step.label}</h3>
+        {withSearch && (
+          <button
+            type="button"
+            onClick={() => searchStep(step.key)}
+            aria-label={`Search ${step.label}`}
+            style={{ minHeight: 44, padding: "0 4px", background: "none", border: "none", color: ESPRESSO, fontSize: 13, textDecoration: "underline", cursor: "pointer", fontFamily: SANS }}
+          >
+            + search
+          </button>
+        )}
+      </div>
+      {step.picks.length > 0
+        ? <PickRows label={`${step.label} products`} picks={step.picks} pickedKeys={pickedKeys} full={full} onToggle={onToggle} />
+        : !listsLoading && !listsFailed && <p style={{ ...NOTE, margin: "0 0 4px" }}>Nothing on your shelf yet</p>}
+    </section>
+  );
   const freeTaken = !!freePick && pickedKeys.has(freePick.key);
 
   const listSection = (label: string, list: PickList, emptyText: string, showEmpty: boolean) => {
@@ -543,16 +621,30 @@ export function LookAddProducts({
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", fontFamily: SANS }}>
       <div style={{ padding: "12px 16px 0", flexShrink: 0 }}>
-        <div style={{ position: "relative" }}>
+        <div style={{ ...LOOK_INPUT, position: "relative", display: "flex", alignItems: "center", gap: 4, borderRadius: 999, padding: "0 12px 0 38px" }}>
           <Search size={16} aria-hidden="true" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: CAPTION }} />
+          {scope && scopeLabel && tab === "all" && (
+            <button
+              type="button"
+              onClick={() => { setScope(null); searchRef.current?.focus(); }}
+              aria-label={`Remove filter: ${scopeLabel}`}
+              style={{ minHeight: 42, padding: 0, flexShrink: 0, display: "flex", alignItems: "center", background: "none", border: "none", cursor: "pointer", fontFamily: SANS }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderRadius: 999, background: ESPRESSO, color: WARM_WHITE, fontSize: 13, whiteSpace: "nowrap" }}>
+                In: {scopeLabel} <X size={12} aria-hidden="true" />
+              </span>
+            </button>
+          )}
           <input
+            ref={searchRef}
             value={term}
             onChange={(event) => setTerm(event.target.value)}
-            placeholder="Search products or brands"
+            placeholder={scope && scopeLabel && tab === "all" ? `Search ${scopeLabel}` : "Search products or brands"}
             aria-label="Search products or brands"
-            style={{ ...LOOK_INPUT, borderRadius: 999, paddingLeft: 38 }}
+            style={{ flex: 1, minWidth: 0, minHeight: 42, padding: 0, background: "transparent", border: "none", outline: "none", fontSize: 16, color: ESPRESSO, fontFamily: SANS }}
           />
         </div>
+        {tab === "all" && <p style={{ ...NOTE, margin: "6px 2px 0" }}>Go top to bottom. Tick what you used.</p>}
         <div role="tablist" aria-label="Where to pick from" style={{ display: "flex", gap: 4, marginTop: 6, borderBottom: CARD_BORDER }}>
           {ADD_TABS.map((entry) => {
             const on = tab === entry.key;
@@ -562,7 +654,7 @@ export function LookAddProducts({
                 role="tab"
                 aria-selected={on}
                 key={entry.key}
-                onClick={() => setTab(entry.key)}
+                onClick={() => { setTab(entry.key); setScope(null); }}
                 style={{ minHeight: 44, padding: "0 12px", background: "none", border: "none", borderBottom: `2px solid ${on ? ESPRESSO : "transparent"}`, color: on ? ESPRESSO : CAPTION, fontSize: 14, fontWeight: on ? 600 : 400, cursor: "pointer", fontFamily: SANS }}
               >
                 {entry.label}
@@ -572,22 +664,35 @@ export function LookAddProducts({
         </div>
       </div>
 
-      <div role="tabpanel" aria-label={ADD_TABS.find((entry) => entry.key === tab)?.label} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 16 }}>
+      <div ref={panelRef} role="tabpanel" aria-label={ADD_TABS.find((entry) => entry.key === tab)?.label} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 16 }}>
         {tab === "shelf" && listSection("My Shelf", shelf, "Your shelf has no products yet.", true)}
         {tab === "last" && listSection("Used last time", last, "You haven't posted a Look Tea yet.", true)}
 
         {tab === "all" && !searching && (
           <>
-            <p style={NOTE}>Search the catalog by product or brand, or tick what you used below.</p>
-            {listSection("Used last time", last, "", false)}
-            {listSection("My Shelf", shelf, "", false)}
+            {listsLoading && <p role="status" style={NOTE}>Loading…</p>}
+            {listsFailed && <p role="alert" style={{ ...NOTE, color: CRIMSON }}>Couldn't load {shelf.status === "failed" ? "your shelf" : "your last look"}. Try again.</p>}
+            {scope && scopeLabel
+              ? (
+                <>
+                  <p style={NOTE}>Type 2 or more letters to search {scopeLabel} in the catalog.</p>
+                  {steps.filter((step) => step.key === scope).map((step) => stepSection(step, false))}
+                </>
+              )
+              : steps.map((step) => stepSection(step, true))}
           </>
         )}
         {tab === "all" && searching && (
           <>
             {catalog.status === "loading" && catalog.families.length === 0 && <p role="status" style={NOTE}>Searching…</p>}
             {catalog.status === "failed" && <p role="alert" style={{ ...NOTE, color: CRIMSON }}>Couldn't load products. Try again.</p>}
-            {catalog.status === "done" && catalog.families.length === 0 && <p style={NOTE}>No products match that search.</p>}
+            {catalog.status === "done" && catalog.families.length === 0 && (
+              <p style={NOTE}>
+                {scope && scopeLabel
+                  ? (slotFilter(scope) ? `No ${scopeLabel} products match that search. Remove "In: ${scopeLabel}" to search everything.` : `The catalog has no ${scopeLabel} products yet. Remove "In: ${scopeLabel}" to search everything, or add yours by name below.`)
+                  : "No products match that search."}
+              </p>
+            )}
             {catalog.families.length > 0 && (
               <div role="group" aria-label="Search results" style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
                 {catalog.families.map((family, index) => {

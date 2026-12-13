@@ -250,3 +250,23 @@ export function lookRatingMissing(items: { name: string; verdict: string | null 
   const noVerdict = items.find((item) => !item.verdict);
   return noVerdict ? `Pick a verdict for ${noVerdict.name}` : null;
 }
+
+/** The makeup steps the form reminds the poster about; Tools and Other are never asked for. */
+const REMINDER_SLOTS: readonly LookSlotKey[] = ["skin_prep", "base", "cheeks", "eyes", "brows", "lips", "setting"];
+
+/**
+ * The "All" list of the Add products step in makeup order (2026-12-13): every slot, in LOOK_SLOTS order, holding the
+ * poster's last-look products first and then their shelf products, each product once across the whole list (the
+ * last-look copy wins, so it keeps the slot it was posted under). Slots with nothing stay in the list, empty. Pure.
+ */
+export function groupPicksByStep<T extends { key: string; slot: LookSlotKey }>(lastUsed: T[], shelf: T[]): { key: LookSlotKey; label: string; picks: T[] }[] {
+  const seen = new Set<string>();
+  const unique = [...lastUsed, ...shelf].filter((pick) => (seen.has(pick.key) ? false : (seen.add(pick.key), true)));
+  return LOOK_SLOTS.map((slot) => ({ key: slot.key, label: slot.label, picks: unique.filter((pick) => pick.slot === slot.key) }));
+}
+
+/** The makeup steps (Skin prep to Setting) that have no product yet, in makeup order. Never a posting requirement. Pure. */
+export function emptyLookSteps(items: { slot: string | null }[]): { key: LookSlotKey; label: string }[] {
+  const used = new Set(items.map((item) => item.slot));
+  return LOOK_SLOTS.filter((slot) => REMINDER_SLOTS.includes(slot.key) && !used.has(slot.key)).map((slot) => ({ key: slot.key, label: slot.label }));
+}

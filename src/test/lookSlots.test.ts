@@ -115,3 +115,27 @@ describe("look slots", () => {
     expect(lookRatingMissing([{ name: "Pocket Blush", verdict: "Repurchased" }])).toBeNull();
   });
 });
+
+import { emptyLookSteps, groupPicksByStep, type LookSlotKey } from "@/lib/lookSlots";
+
+describe("Add products in makeup order", () => {
+  it("lists every step in makeup order with last-look products before shelf products, each product once", () => {
+    type Pick = { key: string; slot: LookSlotKey };
+    const last: Pick[] = [{ key: "lip-a", slot: "lips" }, { key: "blush", slot: "cheeks" }];
+    const shelf: Pick[] = [{ key: "lip-b", slot: "lips" }, { key: "blush", slot: "other" }, { key: "serum", slot: "skin_prep" }];
+    const steps = groupPicksByStep(last, shelf);
+    expect(steps.map((step) => step.label)).toEqual(["Skin prep", "Base", "Cheeks", "Eyes", "Brows", "Lips", "Setting", "Tools", "Other"]);
+    expect(steps.find((step) => step.key === "lips")?.picks.map((pick) => pick.key)).toEqual(["lip-a", "lip-b"]);
+    expect(steps.find((step) => step.key === "cheeks")?.picks.map((pick) => pick.key)).toEqual(["blush"]);
+    expect(steps.find((step) => step.key === "other")?.picks).toEqual([]);
+    expect(steps.find((step) => step.key === "base")?.picks).toEqual([]);
+  });
+
+  it("reminds only about empty steps from Skin prep to Setting, never Tools or Other", () => {
+    const steps = emptyLookSteps([{ slot: "skin_prep" }, { slot: "base" }, { slot: "cheeks" }, { slot: "lips" }]);
+    expect(steps.map((step) => step.label)).toEqual(["Eyes", "Brows", "Setting"]);
+    const all = ["skin_prep", "base", "cheeks", "eyes", "brows", "lips", "setting"].map((slot) => ({ slot }));
+    expect(emptyLookSteps(all)).toEqual([]);
+    expect(emptyLookSteps([]).map((step) => step.key)).not.toContain("tools");
+  });
+});

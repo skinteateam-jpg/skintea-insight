@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { planShelfRows, shelfSectionOf, shelfStatusForVerdict } from "@/lib/shelfFromPost";
+import { planShelfRows, reboughtPositions, shelfSectionOf, shelfStatusForVerdict } from "@/lib/shelfFromPost";
 
 const item = (over: Partial<Parameters<typeof planShelfRows>[0][number]> = {}) => ({
   productId: "p1", freeName: null, shade: null, verdict: "Repurchased", isPr: false, ...over,
@@ -37,5 +37,24 @@ describe("Look Tea items on My Shelf", () => {
 
   it("adds the same item only once per post", () => {
     expect(planShelfRows([item(), item()], [])).toHaveLength(1);
+  });
+});
+
+describe("PR items the author bought again", () => {
+  const item = (position: number, product_id: string | null, shade: string | null, is_pr: boolean, free_name: string | null = null) =>
+    ({ position, product_id, free_name, shade, is_pr });
+
+  it("marks only the PR item with the same product and shade", () => {
+    const items = [item(1, "blush", "Piggy", true), item(2, "blush", "Toasted Teddy", true), item(3, "tint", null, false), item(4, null, null, true, "Brow Gel")];
+    const rows = [
+      { product_id: "blush", product_name: "Pocket Blush", shade: " piggy " },
+      { product_id: "tint", product_name: "Lip Tint", shade: null },
+      { product_id: null, product_name: "brow gel", shade: null },
+    ];
+    expect([...reboughtPositions(items, rows)]).toEqual([1, 4]);
+  });
+
+  it("marks nothing when the author has no bought-again rows", () => {
+    expect(reboughtPositions([item(1, "blush", "Piggy", true)], []).size).toBe(0);
   });
 });

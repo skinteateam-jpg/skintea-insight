@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { Bookmark, ChevronLeft, ChevronRight, ExternalLink, Flame, MessageCircle, Share2, Tag } from "lucide-react";
+import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Flame, MessageCircle, Share2, Tag } from "lucide-react";
 import {
   ESPRESSO,
   CRIMSON,
@@ -18,14 +18,10 @@ import {
   shortAgo,
 } from "@/components/TalkPostCard";
 import { captionFirstLine, groupItemsBySlot } from "@/lib/lookSlots";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { buildShopButtons, fetchShopData, logOutboundClick } from "@/lib/retailerShop";
 import type { ShopButton } from "@/lib/retailerShop";
+import { reboughtPositions } from "@/lib/shelfFromPost";
+import { supabase } from "@/integrations/supabase/client";
 
 export const LOOK_ITEM_COLS =
   "position, slot, product_id, free_name, shade, verdict, is_pr, pin_x, pin_y, pin_photo, products(id, name, brand, image_url, shade_name, product_url, price)";
@@ -463,18 +459,28 @@ const PR_CHIP: React.CSSProperties = {
   border: CARD_BORDER, borderRadius: 4, color: ESPRESSO, padding: "1px 4px", fontSize: 11, lineHeight: 1.3, fontWeight: 600,
 };
 
-/** Every product in the look, grouped by slot, with shade, verdict, PR mark and where to buy it. */
-function ProductsSheet({
+/** Every product in the look, listed inside the post card: grouped by slot, with shade, verdict, PR mark and where to buy it. */
+function ProductsDropdown({
   open,
-  onOpenChange,
+  onToggle,
   items,
   viewerId,
+  highlighted,
+  rebought,
 }: {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onToggle: () => void;
   items: LookTeaItem[];
   viewerId: string | null;
+  /** The item (by position) a tapped photo pin points at. */
+  highlighted: number | null;
+  /** Positions of PR items the author later bought themselves. */
+  rebought: ReadonlySet<number>;
 }) {
+  const listId = React.useId();
+  // Shop links load the first time the list is opened and stay for later opens.
+  const [everOpened, setEverOpened] = React.useState(open);
+  React.useEffect(() => { if (open) setEverOpened(true); }, [open]);
   const [shopStates, setShopStates] = React.useState<Record<string, ShopState>>({});
   const productsToLoad = React.useMemo(() => {
     const byId = new Map<string, LookTeaItem>();
@@ -485,9 +491,10 @@ function ProductsSheet({
     return [...byId.values()];
   }, [items]);
   const groups = React.useMemo(() => groupItemsBySlot(items), [items]);
+  const countLabel = `${items.length} ${items.length === 1 ? "product" : "products"}`;
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!everOpened) return;
     let active = true;
     setShopStates(
       Object.fromEntries(
@@ -519,25 +526,42 @@ function ProductsSheet({
     return () => {
       active = false;
     };
-  }, [open, productsToLoad]);
+  }, [everOpened, productsToLoad]);
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className="mx-auto max-h-[85vh] max-w-[480px] overflow-y-auto rounded-t-3xl shadow-none [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center"
-        style={{ background: CARD_WHITE, borderColor: BORDER, color: ESPRESSO, fontFamily: SANS }}
+    <div style={{ marginTop: 12, borderTop: CARD_BORDER }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-label={`${countLabel}, ${open ? "hide" : "show"} the list`}
+        onClick={(event) => { event.stopPropagation(); onToggle(); }}
+        style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "8px 0", border: "none", background: "transparent", cursor: "pointer", fontFamily: SANS, textAlign: "left" }}
       >
-        <SheetHeader>
-          <SheetTitle style={{ color: ESPRESSO, fontFamily: SANS, fontSize: 18, textAlign: "left" }}>
-            Products in this look
-          </SheetTitle>
-        </SheetHeader>
-        <div style={{ marginTop: 4 }}>
+        <span style={{ flexShrink: 0, color: ESPRESSO, fontSize: 14, fontWeight: 600 }}>{countLabel}</span>
+        {open
+          ? <ChevronUp size={18} color={ESPRESSO} style={{ flexShrink: 0 }} aria-hidden="true" />
+          : <ChevronDown size={18} color={ESPRESSO} style={{ flexShrink: 0 }} aria-hidden="true" />}
+        <span style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "flex-end", gap: 6, overflow: "hidden" }}>
+          {items.slice(0, 5).map((item) => <ProductImage key={item.position} item={item} size={36} />)}
+        </span>
+      </button>
+      {/* Height animates through the grid row, so the comments below only slide down and up. */}
+      <div
+        id={listId}
+        className="grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none"
+        style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
+      >
+        {/* Hidden once closed (after the slide finishes), so the rows cannot be tabbed to or read out. */}
+        <div
+          inert={!open}
+          className="motion-reduce:transition-none"
+          style={{ minHeight: 0, overflow: "hidden", visibility: open ? "visible" : "hidden", transition: `visibility 0s linear ${open ? 0 : 300}ms` }}
+        >
           {groups.map((group) => (
             <section key={group.key} aria-label={group.label ?? "Products"}>
               {group.label && (
-                <h3 style={{ margin: "14px 0 0", color: CAPTION, fontSize: 13, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                <h3 style={{ margin: "10px 0 0", paddingLeft: 8, color: CAPTION, fontSize: 13, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" }}>
                   {group.label}
                 </h3>
               )}
@@ -549,9 +573,18 @@ function ProductsSheet({
                 const shade = clean(item.shade) ?? clean(item.products?.shade_name);
                 const meta = [brand, shade].filter((part): part is string => Boolean(part)).join(" · ");
                 const state = productId ? shopStates[productId] : undefined;
+                const isHighlighted = highlighted === item.position;
                 const nameStyle: React.CSSProperties = { color: ESPRESSO, fontSize: 14, fontWeight: 500, textDecoration: "none" };
                 return (
-                  <div key={item.position} style={{ borderBottom: CARD_BORDER, padding: "12px 0" }}>
+                  <div
+                    key={item.position}
+                    data-look-product={item.position}
+                    data-highlighted={isHighlighted ? "true" : undefined}
+                    style={{
+                      padding: "12px 8px", borderBottom: CARD_BORDER, borderRadius: isHighlighted ? 8 : 0,
+                      background: isHighlighted ? NEUTRAL_FILL : "transparent", transition: "background-color 400ms ease",
+                    }}
+                  >
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <span style={{ width: 18, flexShrink: 0, color: CAPTION, fontSize: 13, textAlign: "center" }}>{item.position}</span>
                       <ProductImage item={item} />
@@ -562,11 +595,11 @@ function ProductsSheet({
                           ) : (
                             <span style={nameStyle}>{name}</span>
                           ))}
-                          {item.is_pr && <span style={PR_CHIP}>PR</span>}
+                          {item.is_pr && <span style={PR_CHIP}>{rebought.has(item.position) ? "PR → Bought it again" : "PR"}</span>}
                         </div>
                         {meta && <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>{meta}</div>}
                         {!productId && freeName && <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>Not on Skintea yet</div>}
-                        <div style={{ marginTop: 2, color: verdictColor(item.verdict), fontSize: 13, fontWeight: 500 }}>{item.verdict}</div>
+                        <span style={{ display: "inline-block", marginTop: 5, border: `1px solid ${verdictColor(item.verdict)}`, borderRadius: 999, padding: "2px 9px", color: verdictColor(item.verdict), fontSize: 12, fontWeight: 500, lineHeight: 1.4 }}>{item.verdict}</span>
                       </div>
                     </div>
                     {productId && (
@@ -618,8 +651,8 @@ function ProductsSheet({
             </section>
           ))}
         </div>
-      </SheetContent>
-    </Sheet>
+      </div>
+    </div>
   );
 }
 
@@ -637,6 +670,10 @@ export default function LookTeaCard({
   footer = null,
 }: LookTeaCardProps) {
   const [productsOpen, setProductsOpen] = React.useState(false);
+  // A tapped photo pin opens the product list and points at its row for a moment.
+  const [pinTarget, setPinTarget] = React.useState<{ position: number; delay: number } | null>(null);
+  const articleRef = React.useRef<HTMLElement | null>(null);
+  const [rebought, setRebought] = React.useState<ReadonlySet<number>>(() => new Set());
   // The detail page keeps the photo clean: product numbers appear when the photo is tapped.
   const [pinsShown, setPinsShown] = React.useState(false);
   const orderedItems = React.useMemo(
@@ -646,6 +683,33 @@ export default function LookTeaCard({
   const hasPin = (item: LookTeaItem) =>
     item.pin_x !== null && item.pin_y !== null && Number.isFinite(item.pin_x) && Number.isFinite(item.pin_y);
   const anyPins = orderedItems.some(hasPin);
+
+  React.useEffect(() => {
+    if (!pinTarget) return;
+    // When the list was closed, wait for it to finish opening so the row is at its final place.
+    const scroll = window.setTimeout(() => {
+      const row = articleRef.current?.querySelector(`[data-look-product="${pinTarget.position}"]`);
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      row?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
+    }, pinTarget.delay);
+    const clear = window.setTimeout(() => setPinTarget(null), pinTarget.delay + 2200);
+    return () => { window.clearTimeout(scroll); window.clearTimeout(clear); };
+  }, [pinTarget]);
+
+  // "PR → Bought it again" comes from the author's public shelf; a look posted without a name has no public shelf rows.
+  const authorId = variant === "full" && clean(post.username) ? clean(post.user_id) : null;
+  React.useEffect(() => {
+    let active = true;
+    if (!authorId || !orderedItems.some((item) => item.is_pr)) { setRebought(new Set()); return; }
+    void (async () => {
+      const { data, error } = await supabase.from("shelf_items")
+        .select("product_id, product_name, shade")
+        .eq("user_id", authorId).eq("is_public", true).eq("is_pr", true).not("rebought_at", "is", null);
+      if (!active) return;
+      setRebought(error ? new Set() : reboughtPositions(orderedItems, data ?? []));
+    })();
+    return () => { active = false; };
+  }, [authorId, orderedItems]);
   const full = variant === "full";
   const skin = normalizeSkin(post.skin_type);
   const handle = clean(post.username);
@@ -668,6 +732,7 @@ export default function LookTeaCard({
   return (
     <>
       <article
+        ref={articleRef}
         role={onOpen ? "button" : undefined}
         tabIndex={onOpen ? 0 : undefined}
         onClick={onOpen}
@@ -789,9 +854,16 @@ export default function LookTeaCard({
                       key={item.position}
                       type="button"
                       aria-label={`Product ${item.position}: ${clean(item.products?.name) ?? clean(item.free_name) ?? "open the product list"}`}
-                      onClick={(event) => { event.stopPropagation(); setProductsOpen(true); }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setPinTarget({ position: item.position, delay: productsOpen ? 0 : 340 });
+                        setProductsOpen(true);
+                      }}
                       style={{
-                        position: "absolute", left: `${(item.pin_x ?? 0) * 100}%`, top: `${(item.pin_y ?? 0) * 100}%`,
+                        // Kept inside the photo and above the carousel arrows, so a pin at the edge can still be tapped.
+                        position: "absolute", zIndex: 2,
+                        left: `clamp(15px, ${(item.pin_x ?? 0) * 100}%, calc(100% - 15px))`,
+                        top: `clamp(15px, ${(item.pin_y ?? 0) * 100}%, calc(100% - 15px))`,
                         width: 44, height: 44, transform: "translate(-50%, -50%)", display: "flex", alignItems: "center",
                         justifyContent: "center", border: "none", background: "transparent", padding: 0, cursor: "pointer",
                       }}
@@ -825,23 +897,6 @@ export default function LookTeaCard({
         )}
 
         {social && <SocialRow social={social} saved={saved} onSave={onSave} />}
-
-        {full && orderedItems.length > 0 && (
-          <button
-            type="button"
-            aria-label={`${orderedItems.length} ${orderedItems.length === 1 ? "product" : "products"}, open the list`}
-            onClick={(event) => { event.stopPropagation(); setProductsOpen(true); }}
-            style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "6px 14px", border: "none", background: "transparent", cursor: "pointer", fontFamily: SANS, textAlign: "left" }}
-          >
-            <span style={{ flex: 1, minWidth: 0, display: "flex", gap: 6, overflow: "hidden" }}>
-              {orderedItems.slice(0, 6).map((item) => <ProductImage key={item.position} item={item} size={40} />)}
-            </span>
-            <span style={{ flexShrink: 0, color: ESPRESSO, fontSize: 13, fontWeight: 500 }}>
-              {orderedItems.length} {orderedItems.length === 1 ? "product" : "products"}
-            </span>
-            <ChevronRight size={18} color={ESPRESSO} style={{ flexShrink: 0 }} aria-hidden="true" />
-          </button>
-        )}
 
         <div style={{ padding: full ? "6px 14px 14px" : 14 }}>
           {title && (
@@ -888,20 +943,23 @@ export default function LookTeaCard({
             </p>
           )}
 
+          {full && orderedItems.length > 0 && (
+            <ProductsDropdown
+              open={productsOpen}
+              onToggle={() => setProductsOpen((shown) => !shown)}
+              items={orderedItems}
+              viewerId={viewerId}
+              highlighted={pinTarget?.position ?? null}
+              rebought={rebought}
+            />
+          )}
+
           {full && voteBlock}
 
           {full && footer}
         </div>
       </article>
 
-      {full && orderedItems.length > 0 && (
-        <ProductsSheet
-          open={productsOpen}
-          onOpenChange={setProductsOpen}
-          items={orderedItems}
-          viewerId={viewerId}
-        />
-      )}
     </>
   );
 }

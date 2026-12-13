@@ -37,6 +37,20 @@ function shelfKey(productId: string | null, name: string | null, shade: string |
   return `${productId ? `p:${productId}` : `n:${norm(name)}`}|${norm(shade)}`;
 }
 
+/**
+ * Positions of a look's PR items that the author later bought themselves, given the author's shelf rows that are
+ * marked PR and bought again. Same product (or typed name) and same shade, as the shelf itself matches. Pure.
+ */
+export function reboughtPositions(
+  items: { position: number; product_id: string | null; free_name: string | null; shade: string | null; is_pr: boolean }[],
+  reboughtShelfRows: { product_id: string | null; product_name: string | null; shade: string | null }[],
+): Set<number> {
+  const bought = new Set(reboughtShelfRows.map((row) => shelfKey(row.product_id, row.product_name, row.shade)));
+  return new Set(
+    items.filter((item) => item.is_pr && bought.has(shelfKey(item.product_id, item.free_name, item.shade))).map((item) => item.position),
+  );
+}
+
 /** Which of a post's items become new shelf rows, given what is already on the shelf. Pure. */
 export function planShelfRows(items: LookShelfSource[], existing: ExistingShelfRow[]): PlannedShelfRow[] {
   const seen = new Set(existing.map((row) => shelfKey(row.product_id, row.product_name, row.shade)));

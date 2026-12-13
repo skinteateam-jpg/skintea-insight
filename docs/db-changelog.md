@@ -1377,3 +1377,32 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   `position >= 1` only (it was `position >= 1 AND position <= 30`). `position` stays NOT NULL and UNIQUE per post.
 - Why: owner decision, a look has no maximum number of products; the form's limit (`LOOK_MAX_PRODUCTS`) was removed too.
 - Deleted session_ids: none. No rows deleted or modified.
+
+### 2026-12-13 02:02-02:06 UTC — Armani Beauty catalog import (fragrance, body, skincare, candles)
+- Who: catalog import session (Claude Code), through `query_database`. Recorded afterwards by a docs session on Chi's
+  instruction; no SQL was run while recording it.
+- What: +71 `products` rows for Armani Beauty (Fragrance / Perfume 50, Fragrance candles 4, Body 5, Skincare 12),
+  `source = 'manual_verified_brand_site'`, each with one brand_site `product_retailer_links` row.
+  Earlier the same day the same session deleted 49 Armani Beauty / Cetaphil catalog rows: 45 size duplicates (including
+  Luminous Silk Natural Glow Blurring Foundation 0.6 oz. / 18 mL x44 and Vertigo Lift Mascara Mini) and 4
+  gift set / kit / pack rows. Backup: `data/backup_2026-12-13/` in that session's local folder (not in this repo).
+- Why: complete the official Armani Beauty US catalog; one row per shade, full size only, no sets or kits.
+- Deleted session_ids: none. Deleted rows: 49 `products` rows listed above (ids in the backup); their
+  `product_retailer_links` rows cascaded.
+
+### 2026-12-13 ~17:30 UTC — Armani Beauty: rows outside the catalog purpose removed, two subcategories set
+- Who: chat session; Chi approved in chat.
+- What: deleted 7 Armani Beauty `products` rows that do not fit the catalog purpose:
+  - 4 Armani/Privé scented candles: `998cbec1-cdfa-4702-8f3d-138e916eceaa`, `bf126f34-75c5-465c-bd01-1acc1bedaa6b`,
+    `c07bbdbe-1a23-42a6-8cb1-74d5a5580706`, `59c15cc5-9073-4f6a-9aa1-cfea7866b467`
+  - 3 men's grooming items: `6c02bd34-49c9-4e9e-97b1-e654b93d6261` (After Shave Balm),
+    `1c4f171b-27ce-4aaf-9c45-94deba8252cd` and `a97ff535-7330-4e16-b019-3e7efe055a1b` (Deodorant Sticks)
+
+  Their 7 brand_site `product_retailer_links` rows cascaded. No user references before deletion (shelf, wishlist,
+  saved, posts, tags, clicks, concerns, post items all 0).
+  Set `subcategory = 'Toner'` on Crema Nera Acqua Pantelleria Hydra-Plumping Treatment Lotion
+  (`84c0f124-ecb8-4ca3-bb08-b3be27bdf899`) and Crema Nera Acqua Reviscentalis (`26891d4c-52e7-402b-9be7-b22746fad57d`).
+- Why: the catalog holds things a person puts on their face or body for a look (CATALOG PURPOSE, skintea-pipeline
+  CLAUDE.md, owner 2026-12-13); candles and men's grooming items with no look use are out.
+- Result: Armani Beauty 258 rows, none with a NULL subcategory.
+- Deleted session_ids: none. Deleted rows: the 7 `products` ids above.

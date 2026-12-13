@@ -9,7 +9,7 @@ import {
   BORDER, CAPTION, CARD_BORDER, CARD_WHITE, CRIMSON, DISABLED, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE,
 } from "@/components/TalkPostCard";
 import {
-  LOOK_SLOTS, brandsByProductCount, draftItemName, emptyLookSteps, familyCountLabel, groupItemsBySlot, groupPicksByStep, groupProductFamilies, isLookSlot,
+  LOOK_SLOTS, brandsByProductCount, draftItemName, emptyLookSteps, familyCountLabel, filterLookPicks, groupItemsBySlot, groupPicksByStep, groupProductFamilies, isLookCatalogProduct, isLookSlot,
   lookPickKey, lookRatingMissing, slotFilter, slotForProduct, slotLabel, slotMatchesProduct, variantLabel, withHashtag,
   type CatalogRow, type LookDraftItem, type LookProduct, type LookSlotKey, type ProductFamily,
 } from "@/lib/lookSlots";
@@ -145,7 +145,7 @@ function useFamilyShades(product: LookProduct | null): FamilyShades {
       const { data, error } = await query.limit(1000);
       if (cancelled) return;
       if (error) { console.error("shade list read failed", error); setState({ status: "failed", variants: [] }); return; }
-      const grouped = groupProductFamilies((data ?? []) as CatalogRow[], 1);
+      const grouped = groupProductFamilies(((data ?? []) as CatalogRow[]).filter((row) => isLookCatalogProduct(row.category, row.subcategory)), 1);
       setState({ status: "done", variants: (grouped.families[0]?.variants ?? []).filter((row) => !!row.shade_name?.trim()) });
     })();
     return () => { cancelled = true; };
@@ -387,7 +387,7 @@ const joined = (value: JoinedProduct): CatalogRow | null => Array.isArray(value)
 
 function uniquePicks(list: LookCandidate[]): LookCandidate[] {
   const seen = new Set<string>();
-  return list.filter((pick) => (seen.has(pick.key) ? false : (seen.add(pick.key), true)));
+  return filterLookPicks(list).filter((pick) => (seen.has(pick.key) ? false : (seen.add(pick.key), true)));
 }
 
 /** Everything on the poster's own shelf, newest first. Read-only. */
@@ -472,6 +472,7 @@ function useMostUsedPicks(userId: string): PickList {
           if (error) { console.error("own look items read failed", error); setState({ status: "failed", picks: [] }); return; }
           for (const row of (data ?? []) as unknown as UseRow[]) {
             const product = joined(row.products);
+            if (product && !isLookCatalogProduct(product.category, product.subcategory)) continue;
             const pick = product
               ? candidate(toLookProduct(product), null, row.shade ?? product.shade_name ?? "", row.is_pr, row.slot)
               : row.free_name?.trim() ? candidate(null, row.free_name.trim(), row.shade ?? "", row.is_pr, row.slot) : null;
@@ -532,7 +533,7 @@ function useCatalog(): CatalogState {
         const { data, error } = await supabase.from("products").select(`${CATALOG_COLS}, aliases`).eq("is_active", true).order("id").range(from, from + 999);
         if (cancelled) return;
         if (error) { console.error("catalog read failed", error); setState({ status: "failed", rows: [] }); return; }
-        rows.push(...((data ?? []) as CatalogRow[]));
+        rows.push(...((data ?? []) as CatalogRow[]).filter((row) => isLookCatalogProduct(row.category, row.subcategory)));
         if ((data ?? []).length < 1000) break;
       }
       catalogMemo = { at: Date.now(), rows };
@@ -779,7 +780,7 @@ export function LookAddProducts({
     () => groupPicksByStep(
       last.picks,
       shelf.picks.filter((pick) => !pick.tried),
-      [...items.map((item) => candidate(item.product, item.freeName, item.shade, item.isPr, item.slot)), ...extras],
+      filterLookPicks([...items.map((item) => candidate(item.product, item.freeName, item.shade, item.isPr, item.slot)), ...extras]),
     ),
     [last.picks, shelf.picks, items, extras],
   );

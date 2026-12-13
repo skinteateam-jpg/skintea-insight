@@ -15,8 +15,18 @@ export const LOOK_SLOTS: readonly { key: LookSlotKey; label: string; categories:
   { key: "lips", label: "Lips", categories: [{ category: "Lip" }] },
   { key: "setting", label: "Setting", categories: [{ category: "Base Makeup", subcategories: ["Setting Powder", "Setting Spray"] }] },
   { key: "tools", label: "Tools", categories: [{ category: "Goods", subcategories: ["Brush", "Sponge", "Makeup Tool", "Spatula", "Skincare Tool"] }, { category: "Device" }] },
-  { key: "other", label: "Other", categories: [{ category: "Body" }, { category: "Fragrance" }, { category: "Goods", subcategories: ["Accessory", "Apparel", "Bag", "Hair Accessory"] }] },
+  { key: "other", label: "Other", categories: [{ category: "Body" }, { category: "Fragrance" }] },
 ];
+
+/** Picker eligibility only; never changes existing catalog, post or shelf rows. Unknown goods stay out. */
+export function isLookCatalogProduct(category: string | null | undefined, subcategory: string | null | undefined): boolean {
+  return category === "Hair" || LOOK_SLOTS.some((slot) => slotMatchesProduct(slot.key, category, subcategory));
+}
+
+/** Free-text beauty picks remain supported; catalog picks must pass the same rule in every reuse list. */
+export function filterLookPicks<T extends { product: { category?: string | null; subcategory?: string | null } | null }>(picks: T[]): T[] {
+  return picks.filter((pick) => !pick.product || isLookCatalogProduct(pick.product.category, pick.product.subcategory));
+}
 
 const SLOT_ORDER = new Map<string, number>(LOOK_SLOTS.map((slot, index) => [slot.key, index]));
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   captionFirstLine, collapseSizeDuplicates, familyCountLabel, lookPickKey, lookRatingMissing, slotForProduct, groupItemsBySlot, groupProductFamilies, lookMissingRequirement,
-  orderBySlot, slotFilter, slotMatchesProduct, withHashtag, type CatalogRow,
+  filterLookPicks, isLookCatalogProduct, orderBySlot, slotFilter, slotMatchesProduct, withHashtag, type CatalogRow,
 } from "@/lib/lookSlots";
 
 const row = (id: string, name: string, family: string | null, shade: string | null, brand = "Rhode"): CatalogRow => ({
@@ -9,6 +9,37 @@ const row = (id: string, name: string, family: string | null, shade: string | nu
 });
 
 describe("look slots", () => {
+  it.each(["Apparel", "Bag", "Accessory", "Hair Accessory"])("excludes Goods / %s from picking and Other", (subcategory) => {
+    expect(isLookCatalogProduct("Goods", subcategory)).toBe(false);
+    expect(slotMatchesProduct("other", "Goods", subcategory)).toBe(false);
+  });
+
+  it.each([
+    ["Base Makeup", "Foundation"], ["Cheek & Contour", "Blush"], ["Eye Makeup", "Mascara"],
+    ["Lip", "Lip Tint"], ["Skincare", "Serum"], ["Suncare", "Face Sunscreen"],
+    ["Body", "Body Moisturizer"], ["Fragrance", "Perfume"], ["Hair", "Shampoo"],
+    ["Device", "Facial Device"], ...["Brush", "Sponge", "Makeup Tool", "Spatula", "Skincare Tool"].map((subcategory) => ["Goods", subcategory]),
+  ])("keeps beauty category %s / %s eligible", (category, subcategory) => {
+    expect(isLookCatalogProduct(category, subcategory)).toBe(true);
+  });
+
+  it("keeps unknown catalog categories and unknown goods out", () => {
+    expect(isLookCatalogProduct(null, null)).toBe(false);
+    expect(isLookCatalogProduct("Merch", "Crewneck")).toBe(false);
+    expect(isLookCatalogProduct("Goods", "Merch")).toBe(false);
+  });
+
+  it("filters catalog reuse picks without mutating existing entries or removing free-text picks", () => {
+    const picks = [
+      { product: { category: "Goods", subcategory: "Apparel" } },
+      { product: { category: "Skincare", subcategory: "Serum" } },
+      { product: null },
+    ];
+    expect(filterLookPicks(picks)).toEqual([picks[1], picks[2]]);
+    expect(picks).toHaveLength(3);
+    expect(picks[0]?.product?.subcategory).toBe("Apparel");
+  });
+
   it("maps real catalog categories to slots", () => {
     expect(slotMatchesProduct("cheeks", "Cheek & Contour", "Blush")).toBe(true);
     expect(slotMatchesProduct("lips", "Lip", "Lip Tint")).toBe(true);
@@ -16,7 +47,7 @@ describe("look slots", () => {
     expect(slotMatchesProduct("base", "Base Makeup", "Primer")).toBe(false);
     expect(slotMatchesProduct("setting", "Base Makeup", "Setting Spray")).toBe(true);
     expect(slotMatchesProduct("tools", "Goods", "Bag")).toBe(false);
-    expect(slotMatchesProduct("other", "Goods", "Bag")).toBe(true);
+    expect(slotMatchesProduct("other", "Goods", "Bag")).toBe(false);
     expect(slotMatchesProduct("brows", "Eye Makeup", "Mascara")).toBe(false);
     expect(slotFilter("brows")).toBeNull();
     expect(slotFilter("cheeks")).toBe('category.eq."Cheek & Contour"');

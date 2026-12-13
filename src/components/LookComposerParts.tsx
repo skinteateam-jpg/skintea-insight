@@ -1,19 +1,24 @@
-/* The Look Tea composer's product slots, product picker and hashtag field (2026-12-13).
+/* The Look Tea composer's picked products, two-step "Add products" flow and hashtag field (2026-12-13).
  * Everything shown comes from the catalog, the poster's own shelf or real hashtag usage; nothing is a stand-in.
  * Inputs use 16px text so phones do not zoom the page when one is focused. */
 import * as React from "react";
-import { ChevronDown, ChevronRight, Plus, Search, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Plus, Search, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   BORDER, CAPTION, CARD_BORDER, CARD_WHITE, CRIMSON, DISABLED, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE,
 } from "@/components/TalkPostCard";
 import {
-  LOOK_SLOTS, draftItemName, familyCountLabel, groupProductFamilies, searchWords, slotFilter, slotLabel,
-  slotMatchesProduct, variantLabel, withHashtag,
+  LOOK_SLOTS, draftItemName, familyCountLabel, groupItemsBySlot, groupProductFamilies, isLookSlot, lookPickKey,
+  lookRatingMissing, searchWords, slotForProduct, slotLabel, variantLabel, withHashtag,
   type CatalogRow, type LookDraftItem, type LookProduct, type LookSlotKey, type ProductFamily,
 } from "@/lib/lookSlots";
 
 export const LOOK_VERDICTS = ["Repurchased", "Would buy again", "On the fence", "Wouldn't repurchase"] as const;
+/** One-tap labels for the rating step; the stored verdict stays the full wording. */
+const SHORT_VERDICT: Record<(typeof LOOK_VERDICTS)[number], string> = {
+  "Repurchased": "Repurchased", "Would buy again": "Buy again", "On the fence": "On the fence", "Wouldn't repurchase": "Wouldn't",
+};
+export const LOOK_MAX_PRODUCTS = 12;
 
 export const LOOK_INPUT: React.CSSProperties = {
   width: "100%", boxSizing: "border-box", minHeight: 44, background: CARD_WHITE, border: CARD_BORDER, borderRadius: 10,
@@ -22,9 +27,9 @@ export const LOOK_INPUT: React.CSSProperties = {
 
 const SMALL_LABEL: React.CSSProperties = { fontSize: 13, fontWeight: 500, color: CAPTION, margin: "12px 0 6px" };
 
-export type LookPick = { product: LookProduct | null; freeName: string | null; shade: string; verdict: string | null; isPr: boolean };
-
-export function LookVerdictChips({ value, onChange, name }: { value: string | null; onChange: (value: string | null) => void; name: string }) {
+export function LookVerdictChips({
+  value, onChange, name, short = false, children,
+}: { value: string | null; onChange: (value: string | null) => void; name: string; short?: boolean; children?: React.ReactNode }) {
   return (
     <div role="group" aria-label={`Verdict for ${name}`} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
       {LOOK_VERDICTS.map((option) => {
@@ -35,13 +40,15 @@ export function LookVerdictChips({ value, onChange, name }: { value: string | nu
             type="button"
             key={option}
             aria-pressed={on}
+            aria-label={option}
             onClick={() => onChange(on ? null : option)}
             style={{ fontSize: 13, minHeight: 44, padding: "0 12px", borderRadius: 999, cursor: "pointer", fontFamily: SANS, background: on ? tone : CARD_WHITE, color: on ? WARM_WHITE : tone, border: `1px solid ${on ? tone : BORDER}` }}
           >
-            {option}
+            {short ? SHORT_VERDICT[option] : option}
           </button>
         );
       })}
+      {children}
     </div>
   );
 }
@@ -73,9 +80,194 @@ function Thumb({ src, size = 40, round = false }: { src: string | null; size?: n
 
 const PR_MARK: React.CSSProperties = { border: CARD_BORDER, borderRadius: 4, color: ESPRESSO, padding: "1px 4px", fontSize: 11, lineHeight: 1.3, fontWeight: 600, flexShrink: 0 };
 
-/* ---------- Slots in the form ---------- */
+const CATALOG_COLS = "id, name, brand, image_url, shade_name, size_variant, product_family_name, category, subcategory";
 
-export function LookSlotList({
+function toLookProduct(row: CatalogRow): LookProduct {
+  return {
+    id: row.id, name: row.name, brand: row.brand ?? "", image: row.image_url, shadeName: row.shade_name,
+    familyName: row.product_family_name, category: row.category ?? null, subcategory: row.subcategory ?? null,
+  };
+}
+
+/** A product that can be checked into the look: from the shelf, the last look, the catalog or typed by name. */
+export type LookCandidate = {
+  key: string;
+  product: LookProduct | null;
+  freeName: string | null;
+  shade: string;
+  isPr: boolean;
+  slot: LookSlotKey;
+};
+
+function candidate(product: LookProduct | null, freeName: string | null, shade: string, isPr: boolean, slot?: string | null): LookCandidate {
+  const cleanShade = shade.trim();
+  return {
+    key: lookPickKey({ product, freeName, shade: cleanShade }),
+    product, freeName, shade: cleanShade, isPr,
+    slot: isLookSlot(slot) ? slot : product ? slotForProduct(product.category, product.subcategory) : "other",
+  };
+}
+
+const candidateName = (pick: Pick<LookCandidate, "product" | "freeName">) => draftItemName(pick);
+
+function matchesTerm(pick: LookCandidate, term: string): boolean {
+  const words = term.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = `${candidateName(pick)} ${pick.product?.name ?? ""} ${pick.product?.brand ?? ""} ${pick.shade}`.toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+/** A shade's place in the list of chips: full name, wraps, never cut short. */
+function chipStyle(on: boolean, disabled = false): React.CSSProperties {
+  return {
+    minHeight: 44, maxWidth: "100%", padding: "8px 12px", borderRadius: 12, textAlign: "left", fontSize: 13, lineHeight: 1.3,
+    whiteSpace: "normal", overflowWrap: "anywhere", fontFamily: SANS, cursor: disabled ? "not-allowed" : "pointer",
+    background: on ? ESPRESSO : CARD_WHITE, color: on ? WARM_WHITE : disabled ? DISABLED : ESPRESSO, border: `1px solid ${on ? ESPRESSO : BORDER}`,
+  };
+}
+
+/* ---------- Picked products in the form ---------- */
+
+type FamilyShades = { status: "loading" | "done" | "failed"; variants: CatalogRow[] };
+
+/** The other shades of a picked catalog product, size duplicates collapsed. Read-only. */
+function useFamilyShades(product: LookProduct | null): FamilyShades {
+  const brand = product?.brand ?? "";
+  const family = product?.familyName?.trim() ?? "";
+  const [state, setState] = React.useState<FamilyShades>({ status: "loading", variants: [] });
+  React.useEffect(() => {
+    if (!family) { setState({ status: "done", variants: [] }); return; }
+    let cancelled = false;
+    setState({ status: "loading", variants: [] });
+    void (async () => {
+      let query = supabase.from("products").select(CATALOG_COLS).eq("is_active", true).eq("product_family_name", family);
+      query = brand ? query.eq("brand", brand) : query.is("brand", null);
+      const { data, error } = await query.limit(1000);
+      if (cancelled) return;
+      if (error) { console.error("shade list read failed", error); setState({ status: "failed", variants: [] }); return; }
+      const grouped = groupProductFamilies((data ?? []) as CatalogRow[], 1);
+      setState({ status: "done", variants: (grouped.families[0]?.variants ?? []).filter((row) => !!row.shade_name?.trim()) });
+    })();
+    return () => { cancelled = true; };
+  }, [brand, family]);
+  return state;
+}
+
+function ShadeChips({
+  label, variants, isOn, isDisabled, onPick,
+}: {
+  label: string;
+  variants: CatalogRow[];
+  isOn: (row: CatalogRow) => boolean;
+  isDisabled?: (row: CatalogRow) => boolean;
+  onPick: (row: CatalogRow) => void;
+}) {
+  const [filter, setFilter] = React.useState("");
+  const needle = filter.trim().toLowerCase();
+  const shown = needle ? variants.filter((row) => variantLabel(row).toLowerCase().includes(needle)) : variants;
+  return (
+    <div>
+      {variants.length > 8 && (
+        <input
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          placeholder="Type your shade…"
+          aria-label={`Filter ${label}`}
+          style={{ ...LOOK_INPUT, marginBottom: 8 }}
+        />
+      )}
+      <div role="group" aria-label={label} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {shown.map((row) => {
+          const on = isOn(row);
+          const disabled = !on && !!isDisabled?.(row);
+          return (
+            <button type="button" key={row.id} aria-pressed={on} disabled={disabled} onClick={() => onPick(row)} style={chipStyle(on, disabled)}>
+              {variantLabel(row)}
+            </button>
+          );
+        })}
+      </div>
+      {needle && shown.length === 0 && <div style={{ fontSize: 13, color: CAPTION, marginTop: 6 }}>No shade matches that.</div>}
+    </div>
+  );
+}
+
+function SlotSelect({ value, onChange, name }: { value: LookSlotKey; onChange: (slot: LookSlotKey) => void; name: string }) {
+  return (
+    <select
+      value={value}
+      aria-label={`Slot for ${name}`}
+      onChange={(event) => { if (isLookSlot(event.target.value)) onChange(event.target.value); }}
+      style={{ ...LOOK_INPUT, width: "auto", padding: "8px 10px" }}
+    >
+      {LOOK_SLOTS.map((slot) => <option key={slot.key} value={slot.key}>{slot.label}</option>)}
+    </select>
+  );
+}
+
+function PickedItemEditor({
+  item, number, takenKeys, hasPhotos, onChange,
+}: {
+  item: LookDraftItem;
+  number: number;
+  takenKeys: Set<string>;
+  hasPhotos: boolean;
+  onChange: (id: string, patch: Partial<LookDraftItem>) => void;
+}) {
+  const name = draftItemName(item);
+  const shades = useFamilyShades(item.product);
+  const pinned = item.pinX !== null && item.pinY !== null;
+  const ownKey = lookPickKey(item);
+  return (
+    <div style={{ padding: "6px 0 4px" }}>
+      <LookVerdictChips value={item.verdict} onChange={(verdict) => onChange(item.id, { verdict })} name={name} />
+      <LookPrToggle value={item.isPr} onChange={(isPr) => onChange(item.id, { isPr })} />
+      {item.product ? (
+        shades.variants.length > 1 && (
+          <>
+            <div style={{ ...SMALL_LABEL, marginTop: 4 }}>Shade</div>
+            <ShadeChips
+              label={`Shade of ${name}`}
+              variants={shades.variants}
+              isOn={(row) => lookPickKey({ product: toLookProduct(row), freeName: null, shade: row.shade_name ?? "" }) === ownKey}
+              isDisabled={(row) => takenKeys.has(lookPickKey({ product: toLookProduct(row), freeName: null, shade: row.shade_name ?? "" }))}
+              onPick={(row) => onChange(item.id, { product: toLookProduct(row), shade: (row.shade_name ?? "").trim() })}
+            />
+          </>
+        )
+      ) : (
+        <>
+          <div style={{ ...SMALL_LABEL, marginTop: 4 }}>Shade</div>
+          <input
+            value={item.shade}
+            maxLength={80}
+            onChange={(event) => onChange(item.id, { shade: event.target.value })}
+            placeholder="Shade (optional)"
+            aria-label={`Shade of ${name}`}
+            style={LOOK_INPUT}
+          />
+        </>
+      )}
+      {shades.status === "failed" && <div role="alert" style={{ fontSize: 13, color: CRIMSON, marginTop: 6 }}>Couldn't load the shades. Try again.</div>}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+        <span style={{ fontSize: 13, color: CAPTION }}>Shown under</span>
+        <SlotSelect value={item.slot} onChange={(slot) => onChange(item.id, { slot })} name={name} />
+      </div>
+      {hasPhotos && (
+        <div style={{ fontSize: 13, color: CAPTION, lineHeight: 1.5, marginTop: 8 }}>
+          {pinned ? `Number ${number} is pinned on photo ${item.pinPhoto + 1}. Tap the photo to move it.` : `Optional: tap the photo above to pin number ${number} on it.`}
+        </div>
+      )}
+      {pinned && (
+        <button type="button" onClick={() => onChange(item.id, { pinX: null, pinY: null, pinPhoto: 0 })} style={{ minHeight: 44, padding: "0 8px", marginLeft: -8, background: "none", border: "none", color: ESPRESSO, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}>
+          Remove pin
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function LookPickedList({
   items, selectedId, onSelect, onChange, onRemove, onAdd, canAdd, hasPhotos,
 }: {
   /** In slot order; an item's number on the photo is its place in this list. */
@@ -84,157 +276,169 @@ export function LookSlotList({
   onSelect: (id: string | null) => void;
   onChange: (id: string, patch: Partial<LookDraftItem>) => void;
   onRemove: (id: string) => void;
-  onAdd: (slot: LookSlotKey) => void;
+  onAdd: () => void;
   canAdd: boolean;
   hasPhotos: boolean;
 }) {
+  const groups = groupItemsBySlot(items);
+  const empty = items.length === 0;
   return (
-    <div style={{ marginBottom: 18 }}>
+    <section id="look-products" aria-label="What did you use?" style={{ marginBottom: 18 }}>
       <div style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 2 }}>What did you use?</div>
-      <div style={{ fontSize: 13, color: CAPTION, marginBottom: 6 }}>Add at least one product. Each one needs a verdict.</div>
-      <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
-        {LOOK_SLOTS.map((slot, slotIndex) => {
-          const inSlot = items.filter((item) => item.slot === slot.key);
-          return (
-            <section key={slot.key} id={`look-slot-${slot.key}`} aria-label={slot.label} style={{ borderTop: slotIndex === 0 ? "none" : CARD_BORDER, padding: "2px 12px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ fontSize: 14, fontWeight: 500, color: ESPRESSO }}>{slot.label}</span>
-                <button
-                  type="button"
-                  disabled={!canAdd}
-                  onClick={() => onAdd(slot.key)}
-                  aria-label={`Add to ${slot.label}`}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 4, minHeight: 44, padding: "0 10px", background: "none", border: "none", color: canAdd ? CRIMSON : DISABLED, fontSize: 13, fontWeight: 500, cursor: canAdd ? "pointer" : "not-allowed", fontFamily: SANS }}
-                >
-                  <Plus size={14} aria-hidden="true" /> Add
-                </button>
-              </div>
-              {inSlot.map((item) => {
+      <div style={{ fontSize: 13, color: CAPTION, marginBottom: 8 }}>Add at least one product. Each one needs a verdict.</div>
+      {groups.length > 0 && (
+        <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden", marginBottom: 8 }}>
+          {groups.map((group, groupIndex) => (
+            <section key={group.key} aria-label={group.label ?? "Products"} style={{ borderTop: groupIndex === 0 ? "none" : CARD_BORDER, padding: "8px 12px 2px" }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: CAPTION }}>{group.label}</div>
+              {group.items.map((item) => {
                 const number = items.indexOf(item) + 1;
                 const name = draftItemName(item);
                 const shade = item.shade.trim();
                 const open = selectedId === item.id;
-                const pinned = item.pinX !== null && item.pinY !== null;
+                const bad = item.verdict === "Wouldn't repurchase";
                 return (
-                  <div key={item.id} style={{ borderTop: CARD_BORDER, padding: "4px 0 8px" }}>
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-label={`${name}${shade ? `, ${shade}` : ""}: ${item.verdict ?? "no verdict yet"}`}
-                      onClick={() => onSelect(open ? null : item.id)}
-                      style={{ width: "100%", minHeight: 52, display: "flex", alignItems: "center", gap: 9, padding: 0, background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS }}
-                    >
-                      <span style={{ width: 22, height: 22, borderRadius: "50%", background: open ? CRIMSON : ESPRESSO, color: WARM_WHITE, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, flexShrink: 0 }}>{number}</span>
-                      <Thumb src={item.product?.image ?? null} />
-                      <span style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {name}{shade ? ` · ${shade}` : ""}
+                  <div key={item.id} style={{ padding: "2px 0 6px" }}>
+                    <div style={{ display: "flex", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-label={`${name}${shade ? `, ${shade}` : ""}: ${item.verdict ?? "no verdict yet"}. Change verdict or shade`}
+                        onClick={() => onSelect(open ? null : item.id)}
+                        style={{ flex: 1, minWidth: 0, minHeight: 56, display: "flex", alignItems: "center", gap: 9, padding: 0, background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS }}
+                      >
+                        <span style={{ width: 22, height: 22, borderRadius: "50%", background: open ? CRIMSON : ESPRESSO, color: WARM_WHITE, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, flexShrink: 0 }}>{number}</span>
+                        <Thumb src={item.product?.image ?? null} />
+                        <span style={{ flex: 1, minWidth: 0 }}>
+                          <span className="line-clamp-2" style={{ fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>{name}</span>
+                          {shade && <span style={{ display: "block", fontSize: 13, color: CAPTION, lineHeight: 1.3, overflowWrap: "anywhere" }}>{shade}</span>}
+                          <span style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+                            <span style={{ fontSize: 12, fontWeight: 500, padding: "2px 8px", borderRadius: 999, background: item.verdict ? (bad ? CRIMSON : ESPRESSO) : CARD_WHITE, color: item.verdict ? WARM_WHITE : CRIMSON, border: `1px solid ${item.verdict ? (bad ? CRIMSON : ESPRESSO) : CRIMSON}` }}>
+                              {item.verdict ?? "Pick a verdict"}
+                            </span>
+                            {item.isPr && <span style={PR_MARK}>PR</span>}
+                          </span>
                         </span>
-                        <span style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2, fontSize: 13, color: item.verdict ? (item.verdict === "Wouldn't repurchase" ? CRIMSON : CAPTION) : CRIMSON }}>
-                          {item.verdict ?? "Pick a verdict"}
-                          {item.isPr && <span style={PR_MARK}>PR</span>}
-                        </span>
-                      </span>
-                      <ChevronDown size={18} color={CAPTION} aria-hidden="true" style={{ flexShrink: 0, transform: open ? "rotate(180deg)" : "none" }} />
-                    </button>
+                        <ChevronDown size={18} color={CAPTION} aria-hidden="true" style={{ flexShrink: 0, transform: open ? "rotate(180deg)" : "none" }} />
+                      </button>
+                      <button type="button" onClick={() => onRemove(item.id)} aria-label={`Remove ${name}`} style={{ width: 44, height: 44, marginRight: -10, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", cursor: "pointer" }}>
+                        <X size={16} color={CAPTION} aria-hidden="true" />
+                      </button>
+                    </div>
                     {open && (
-                      <div style={{ paddingTop: 6 }}>
-                        <LookVerdictChips value={item.verdict} onChange={(verdict) => onChange(item.id, { verdict })} name={name} />
-                        <LookPrToggle value={item.isPr} onChange={(isPr) => onChange(item.id, { isPr })} />
-                        {hasPhotos && (
-                          <div style={{ fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
-                            {pinned ? `Number ${number} is pinned on photo ${item.pinPhoto + 1}. Tap the photo to move it.` : `Optional: tap the photo above to pin number ${number} on it.`}
-                          </div>
-                        )}
-                        <div style={{ display: "flex", gap: 4, marginLeft: -8 }}>
-                          {pinned && (
-                            <button type="button" onClick={() => onChange(item.id, { pinX: null, pinY: null, pinPhoto: 0 })} style={{ minHeight: 44, padding: "0 8px", background: "none", border: "none", color: ESPRESSO, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}>
-                              Remove pin
-                            </button>
-                          )}
-                          <button type="button" onClick={() => onRemove(item.id)} aria-label={`Remove ${name}`} style={{ minHeight: 44, padding: "0 8px", background: "none", border: "none", color: CRIMSON, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}>
-                            Remove product
-                          </button>
-                        </div>
-                      </div>
+                      <PickedItemEditor
+                        item={item}
+                        number={number}
+                        hasPhotos={hasPhotos}
+                        onChange={onChange}
+                        takenKeys={new Set(items.filter((other) => other.id !== item.id).map(lookPickKey))}
+                      />
                     )}
                   </div>
                 );
               })}
             </section>
-          );
-        })}
-      </div>
-    </div>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        disabled={!canAdd}
+        onClick={onAdd}
+        style={{
+          width: "100%", minHeight: 48, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 999, fontSize: 14, fontWeight: 500,
+          fontFamily: SANS, cursor: canAdd ? "pointer" : "not-allowed",
+          background: empty ? ESPRESSO : CARD_WHITE, color: !canAdd ? DISABLED : empty ? WARM_WHITE : ESPRESSO, border: `1px solid ${!canAdd ? BORDER : ESPRESSO}`,
+        }}
+      >
+        {!empty && <Plus size={16} aria-hidden="true" />} Add products
+      </button>
+      {!canAdd && <div style={{ fontSize: 13, color: CAPTION, marginTop: 6 }}>{LOOK_MAX_PRODUCTS} products is the most one look can hold.</div>}
+    </section>
   );
 }
 
-/* ---------- Picker for one slot ---------- */
+/* ---------- Step 1: add products (multi-select) ---------- */
 
-const CATALOG_COLS = "id, name, brand, image_url, shade_name, size_variant, product_family_name";
+type JoinedProduct = CatalogRow | CatalogRow[] | null;
+type ShelfRow = { id: string; product_name: string | null; brand: string | null; image_url: string | null; shade: string | null; is_pr: boolean; rebought_at: string | null; products: JoinedProduct };
+type LastItemRow = { position: number; slot: string | null; free_name: string | null; shade: string | null; is_pr: boolean; products: JoinedProduct };
+type PickList = { status: "loading" | "done" | "failed"; picks: LookCandidate[] };
 
-type ShelfPick = { key: string; product: LookProduct; shade: string; isPr: boolean };
+const joined = (value: JoinedProduct): CatalogRow | null => Array.isArray(value) ? (value[0] ?? null) : value;
 
-type ShelfProduct = {
-  id: string; name: string; brand: string | null; image_url: string | null; shade_name: string | null;
-  product_family_name: string | null; category: string | null; subcategory: string | null;
-};
-type ShelfRow = {
-  id: string; shade: string | null; is_pr: boolean; rebought_at: string | null;
-  products: ShelfProduct | ShelfProduct[] | null;
-};
-
-function toLookProduct(row: Pick<CatalogRow, "id" | "name" | "brand" | "image_url" | "shade_name" | "product_family_name">): LookProduct {
-  return { id: row.id, name: row.name, brand: row.brand ?? "", image: row.image_url, shadeName: row.shade_name, familyName: row.product_family_name };
+function uniquePicks(list: LookCandidate[]): LookCandidate[] {
+  const seen = new Set<string>();
+  return list.filter((pick) => (seen.has(pick.key) ? false : (seen.add(pick.key), true)));
 }
 
-/** The poster's own shelf products that belong in this slot. Read-only. */
-function useShelfPicks(userId: string, slot: LookSlotKey): ShelfPick[] {
-  const [picks, setPicks] = React.useState<ShelfPick[]>([]);
+/** Everything on the poster's own shelf, newest first. Read-only. */
+function useShelfPicks(userId: string): PickList {
+  const [state, setState] = React.useState<PickList>({ status: "loading", picks: [] });
   React.useEffect(() => {
     let cancelled = false;
     void (async () => {
       const { data, error } = await supabase.from("shelf_items")
-        .select("id, shade, is_pr, rebought_at, products(id, name, brand, image_url, shade_name, product_family_name, category, subcategory)")
-        .eq("user_id", userId).not("product_id", "is", null).order("created_at", { ascending: false });
+        .select(`id, product_name, brand, image_url, shade, is_pr, rebought_at, products(${CATALOG_COLS})`)
+        .eq("user_id", userId).order("created_at", { ascending: false });
       if (cancelled) return;
-      if (error) { console.error("shelf read failed", error); setPicks([]); return; }
-      const next: ShelfPick[] = [];
+      if (error) { console.error("shelf read failed", error); setState({ status: "failed", picks: [] }); return; }
+      const next: LookCandidate[] = [];
       for (const row of (data ?? []) as unknown as ShelfRow[]) {
-        const product = Array.isArray(row.products) ? (row.products[0] ?? null) : row.products;
-        if (!product || !slotMatchesProduct(slot, product.category, product.subcategory)) continue;
-        next.push({
-          key: row.id,
-          product: toLookProduct({ ...product }),
-          shade: (row.shade ?? product.shade_name ?? "").trim(),
-          // A PR item the poster has since bought again is no longer a gift on their shelf.
-          isPr: row.is_pr && !row.rebought_at,
-        });
+        const product = joined(row.products);
+        // A PR item the poster has since bought again is no longer a gift on their shelf.
+        const isPr = row.is_pr && !row.rebought_at;
+        if (product) next.push(candidate(toLookProduct(product), null, row.shade ?? product.shade_name ?? "", isPr));
+        else if (row.product_name?.trim()) next.push(candidate(null, row.product_name.trim(), row.shade ?? "", isPr));
       }
-      setPicks(next);
+      setState({ status: "done", picks: uniquePicks(next) });
     })();
     return () => { cancelled = true; };
-  }, [userId, slot]);
-  return picks;
+  }, [userId]);
+  return state;
+}
+
+/** The products of the poster's most recent Look Tea, in its order. Read-only. */
+function useLastLookPicks(userId: string): PickList {
+  const [state, setState] = React.useState<PickList>({ status: "loading", picks: [] });
+  React.useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const { data: posts, error: postError } = await supabase.from("product_posts")
+        .select("id").eq("user_id", userId).eq("post_type", "look-tea").order("created_at", { ascending: false }).limit(1);
+      if (cancelled) return;
+      if (postError) { console.error("last look read failed", postError); setState({ status: "failed", picks: [] }); return; }
+      const postId = (posts as { id: string }[] | null)?.[0]?.id;
+      if (!postId) { setState({ status: "done", picks: [] }); return; }
+      const { data, error } = await supabase.from("product_post_items")
+        .select(`position, slot, free_name, shade, is_pr, products(${CATALOG_COLS})`).eq("post_id", postId).order("position");
+      if (cancelled) return;
+      if (error) { console.error("last look items read failed", error); setState({ status: "failed", picks: [] }); return; }
+      const next: LookCandidate[] = [];
+      for (const row of (data ?? []) as unknown as LastItemRow[]) {
+        const product = joined(row.products);
+        if (product) next.push(candidate(toLookProduct(product), null, row.shade ?? product.shade_name ?? "", row.is_pr, row.slot));
+        else if (row.free_name?.trim()) next.push(candidate(null, row.free_name.trim(), row.shade ?? "", row.is_pr, row.slot));
+      }
+      setState({ status: "done", picks: uniquePicks(next) });
+    })();
+    return () => { cancelled = true; };
+  }, [userId]);
+  return state;
 }
 
 type CatalogState = { status: "idle" | "loading" | "done" | "failed"; families: ProductFamily[]; total: number };
 
-function useSlotCatalog(slot: LookSlotKey, allCategories: boolean, term: string): CatalogState {
+/** Catalog search over every category, one row per product family. */
+function useCatalogSearch(term: string): CatalogState {
   const [state, setState] = React.useState<CatalogState>({ status: "idle", families: [], total: 0 });
   React.useEffect(() => {
     const words = searchWords(term);
-    const filter = allCategories ? null : slotFilter(slot);
-    // Every category at once is only searched, never listed; a slot with no catalog category has nothing to list.
-    if ((allCategories && words.join("").length < 2) || (!allCategories && !filter)) {
-      setState({ status: "idle", families: [], total: 0 });
-      return;
-    }
+    if (words.join("").length < 2) { setState({ status: "idle", families: [], total: 0 }); return; }
     let cancelled = false;
     setState((prev) => ({ ...prev, status: "loading" }));
     const timer = window.setTimeout(async () => {
       let query = supabase.from("products").select(CATALOG_COLS).eq("is_active", true);
-      if (filter) query = query.or(filter);
       for (const word of words) query = query.or(`name.ilike.%${word}%,brand.ilike.%${word}%,product_family_name.ilike.%${word}%`);
       const { data, error } = await query.order("brand").order("name").limit(1000);
       if (cancelled) return;
@@ -243,216 +447,350 @@ function useSlotCatalog(slot: LookSlotKey, allCategories: boolean, term: string)
       setState({ status: "done", families: grouped.families, total: grouped.total });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [slot, allCategories, term]);
+  }, [term]);
   return state;
 }
 
-export function LookProductPicker({
-  slot, userId, taken, onAdd,
+function CheckMark({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden="true" style={{ width: 24, height: 24, flexShrink: 0, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: on ? ESPRESSO : CARD_WHITE, border: `1.5px solid ${on ? ESPRESSO : BORDER}` }}>
+      {on && <Check size={14} color={WARM_WHITE} />}
+    </span>
+  );
+}
+
+function PickRows({ label, picks, pickedKeys, full, onToggle }: { label: string; picks: LookCandidate[]; pickedKeys: Set<string>; full: boolean; onToggle: (pick: LookCandidate) => void }) {
+  return (
+    <div role="group" aria-label={label} style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
+      {picks.map((pick, index) => {
+        const on = pickedKeys.has(pick.key);
+        const name = candidateName(pick);
+        const brand = pick.product?.brand ?? "";
+        return (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={on}
+            disabled={!on && full}
+            key={pick.key}
+            onClick={() => onToggle(pick)}
+            aria-label={`${name}${pick.shade ? `, ${pick.shade}` : ""}`}
+            style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "none", border: "none", borderTop: index === 0 ? "none" : CARD_BORDER, textAlign: "left", cursor: !on && full ? "not-allowed" : "pointer", fontFamily: SANS }}
+          >
+            <Thumb src={pick.product?.image ?? null} />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>{name}{pick.shade ? ` · ${pick.shade}` : ""}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: CAPTION }}>
+                {brand || (pick.product ? "" : "Typed by you")}
+                {pick.isPr && <span style={PR_MARK}>PR</span>}
+              </span>
+            </span>
+            <CheckMark on={on} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+type AddTab = "all" | "shelf" | "last";
+const ADD_TABS: readonly { key: AddTab; label: string }[] = [
+  { key: "all", label: "All" }, { key: "shelf", label: "My Shelf" }, { key: "last", label: "Used last time" },
+];
+const NOTE: React.CSSProperties = { margin: "4px 0 10px", fontSize: 13, color: CAPTION, lineHeight: 1.5 };
+
+export function LookAddProducts({
+  userId, items, onToggle, onRemove, onNext,
 }: {
-  slot: LookSlotKey;
   userId: string;
-  /** Products already in the look, so the shelf list does not offer them twice. */
-  taken: { productId: string | null; shade: string }[];
-  onAdd: (pick: LookPick) => void;
+  items: LookDraftItem[];
+  /** Checks a product into the look, or takes it out when it is already there. */
+  onToggle: (pick: LookCandidate) => void;
+  onRemove: (id: string) => void;
+  onNext: () => void;
 }) {
-  const label = slotLabel(slot) ?? "this slot";
-  const [allCategories, setAllCategories] = React.useState(false);
+  const [tab, setTab] = React.useState<AddTab>("all");
   const [term, setTerm] = React.useState("");
   const [openKey, setOpenKey] = React.useState<string | null>(null);
-  const [variantId, setVariantId] = React.useState<string | null>(null);
-  const [verdict, setVerdict] = React.useState<string | null>(null);
-  const [isPr, setIsPr] = React.useState(false);
   const [freeOpen, setFreeOpen] = React.useState(false);
   const [freeName, setFreeName] = React.useState("");
   const [freeShade, setFreeShade] = React.useState("");
-  const [freeVerdict, setFreeVerdict] = React.useState<string | null>(null);
-  const [freePr, setFreePr] = React.useState(false);
 
-  const shelf = useShelfPicks(userId, slot).filter((pick) =>
-    !taken.some((item) => item.productId === pick.product.id && item.shade.trim().toLowerCase() === pick.shade.toLowerCase()));
-  const catalog = useSlotCatalog(slot, allCategories, term);
-  const hasMapping = slotFilter(slot) !== null;
+  const shelf = useShelfPicks(userId);
+  const last = useLastLookPicks(userId);
+  const catalog = useCatalogSearch(tab === "all" ? term : "");
+  const pickedKeys = React.useMemo(() => new Set(items.map(lookPickKey)), [items]);
+  const full = items.length >= LOOK_MAX_PRODUCTS;
+  const searching = searchWords(term).join("").length >= 2;
 
-  const openFamily = (family: ProductFamily) => {
-    const closing = openKey === family.key;
-    setOpenKey(closing ? null : family.key);
-    setVariantId(!closing && family.variants.length === 1 ? (family.variants[0]?.id ?? null) : null);
-    setVerdict(null);
-    setIsPr(false);
+  const variantPick = (row: CatalogRow) => candidate(toLookProduct(row), null, row.shade_name ?? "", false);
+  const freePick = freeName.trim() ? candidate(null, freeName.trim(), freeShade, false) : null;
+  const freeTaken = !!freePick && pickedKeys.has(freePick.key);
+
+  const listSection = (label: string, list: PickList, emptyText: string, showEmpty: boolean) => {
+    const shown = list.picks.filter((pick) => matchesTerm(pick, term));
+    if (list.status === "loading") return showEmpty ? <p role="status" style={NOTE}>Loading…</p> : null;
+    if (list.status === "failed") return <p role="alert" style={{ ...NOTE, color: CRIMSON }}>Couldn't load {label}. Try again.</p>;
+    if (shown.length === 0) return showEmpty ? <p style={NOTE}>{list.picks.length === 0 ? emptyText : "Nothing there matches that search."}</p> : null;
+    return (
+      <div style={{ marginBottom: 16 }}>
+        {!showEmpty && <div style={{ ...SMALL_LABEL, marginTop: 0 }}>{label}</div>}
+        <PickRows label={label} picks={shown} pickedKeys={pickedKeys} full={full} onToggle={onToggle} />
+      </div>
+    );
   };
 
-  const freeReady = !!freeName.trim() && !!freeVerdict;
-
   return (
-    <div style={{ flex: 1, overflowY: "auto", padding: 16, fontFamily: SANS }}>
-      {shelf.length > 0 && (
-        <section aria-label="From your shelf" style={{ marginBottom: 16 }}>
-          <div style={{ ...SMALL_LABEL, marginTop: 0 }}>From your shelf</div>
-          <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
-            {shelf.map((pick, index) => {
-              const name = pick.product.familyName?.trim() || pick.product.name;
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", fontFamily: SANS }}>
+      <div style={{ padding: "12px 16px 0", flexShrink: 0 }}>
+        <div style={{ position: "relative" }}>
+          <Search size={16} aria-hidden="true" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: CAPTION }} />
+          <input
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+            placeholder="Search products or brands"
+            aria-label="Search products or brands"
+            style={{ ...LOOK_INPUT, borderRadius: 999, paddingLeft: 38 }}
+          />
+        </div>
+        <div role="tablist" aria-label="Where to pick from" style={{ display: "flex", gap: 4, marginTop: 6, borderBottom: CARD_BORDER }}>
+          {ADD_TABS.map((entry) => {
+            const on = tab === entry.key;
+            return (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={on}
+                key={entry.key}
+                onClick={() => setTab(entry.key)}
+                style={{ minHeight: 44, padding: "0 12px", background: "none", border: "none", borderBottom: `2px solid ${on ? ESPRESSO : "transparent"}`, color: on ? ESPRESSO : CAPTION, fontSize: 14, fontWeight: on ? 600 : 400, cursor: "pointer", fontFamily: SANS }}
+              >
+                {entry.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div role="tabpanel" aria-label={ADD_TABS.find((entry) => entry.key === tab)?.label} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 16 }}>
+        {tab === "shelf" && listSection("My Shelf", shelf, "Your shelf has no products yet.", true)}
+        {tab === "last" && listSection("Used last time", last, "You haven't posted a Look Tea yet.", true)}
+
+        {tab === "all" && !searching && (
+          <>
+            <p style={NOTE}>Search the catalog by product or brand, or tick what you used below.</p>
+            {listSection("Used last time", last, "", false)}
+            {listSection("My Shelf", shelf, "", false)}
+          </>
+        )}
+        {tab === "all" && searching && (
+          <>
+            {catalog.status === "loading" && catalog.families.length === 0 && <p role="status" style={NOTE}>Searching…</p>}
+            {catalog.status === "failed" && <p role="alert" style={{ ...NOTE, color: CRIMSON }}>Couldn't load products. Try again.</p>}
+            {catalog.status === "done" && catalog.families.length === 0 && <p style={NOTE}>No products match that search.</p>}
+            {catalog.families.length > 0 && (
+              <div role="group" aria-label="Search results" style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
+                {catalog.families.map((family, index) => {
+                  const single = family.variants.length === 1 ? family.variants[0] : undefined;
+                  const count = familyCountLabel(family);
+                  const pickedHere = family.variants.filter((row) => pickedKeys.has(variantPick(row).key)).length;
+                  const open = openKey === family.key;
+                  const rowStyle: React.CSSProperties = { width: "100%", minHeight: 60, display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS };
+                  const text = (
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>
+                        {family.name}{count ? ` · ${count}` : single?.shade_name?.trim() ? ` · ${single.shade_name.trim()}` : ""}
+                      </span>
+                      <span style={{ display: "block", fontSize: 13, color: CAPTION }}>
+                        {family.brand}{pickedHere > 0 && !single ? `${family.brand ? " · " : ""}${pickedHere} picked` : ""}
+                      </span>
+                    </span>
+                  );
+                  return (
+                    <div key={family.key} style={{ borderTop: index === 0 ? "none" : CARD_BORDER }}>
+                      {single ? (
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={pickedHere > 0}
+                          disabled={pickedHere === 0 && full}
+                          onClick={() => onToggle(variantPick(single))}
+                          style={{ ...rowStyle, cursor: pickedHere === 0 && full ? "not-allowed" : "pointer" }}
+                        >
+                          <Thumb src={family.image} size={44} />
+                          {text}
+                          <CheckMark on={pickedHere > 0} />
+                        </button>
+                      ) : (
+                        <button type="button" aria-expanded={open} onClick={() => setOpenKey(open ? null : family.key)} style={rowStyle}>
+                          <Thumb src={family.image} size={44} />
+                          {text}
+                          {open ? <ChevronDown size={18} color={CAPTION} aria-hidden="true" /> : <ChevronRight size={18} color={CAPTION} aria-hidden="true" />}
+                        </button>
+                      )}
+                      {open && !single && (
+                        <div style={{ padding: "0 12px 12px" }}>
+                          <ShadeChips
+                            key={family.key}
+                            label={`${family.name} ${family.allShades ? "shades" : "options"}`}
+                            variants={family.variants}
+                            isOn={(row) => pickedKeys.has(variantPick(row).key)}
+                            isDisabled={() => full}
+                            onPick={(row) => onToggle(variantPick(row))}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {catalog.total > catalog.families.length && (
+              <p style={{ ...NOTE, marginTop: 8 }}>Showing {catalog.families.length} of {catalog.total} products. Type more to narrow the list.</p>
+            )}
+          </>
+        )}
+
+        <div style={{ marginTop: 10 }}>
+          <button
+            type="button"
+            aria-expanded={freeOpen}
+            onClick={() => setFreeOpen((value) => !value)}
+            style={{ minHeight: 44, padding: "0 4px", background: "none", border: "none", color: ESPRESSO, fontSize: 13, textDecoration: "underline", cursor: "pointer", fontFamily: SANS }}
+          >
+            Not in the catalog?
+          </button>
+          {freeOpen && (
+            <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, padding: 12 }}>
+              <input value={freeName} maxLength={120} onChange={(event) => setFreeName(event.target.value)} placeholder="Product name" aria-label="Product name" style={{ ...LOOK_INPUT, marginBottom: 8 }} />
+              <input value={freeShade} maxLength={80} onChange={(event) => setFreeShade(event.target.value)} placeholder="Shade (optional)" aria-label="Shade (optional)" style={{ ...LOOK_INPUT, marginBottom: 8 }} />
+              {(!freePick || freeTaken || full) && (
+                <div style={{ fontSize: 13, color: CAPTION, marginBottom: 6 }}>
+                  {!freePick ? "Type the product name" : freeTaken ? "That one is already picked" : `${LOOK_MAX_PRODUCTS} products is the most one look can hold`}
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={!freePick || freeTaken || full}
+                onClick={() => { if (!freePick || freeTaken || full) return; onToggle(freePick); setFreeName(""); setFreeShade(""); }}
+                style={{ width: "100%", minHeight: 44, border: "none", borderRadius: 999, background: freePick && !freeTaken && !full ? ESPRESSO : NEUTRAL_FILL, color: freePick && !freeTaken && !full ? WARM_WHITE : DISABLED, fontSize: 14, fontWeight: 500, cursor: freePick && !freeTaken && !full ? "pointer" : "not-allowed", fontFamily: SANS }}
+              >
+                Add by name
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div role="region" aria-label="Picked products" style={{ flexShrink: 0, borderTop: CARD_BORDER, background: WARM_WHITE, padding: "8px 16px 14px" }}>
+        {items.length > 0 && (
+          <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6 }}>
+            {items.map((item) => {
+              const name = draftItemName(item);
               return (
                 <button
                   type="button"
-                  key={pick.key}
-                  onClick={() => onAdd({ product: pick.product, freeName: null, shade: pick.shade, verdict: null, isPr: pick.isPr })}
-                  aria-label={`Add ${name}${pick.shade ? `, ${pick.shade}` : ""} from your shelf`}
-                  style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "none", border: "none", borderTop: index === 0 ? "none" : CARD_BORDER, textAlign: "left", cursor: "pointer", fontFamily: SANS }}
+                  key={item.id}
+                  onClick={() => onRemove(item.id)}
+                  aria-label={`Remove ${name}${item.shade.trim() ? `, ${item.shade.trim()}` : ""}`}
+                  style={{ position: "relative", width: 44, height: 44, flexShrink: 0, padding: 0, background: "none", border: "none", cursor: "pointer" }}
                 >
-                  <Thumb src={pick.product.image} />
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO }}>{name}{pick.shade ? ` · ${pick.shade}` : ""}</span>
-                    <span style={{ display: "block", fontSize: 13, color: CAPTION }}>{pick.product.brand}</span>
+                  {item.product?.image
+                    ? <Thumb src={item.product.image} size={44} />
+                    : <span style={{ width: 44, height: 44, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 8, border: CARD_BORDER, background: NEUTRAL_FILL, color: ESPRESSO, fontSize: 15, fontWeight: 600, fontFamily: SANS }}>{name.trim().charAt(0).toUpperCase()}</span>}
+                  <span aria-hidden="true" style={{ position: "absolute", top: -2, right: -2, width: 16, height: 16, borderRadius: "50%", background: ESPRESSO, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <X size={10} color={WARM_WHITE} />
                   </span>
-                  <Plus size={16} color={CAPTION} aria-hidden="true" />
                 </button>
               );
             })}
           </div>
-        </section>
-      )}
-
-      <div style={{ position: "relative" }}>
-        <Search size={16} aria-hidden="true" style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: CAPTION }} />
-        <input
-          value={term}
-          onChange={(event) => setTerm(event.target.value)}
-          placeholder={allCategories ? "Search every category" : `Search ${label}`}
-          aria-label={allCategories ? "Search every category" : `Search ${label}`}
-          style={{ ...LOOK_INPUT, borderRadius: 999, paddingLeft: 38 }}
-        />
+        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span role="status" style={{ flex: 1, fontSize: 14, color: ESPRESSO, fontWeight: 500 }}>
+            {items.length} picked{full ? ` · ${LOOK_MAX_PRODUCTS} is the most` : ""}
+          </span>
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={onNext}
+            style={{ minHeight: 44, padding: "0 22px", border: "none", borderRadius: 999, background: items.length ? ESPRESSO : NEUTRAL_FILL, color: items.length ? WARM_WHITE : DISABLED, fontSize: 14, fontWeight: 500, cursor: items.length ? "pointer" : "not-allowed", fontFamily: SANS }}
+          >
+            Next ›
+          </button>
+        </div>
       </div>
-      <button
-        type="button"
-        onClick={() => { setAllCategories((value) => !value); setOpenKey(null); }}
-        style={{ minHeight: 44, padding: "0 4px", background: "none", border: "none", color: ESPRESSO, fontSize: 13, textDecoration: "underline", cursor: "pointer", fontFamily: SANS }}
-      >
-        {allCategories ? `Back to ${label} only` : "Search all categories"}
-      </button>
+    </div>
+  );
+}
 
-      {!allCategories && !hasMapping && (
-        <p style={{ margin: "4px 0 10px", fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
-          The catalog has no {label} products yet. Search all categories, or add yours by name below.
-        </p>
-      )}
-      {allCategories && catalog.status === "idle" && (
-        <p style={{ margin: "4px 0 10px", fontSize: 13, color: CAPTION }}>Type at least 2 letters to search every category.</p>
-      )}
-      {catalog.status === "loading" && catalog.families.length === 0 && (
-        <p role="status" style={{ margin: "4px 0 10px", fontSize: 13, color: CAPTION }}>Loading products…</p>
-      )}
-      {catalog.status === "failed" && (
-        <p role="alert" style={{ margin: "4px 0 10px", fontSize: 13, color: CRIMSON }}>Couldn't load products. Try again.</p>
-      )}
-      {catalog.status === "done" && catalog.families.length === 0 && (
-        <p style={{ margin: "4px 0 10px", fontSize: 13, color: CAPTION }}>No products match that search.</p>
-      )}
+/* ---------- Step 2: how was each one? ---------- */
 
-      {catalog.families.length > 0 && (
-        <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
-          {catalog.families.map((family, index) => {
-            const open = openKey === family.key;
-            const count = familyCountLabel(family);
-            const chosen = family.variants.find((variant) => variant.id === variantId) ?? null;
-            const missing = !chosen ? (family.allShades ? "Pick a shade" : "Pick an option") : !verdict ? "Pick a verdict" : null;
-            return (
-              <div key={family.key} style={{ borderTop: index === 0 ? "none" : CARD_BORDER }}>
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  onClick={() => openFamily(family)}
-                  style={{ width: "100%", minHeight: 60, display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "none", border: "none", textAlign: "left", cursor: "pointer", fontFamily: SANS }}
-                >
-                  <Thumb src={family.image} size={44} />
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO }}>
-                      {family.name}{count ? ` · ${count}` : ""}
+export function LookRateProducts({
+  items, onChange, onRemove, onBack, onDone,
+}: {
+  /** In slot order. */
+  items: LookDraftItem[];
+  onChange: (id: string, patch: Partial<LookDraftItem>) => void;
+  onRemove: (id: string) => void;
+  onBack: () => void;
+  onDone: () => void;
+}) {
+  const missing = lookRatingMissing(items.map((item) => ({ name: draftItemName(item), verdict: item.verdict })));
+  return (
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", fontFamily: SANS }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 16 }}>
+        {items.length === 0 && <p style={NOTE}>Nothing is picked. Go back to pick what you used.</p>}
+        {items.length > 0 && (
+          <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
+            {items.map((item, index) => {
+              const name = draftItemName(item);
+              const shade = item.shade.trim();
+              return (
+                <section key={item.id} aria-label={`${name}${shade ? `, ${shade}` : ""}`} style={{ borderTop: index === 0 ? "none" : CARD_BORDER, padding: "10px 12px 12px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                    <Thumb src={item.product?.image ?? null} />
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>{name}{shade ? ` · ${shade}` : ""}</span>
+                      {item.product && <span style={{ display: "block", fontSize: 13, color: CAPTION }}>{slotLabel(item.slot)}</span>}
                     </span>
-                    {family.brand && <span style={{ display: "block", fontSize: 13, color: CAPTION }}>{family.brand}</span>}
-                  </span>
-                  {open ? <ChevronDown size={18} color={CAPTION} aria-hidden="true" /> : <ChevronRight size={18} color={CAPTION} aria-hidden="true" />}
-                </button>
-                {open && (
-                  <div style={{ padding: "0 12px 12px" }}>
-                    {family.variants.length > 1 && (
-                      <div role="group" aria-label={`${family.name} ${family.allShades ? "shades" : "options"}`} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                        {family.variants.map((variant) => {
-                          const on = variant.id === variantId;
-                          const text = variantLabel(variant);
-                          return (
-                            <button
-                              type="button"
-                              key={variant.id}
-                              aria-pressed={on}
-                              aria-label={text}
-                              onClick={() => setVariantId(on ? null : variant.id)}
-                              style={{ width: 76, minHeight: 44, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "4px 0", background: "none", border: "none", cursor: "pointer", fontFamily: SANS }}
-                            >
-                              <span style={{ padding: 2, borderRadius: "50%", border: `2px solid ${on ? ESPRESSO : "transparent"}` }}>
-                                <Thumb src={variant.image_url} size={48} round />
-                              </span>
-                              <span className="line-clamp-2" style={{ fontSize: 13, lineHeight: 1.25, textAlign: "center", color: on ? ESPRESSO : CAPTION, fontWeight: on ? 500 : 400, overflowWrap: "anywhere" }}>{text}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <div style={SMALL_LABEL}>Your verdict</div>
-                    <LookVerdictChips value={verdict} onChange={setVerdict} name={family.name} />
-                    <LookPrToggle value={isPr} onChange={setIsPr} />
-                    {missing && <div style={{ fontSize: 13, color: CAPTION, marginBottom: 6 }}>{missing}</div>}
-                    <button
-                      type="button"
-                      disabled={!!missing}
-                      onClick={() => {
-                        if (!chosen || !verdict) return;
-                        onAdd({ product: toLookProduct(chosen), freeName: null, shade: (chosen.shade_name ?? "").trim(), verdict, isPr });
-                      }}
-                      style={{ width: "100%", minHeight: 44, border: "none", borderRadius: 999, background: missing ? NEUTRAL_FILL : ESPRESSO, color: missing ? DISABLED : WARM_WHITE, fontSize: 14, fontWeight: 500, cursor: missing ? "not-allowed" : "pointer", fontFamily: SANS }}
-                    >
-                      Add to {label}
+                    {!item.product && <SlotSelect value={item.slot} onChange={(slot) => onChange(item.id, { slot })} name={name} />}
+                    <button type="button" onClick={() => onRemove(item.id)} aria-label={`Remove ${name}`} style={{ width: 44, height: 44, marginRight: -10, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", cursor: "pointer" }}>
+                      <X size={16} color={CAPTION} aria-hidden="true" />
                     </button>
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {catalog.total > catalog.families.length && (
-        <p style={{ margin: "8px 0 0", fontSize: 13, color: CAPTION }}>
-          Showing {catalog.families.length} of {catalog.total} products. Type to narrow the list.
-        </p>
-      )}
-
-      <div style={{ marginTop: 14 }}>
-        <button
-          type="button"
-          aria-expanded={freeOpen}
-          onClick={() => setFreeOpen((value) => !value)}
-          style={{ minHeight: 44, padding: "0 4px", background: "none", border: "none", color: ESPRESSO, fontSize: 13, textDecoration: "underline", cursor: "pointer", fontFamily: SANS }}
-        >
-          Not in the catalog?
-        </button>
-        {freeOpen && (
-          <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, padding: 12 }}>
-            <input value={freeName} maxLength={120} onChange={(event) => setFreeName(event.target.value)} placeholder="Product name" aria-label="Product name" style={{ ...LOOK_INPUT, marginBottom: 8 }} />
-            <input value={freeShade} maxLength={80} onChange={(event) => setFreeShade(event.target.value)} placeholder="Shade (optional)" aria-label="Shade (optional)" style={LOOK_INPUT} />
-            <div style={SMALL_LABEL}>Your verdict</div>
-            <LookVerdictChips value={freeVerdict} onChange={setFreeVerdict} name={freeName.trim() || "this product"} />
-            <LookPrToggle value={freePr} onChange={setFreePr} />
-            {!freeReady && <div style={{ fontSize: 13, color: CAPTION, marginBottom: 6 }}>{!freeName.trim() ? "Type the product name" : "Pick a verdict"}</div>}
-            <button
-              type="button"
-              disabled={!freeReady}
-              onClick={() => onAdd({ product: null, freeName: freeName.trim(), shade: freeShade.trim(), verdict: freeVerdict, isPr: freePr })}
-              style={{ width: "100%", minHeight: 44, border: "none", borderRadius: 999, background: freeReady ? ESPRESSO : NEUTRAL_FILL, color: freeReady ? WARM_WHITE : DISABLED, fontSize: 14, fontWeight: 500, cursor: freeReady ? "pointer" : "not-allowed", fontFamily: SANS }}
-            >
-              Add by name to {label}
-            </button>
+                  <LookVerdictChips short value={item.verdict} onChange={(verdict) => onChange(item.id, { verdict })} name={name}>
+                    <button
+                      type="button"
+                      aria-pressed={item.isPr}
+                      aria-label={`PR or gifted: ${name}`}
+                      onClick={() => onChange(item.id, { isPr: !item.isPr })}
+                      style={{ fontSize: 13, minHeight: 44, padding: "0 12px", borderRadius: 8, cursor: "pointer", fontFamily: SANS, fontWeight: 600, background: item.isPr ? ESPRESSO : CARD_WHITE, color: item.isPr ? WARM_WHITE : CAPTION, border: `1px ${item.isPr ? "solid" : "dashed"} ${item.isPr ? ESPRESSO : BORDER}` }}
+                    >
+                      PR
+                    </button>
+                  </LookVerdictChips>
+                </section>
+              );
+            })}
           </div>
         )}
+      </div>
+      <div style={{ flexShrink: 0, borderTop: CARD_BORDER, background: WARM_WHITE, padding: "8px 16px 14px" }}>
+        {missing && <div role="status" style={{ fontSize: 13, color: CRIMSON, marginBottom: 6 }}>{missing}</div>}
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <button type="button" onClick={onBack} style={{ minHeight: 44, padding: "0 14px 0 0", background: "none", border: "none", color: ESPRESSO, fontSize: 14, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}>
+            ‹ Back
+          </button>
+          <button
+            type="button"
+            disabled={!!missing}
+            onClick={onDone}
+            style={{ flex: 1, minHeight: 44, border: "none", borderRadius: 999, background: missing ? NEUTRAL_FILL : ESPRESSO, color: missing ? DISABLED : WARM_WHITE, fontSize: 14, fontWeight: 500, cursor: missing ? "not-allowed" : "pointer", fontFamily: SANS }}
+          >
+            Done
+          </button>
+        </div>
       </div>
     </div>
   );

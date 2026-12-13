@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  captionFirstLine, familyCountLabel, groupItemsBySlot, groupProductFamilies, lookMissingRequirement,
+  captionFirstLine, collapseSizeDuplicates, familyCountLabel, lookPickKey, lookRatingMissing, slotForProduct, groupItemsBySlot, groupProductFamilies, lookMissingRequirement,
   orderBySlot, slotFilter, slotMatchesProduct, withHashtag, type CatalogRow,
 } from "@/lib/lookSlots";
 
@@ -64,5 +64,54 @@ describe("look slots", () => {
     expect(withHashtag(["#Glazed"], "#glazed")).toEqual(["#Glazed"]);
     expect(withHashtag(["#Glazed"], " date night ")).toEqual(["#Glazed", "#datenight"]);
     expect(withHashtag([], "#")).toEqual([]);
+  });
+
+  it("offers a shade once when the catalog lists it in two sizes", () => {
+    const sized = (id: string, shade: string, size: string | null): CatalogRow => ({
+      id, name: `Luminous Silk (${shade})`, brand: "Armani Beauty", image_url: null, shade_name: shade, size_variant: size,
+      product_family_name: "Luminous Silk",
+    });
+    const rows = [
+      sized("b", "8.25 - Tan, Cool Pink", "0.6 oz. / 18 mL"),
+      sized("a", "8.25 - Tan, Cool Pink", "1.0 oz. / 30 mL"),
+      sized("c", "1 - Fair, Cool Peach", "1.0 oz. / 30 mL"),
+      sized("d", "1 - Fair, Cool Peach", "0.6 oz. / 18 mL"),
+      sized("e", "2 - Fair, Neutral", "1.0 oz. / 30 mL"),
+      sized("f", "3 - Light", "1.0 oz. / 30 mL"),
+    ];
+    // 30 mL is the family's most common size, so it is the row kept wherever a shade has it.
+    expect(collapseSizeDuplicates(rows).map((entry) => entry.id)).toEqual(["a", "c", "e", "f"]);
+    expect(collapseSizeDuplicates([...rows].reverse()).map((entry) => entry.id).sort()).toEqual(["a", "c", "e", "f"]);
+    const { families } = groupProductFamilies(rows);
+    expect(familyCountLabel(families[0]!)).toBe("4 shades");
+    // Sizes of a product without shades are real options and all stay.
+    const noShade = [sized("x", "", "50 mL"), sized("y", "", "100 mL")].map((entry) => ({ ...entry, shade_name: null }));
+    expect(collapseSizeDuplicates(noShade)).toHaveLength(2);
+  });
+
+  it("places a product in its slot from the catalog category, and anything else in Other", () => {
+    expect(slotForProduct("Cheek & Contour", "Blush")).toBe("cheeks");
+    expect(slotForProduct("Base Makeup", "Primer")).toBe("skin_prep");
+    expect(slotForProduct("Base Makeup", "Foundation")).toBe("base");
+    expect(slotForProduct("Base Makeup", "Setting Powder")).toBe("setting");
+    expect(slotForProduct("Hair", null)).toBe("other");
+    expect(slotForProduct(null, null)).toBe("other");
+  });
+
+  it("treats two sizes of one shade as the same pick, and two shades as different picks", () => {
+    const product = (id: string, shade: string | null) => ({
+      id, name: "Luminous Silk", brand: "Armani Beauty", image: null, shadeName: shade, familyName: "Luminous Silk", category: null, subcategory: null,
+    });
+    const key = (id: string, shade: string) => lookPickKey({ product: product(id, shade), freeName: null, shade });
+    expect(key("a", "8.25 - Tan")).toBe(key("b", "8.25 - tan "));
+    expect(key("a", "8.25 - Tan")).not.toBe(key("a", "9 - Tan"));
+    expect(lookPickKey({ product: product("a", null), freeName: null, shade: "" })).not.toBe(lookPickKey({ product: product("b", null), freeName: null, shade: "" }));
+    expect(lookPickKey({ product: null, freeName: "Brow Gel", shade: "" })).toBe(lookPickKey({ product: null, freeName: " brow gel", shade: "" }));
+  });
+
+  it("names the product that still needs a verdict before the rating step can finish", () => {
+    expect(lookRatingMissing([])).toBe("Pick at least one product");
+    expect(lookRatingMissing([{ name: "Pocket Blush", verdict: "Repurchased" }, { name: "Lip Tint", verdict: null }])).toBe("Pick a verdict for Lip Tint");
+    expect(lookRatingMissing([{ name: "Pocket Blush", verdict: "Repurchased" }])).toBeNull();
   });
 });

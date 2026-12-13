@@ -60,6 +60,8 @@ export type CatalogRow = {
   shade_name: string | null;
   size_variant: string | null;
   product_family_name: string | null;
+  category?: string | null;
+  subcategory?: string | null;
 };
 
 export type ProductFamily = {
@@ -85,11 +87,49 @@ export function groupProductFamilies(rows: CatalogRow[], limit = 50): { families
   }
   const families = [...byKey.values()];
   for (const family of families) {
-    family.variants.sort((a, b) => variantLabel(a).localeCompare(variantLabel(b)));
+    family.variants = collapseSizeDuplicates(family.variants);
+    family.variants.sort((a, b) => variantLabel(a).localeCompare(variantLabel(b), undefined, { numeric: true }));
     family.image = family.variants.find((variant) => !!variant.image_url)?.image_url ?? null;
     family.allShades = family.variants.every((variant) => !!variant.shade_name?.trim());
   }
   return { families: families.slice(0, limit), total: families.length };
+}
+
+/**
+ * One family's rows with size duplicates of the same shade collapsed to one row (2026-12-13). The catalog lists each
+ * size of a shade as its own product ("8.25 - Tan, Cool Pink" in 18 mL and 30 mL); the picker offers the shade once.
+ * The row kept is the one in the family's most common size (ties: the size label that sorts first), then the lowest id,
+ * so the choice is the same every time. Rows without a shade name are sizes or options of their own and are all kept.
+ * Reads only; catalog data is never changed. Pure.
+ */
+export function collapseSizeDuplicates(rows: CatalogRow[]): CatalogRow[] {
+  const sizeOf = (row: CatalogRow) => (row.size_variant ?? "").trim().toLowerCase();
+  const shadeOf = (row: CatalogRow) => (row.shade_name ?? "").trim().toLowerCase();
+  const sizeCounts = new Map<string, number>();
+  for (const row of rows) if (shadeOf(row)) sizeCounts.set(sizeOf(row), (sizeCounts.get(sizeOf(row)) ?? 0) + 1);
+  const sizeRank = new Map<string, number>(
+    [...sizeCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([size], index) => [size, index]),
+  );
+  const better = (a: CatalogRow, b: CatalogRow) => {
+    const rank = (sizeRank.get(sizeOf(a)) ?? 0) - (sizeRank.get(sizeOf(b)) ?? 0);
+    return rank !== 0 ? rank < 0 : a.id < b.id;
+  };
+  const kept: CatalogRow[] = [];
+  const byShade = new Map<string, number>();
+  for (const row of rows) {
+    const shade = shadeOf(row);
+    if (!shade) { kept.push(row); continue; }
+    const at = byShade.get(shade);
+    const current = at === undefined ? undefined : kept[at];
+    if (at === undefined || !current) { byShade.set(shade, kept.length); kept.push(row); }
+    else if (better(row, current)) kept[at] = row;
+  }
+  return kept;
+}
+
+/** The slot a catalog product lands in on its own: the first slot whose categories hold it, else "Other". Pure. */
+export function slotForProduct(category: string | null | undefined, subcategory: string | null | undefined): LookSlotKey {
+  return LOOK_SLOTS.find((slot) => slotMatchesProduct(slot.key, category, subcategory))?.key ?? "other";
 }
 
 export function variantLabel(row: Pick<CatalogRow, "name" | "shade_name" | "size_variant">): string {
@@ -169,6 +209,8 @@ export type LookProduct = {
   image: string | null;
   shadeName: string | null;
   familyName: string | null;
+  category: string | null;
+  subcategory: string | null;
 };
 
 /** One product in the Look Tea composer. */
@@ -188,4 +230,23 @@ export type LookDraftItem = {
 
 export function draftItemName(item: Pick<LookDraftItem, "product" | "freeName">): string {
   return item.product ? (item.product.familyName?.trim() || item.product.name) : (item.freeName ?? "");
+}
+
+/**
+ * What makes two picks the same product in a look: the same brand, family and shade whatever the size, the same
+ * catalog row when there is no shade, or the same typed name and shade for a product that is not in the catalog. Pure.
+ */
+export function lookPickKey(item: Pick<LookDraftItem, "product" | "freeName" | "shade">): string {
+  const shade = item.shade.trim().toLowerCase();
+  if (!item.product) return `n:${(item.freeName ?? "").trim().toLowerCase()}|${shade}`;
+  if (!shade) return `p:${item.product.id}`;
+  const family = (item.product.familyName ?? "").trim() || item.product.name.trim();
+  return `c:${item.product.brand.trim().toLowerCase()}|${family.toLowerCase()}|${shade}`;
+}
+
+/** What still stops the "How was each one?" step from finishing; null when every picked product is rated. Pure. */
+export function lookRatingMissing(items: { name: string; verdict: string | null }[]): string | null {
+  if (items.length === 0) return "Pick at least one product";
+  const noVerdict = items.find((item) => !item.verdict);
+  return noVerdict ? `Pick a verdict for ${noVerdict.name}` : null;
 }

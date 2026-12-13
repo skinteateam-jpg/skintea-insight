@@ -8,4 +8,4 @@
 - The Look Tea slot list and its mapping to catalog `category` / `subcategory` values live only in `LOOK_SLOTS` in `src/lib/lookSlots.ts`; the composer, picker and product dropdown read it, and a slot key must also be allowed by the `product_post_items_slot_check` constraint. Why: one mapping to edit when the catalog gains categories.
 - Look Tea dropdown catalog rows use one TanStack Link targeting the item's exact `product_id`; free-text rows remain noninteractive, and the dropdown never loads retailer data. Why: shade-specific navigation belongs to the row and shopping belongs on the product page.
 - Hashtag suggestions and "Popular now" come from the `product_post_hashtags` RPC; an empty result renders nothing. Why: hashtags are never invented.
-
+- In the Look Tea composer a product's identity is `lookPickKey` (brand + family + shade, any size) and size duplicates of a shade are collapsed by `collapseSizeDuplicates`, both in `src/lib/lookSlots.ts`; the slot of a catalog pick comes from `slotForProduct`. Why: the catalog has one row per size, and a shade must appear and be picked once.

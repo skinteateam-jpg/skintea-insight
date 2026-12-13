@@ -18,8 +18,8 @@ import { emptySplit, usePostVotes } from "@/lib/postVotes";
 import { toast } from "sonner";
 import { addLookItemsToShelf, undoShelfAdds } from "@/lib/shelfFromPost";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
-import { LOOK_INPUT, LookHashtagField, LookProductPicker, LookSlotList, type LookPick } from "@/components/LookComposerParts";
-import { draftItemName, lookMissingRequirement, orderBySlot, slotLabel, type LookDraftItem, type LookSlotKey } from "@/lib/lookSlots";
+import { LOOK_INPUT, LOOK_MAX_PRODUCTS, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
+import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, type LookDraftItem } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
   head: () => ({
@@ -168,7 +168,7 @@ export function mapProductPost(row: any): ProductPost {
   };
 }
 
-type ComposeStage = "type" | "skin-tea" | "look-tea" | "look-picker" | "spill";
+type ComposeStage = "type" | "skin-tea" | "look-tea" | "look-add" | "look-rate" | "spill";
 type SkinTeaMode = "single" | "routine";
 
 type ComposeStep = {
@@ -1341,9 +1341,8 @@ function ComposeSheet({
   const [selectedLookItemId, setSelectedLookItemId] = React.useState<string | null>(null);
   // Which of the look's photos the composer is showing; number pins are placed on this one.
   const [activeLookPhoto, setActiveLookPhoto] = React.useState(0);
-  // Which slot the product picker is adding to, and which slot the form scrolls back to afterwards.
-  const [pickerSlot, setPickerSlot] = React.useState<LookSlotKey | null>(null);
-  const returnSlot = React.useRef<LookSlotKey | null>(null);
+  // Set when the "Add products" steps hand back to the form, so it returns to the product list instead of the top.
+  const returnToProducts = React.useRef(false);
   // Slot order (Skin prep first); a product's number on the photos is its place in this list.
   const orderedLookItems = React.useMemo(() => orderBySlot(lookItems), [lookItems]);
   const [submitting, setSubmitting] = React.useState(false);
@@ -1399,7 +1398,6 @@ function ComposeSheet({
     setLookItems([]);
     setSelectedLookItemId(null);
     setActiveLookPhoto(0);
-    setPickerSlot(null);
     setSubmitting(false);
     setSubmitError(null);
     setDetails({ whenChoice: "", howMuch: "", watchOut: "", timelineChoice: "" });
@@ -1469,27 +1467,26 @@ function ComposeSheet({
     setUploadError(null);
   }
 
-  const openLookPicker = (slot: LookSlotKey) => {
-    if (lookItems.length >= 12) return;
-    setPickerSlot(slot);
-    returnSlot.current = slot;
-    setStage("look-picker");
+  // Step 1 of "Add products": a tap checks a product into the look, a second tap takes it out again. Two sizes of
+  // one shade count as the same product, so a shade is never in a look twice.
+  const toggleLookPick = (pick: LookCandidate) => {
+    setLookItems((prev) => {
+      if (prev.some((item) => lookPickKey(item) === pick.key)) return prev.filter((item) => lookPickKey(item) !== pick.key);
+      if (prev.length >= LOOK_MAX_PRODUCTS) return prev;
+      return [...prev, { id: crypto.randomUUID(), slot: pick.slot, product: pick.product, freeName: pick.freeName, shade: pick.shade, verdict: null, isPr: pick.isPr, pinX: null, pinY: null, pinPhoto: 0 }];
+    });
   };
 
-  const addLookPick = (pick: LookPick) => {
-    if (!pickerSlot || lookItems.length >= 12) return;
-    const id = crypto.randomUUID();
-    setLookItems((prev) => [...prev, { id, slot: pickerSlot, product: pick.product, freeName: pick.freeName, shade: pick.shade, verdict: pick.verdict, isPr: pick.isPr, pinX: null, pinY: null, pinPhoto: 0 }]);
-    // An item added without a verdict (one tap from the shelf) opens so its verdict can be picked straight away.
-    setSelectedLookItemId(pick.verdict ? null : id);
+  const backToLookForm = () => {
+    returnToProducts.current = true;
+    setSelectedLookItemId(null);
     setStage("look-tea");
   };
 
-  // Back from the picker, the form returns to the slot it was opened from instead of the top.
   React.useEffect(() => {
-    if (stage !== "look-tea" || !returnSlot.current) return;
-    document.getElementById(`look-slot-${returnSlot.current}`)?.scrollIntoView({ block: "center" });
-    returnSlot.current = null;
+    if (stage !== "look-tea" || !returnToProducts.current) return;
+    returnToProducts.current = false;
+    document.getElementById("look-products")?.scrollIntoView({ block: "start" });
   }, [stage]);
 
   const updateLookItem = (id: string, patch: Partial<LookItem>) => {
@@ -1957,14 +1954,14 @@ function ComposeSheet({
           style={{ ...LOOK_INPUT, minHeight: 104, resize: "vertical", lineHeight: 1.5, marginBottom: 18 }}
         />
 
-        <LookSlotList
+        <LookPickedList
           items={orderedLookItems}
           selectedId={selectedLookItemId}
           onSelect={setSelectedLookItemId}
           onChange={updateLookItem}
           onRemove={removeLookItem}
-          onAdd={openLookPicker}
-          canAdd={lookItems.length < 12}
+          onAdd={() => setStage("look-add")}
+          canAdd={lookItems.length < LOOK_MAX_PRODUCTS}
           hasPhotos={photos.length > 0}
         />
 
@@ -1974,18 +1971,38 @@ function ComposeSheet({
     </div>
   );
 
-  const PickerStage = pickerSlot ? (
+  const AddStage = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <SheetHead title={`Add to ${slotLabel(pickerSlot) ?? "your look"}`} backTo="look-tea" />
-      <LookProductPicker
-        key={pickerSlot}
-        slot={pickerSlot}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 16px", borderBottom: CARD_BORDER, flexShrink: 0 }}>
+        <button type="button" onClick={backToLookForm} aria-label="Back to your look" style={{ background: "none", border: "none", cursor: "pointer", minWidth: 44, minHeight: 44, display: "flex", alignItems: "center" }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={ESPRESSO} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+        <span style={{ fontSize: 16, fontWeight: 500, color: ESPRESSO, flex: 1, fontFamily: SANS }}>Add products</span>
+      </div>
+      <LookAddProducts
         userId={viewer.userId}
-        taken={lookItems.map((item) => ({ productId: item.product?.id ?? null, shade: item.shade }))}
-        onAdd={addLookPick}
+        items={lookItems}
+        onToggle={toggleLookPick}
+        onRemove={removeLookItem}
+        onNext={() => setStage("look-rate")}
       />
     </div>
-  ) : null;
+  );
+
+  const RateStage = (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      <SheetHead title="How was each one?" backTo="look-add" />
+      <LookRateProducts
+        items={orderedLookItems}
+        onChange={updateLookItem}
+        onRemove={removeLookItem}
+        onBack={() => setStage("look-add")}
+        onDone={backToLookForm}
+      />
+    </div>
+  );
 
   const SpillStage = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -2021,13 +2038,14 @@ function ComposeSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="mx-auto h-[90vh] max-w-[480px] overflow-hidden rounded-t-3xl border-0 p-0"
+        className={`mx-auto max-w-[480px] overflow-hidden border-0 p-0 ${stage === "look-add" || stage === "look-rate" ? "h-dvh" : "h-[90vh] rounded-t-3xl"}`}
         style={{ background: WARM_WHITE }}
       >
         {stage === "type" && TypeStage}
         {stage === "skin-tea" && SkinTeaStage}
         {stage === "look-tea" && LookTeaStage}
-        {stage === "look-picker" && PickerStage}
+        {stage === "look-add" && AddStage}
+        {stage === "look-rate" && RateStage}
         {stage === "spill" && SpillStage}
       </SheetContent>
     </Sheet>

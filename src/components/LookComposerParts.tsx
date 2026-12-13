@@ -715,8 +715,8 @@ function SearchResults({ hits, ...rest }: FamilyRowProps & { hits: SearchHit[] }
 
 type AddTab = "all" | "last" | "most" | "saved" | "shelf";
 const ADD_TABS: readonly { key: AddTab; label: string }[] = [
-  { key: "all", label: "All" }, { key: "last", label: "Used last time" }, { key: "most", label: "Most used" },
-  { key: "saved", label: "Saved" }, { key: "shelf", label: "My Shelf" },
+  { key: "all", label: "All" }, { key: "last", label: "Last time" }, { key: "most", label: "Most used" },
+  { key: "saved", label: "Saved" }, { key: "shelf", label: "Shelf" },
 ];
 const NOTE: React.CSSProperties = { margin: "4px 0 10px", fontSize: 13, color: CAPTION, lineHeight: 1.5 };
 

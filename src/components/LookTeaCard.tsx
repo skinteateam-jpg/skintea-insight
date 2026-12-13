@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Flame, MessageCircle, Share2, Tag } from "lucide-react";
+import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flame, MessageCircle, Share2, Tag } from "lucide-react";
 import {
   ESPRESSO,
   CRIMSON,
@@ -18,8 +18,6 @@ import {
   shortAgo,
 } from "@/components/TalkPostCard";
 import { captionFirstLine, groupItemsBySlot } from "@/lib/lookSlots";
-import { buildShopButtons, fetchShopData, logOutboundClick } from "@/lib/retailerShop";
-import type { ShopButton } from "@/lib/retailerShop";
 import { reboughtPositions } from "@/lib/shelfFromPost";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -105,18 +103,12 @@ export type LookTeaCardProps = {
   saved: boolean;
   onSave: () => void;
   onOpen?: () => void;
-  /** The reader, used only for outbound-click attribution; never the post author. */
   viewerId?: string | null;
   voteBlock?: React.ReactNode;
   /** Fire, comments and share. When given, Save moves from the header to the right of this row. */
   social?: LookTeaSocial;
   footer?: React.ReactNode;
 };
-
-type ShopState =
-  | { status: "loading"; buttons: ShopButton[] }
-  | { status: "loaded"; buttons: ShopButton[] }
-  | { status: "error"; buttons: ShopButton[] };
 
 function clean(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
@@ -459,74 +451,25 @@ const PR_CHIP: React.CSSProperties = {
   border: CARD_BORDER, borderRadius: 4, color: ESPRESSO, padding: "1px 4px", fontSize: 11, lineHeight: 1.3, fontWeight: 600,
 };
 
-/** Every product in the look, listed inside the post card: grouped by slot, with shade, verdict, PR mark and where to buy it. */
+/** Compact product rows inside the post card; catalog rows link to their exact shade. */
 function ProductsDropdown({
   open,
   onToggle,
   items,
-  viewerId,
   highlighted,
   rebought,
 }: {
   open: boolean;
   onToggle: () => void;
   items: LookTeaItem[];
-  viewerId: string | null;
   /** The item (by position) a tapped photo pin points at. */
   highlighted: number | null;
   /** Positions of PR items the author later bought themselves. */
   rebought: ReadonlySet<number>;
 }) {
   const listId = React.useId();
-  // Shop links load the first time the list is opened and stay for later opens.
-  const [everOpened, setEverOpened] = React.useState(open);
-  React.useEffect(() => { if (open) setEverOpened(true); }, [open]);
-  const [shopStates, setShopStates] = React.useState<Record<string, ShopState>>({});
-  const productsToLoad = React.useMemo(() => {
-    const byId = new Map<string, LookTeaItem>();
-    for (const item of items) {
-      const productId = clean(item.product_id);
-      if (productId && !byId.has(productId)) byId.set(productId, item);
-    }
-    return [...byId.values()];
-  }, [items]);
   const groups = React.useMemo(() => groupItemsBySlot(items), [items]);
   const countLabel = `${items.length} ${items.length === 1 ? "product" : "products"}`;
-
-  React.useEffect(() => {
-    if (!everOpened) return;
-    let active = true;
-    setShopStates(
-      Object.fromEntries(
-        productsToLoad.map((item) => [item.product_id, { status: "loading", buttons: [] }]),
-      ) as Record<string, ShopState>,
-    );
-
-    for (const item of productsToLoad) {
-      const productId = item.product_id;
-      if (!productId) continue;
-      void (async () => {
-        try {
-          const { retailers, links } = await fetchShopData(productId);
-          const buttons = buildShopButtons({
-            retailers,
-            links,
-            brand: item.products?.brand ?? null,
-            productName: item.products?.name ?? item.free_name ?? null,
-            productUrl: item.products?.product_url ?? null,
-            productPrice: item.products?.price ?? null,
-          });
-          if (active) setShopStates((current) => ({ ...current, [productId]: { status: "loaded", buttons } }));
-        } catch {
-          if (active) setShopStates((current) => ({ ...current, [productId]: { status: "error", buttons: [] } }));
-        }
-      })();
-    }
-
-    return () => {
-      active = false;
-    };
-  }, [everOpened, productsToLoad]);
 
   return (
     <div style={{ marginTop: 12, borderTop: CARD_BORDER }}>
@@ -569,83 +512,39 @@ function ProductsDropdown({
                 const productId = clean(item.product_id);
                 const freeName = clean(item.free_name);
                 const name = clean(item.products?.name) ?? freeName;
-                const brand = clean(item.products?.brand);
                 const shade = clean(item.shade) ?? clean(item.products?.shade_name);
-                const meta = [brand, shade].filter((part): part is string => Boolean(part)).join(" · ");
-                const state = productId ? shopStates[productId] : undefined;
                 const isHighlighted = highlighted === item.position;
-                const nameStyle: React.CSSProperties = { color: ESPRESSO, fontSize: 14, fontWeight: 500, textDecoration: "none" };
-                return (
-                  <div
-                    key={item.position}
-                    data-look-product={item.position}
-                    data-highlighted={isHighlighted ? "true" : undefined}
-                    style={{
-                      padding: "12px 8px", borderBottom: CARD_BORDER, borderRadius: isHighlighted ? 8 : 0,
-                      background: isHighlighted ? NEUTRAL_FILL : "transparent", transition: "background-color 400ms ease",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <span style={{ width: 18, flexShrink: 0, color: CAPTION, fontSize: 13, textAlign: "center" }}>{item.position}</span>
-                      <ProductImage item={item} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                          {name && (productId ? (
-                            <Link to="/product-detail/$id" params={{ id: productId }} style={nameStyle}>{name}</Link>
-                          ) : (
-                            <span style={nameStyle}>{name}</span>
-                          ))}
-                          {item.is_pr && <span style={PR_CHIP}>{rebought.has(item.position) ? "PR → Bought it again" : "PR"}</span>}
-                        </div>
-                        {meta && <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>{meta}</div>}
-                        {!productId && freeName && <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>Not on Skintea yet</div>}
-                        <span style={{ display: "inline-block", marginTop: 5, border: `1px solid ${verdictColor(item.verdict)}`, borderRadius: 999, padding: "2px 9px", color: verdictColor(item.verdict), fontSize: 12, fontWeight: 500, lineHeight: 1.4 }}>{item.verdict}</span>
+                const rowStyle: React.CSSProperties = {
+                  display: "flex", alignItems: "center", gap: 10, minHeight: 64,
+                  padding: "10px 8px", borderBottom: CARD_BORDER, borderRadius: isHighlighted ? 8 : 0,
+                  background: isHighlighted ? NEUTRAL_FILL : "transparent", transition: "background-color 400ms ease",
+                  color: ESPRESSO, textDecoration: "none",
+                };
+                const rowContent = (
+                  <>
+                    <ProductImage item={item} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
+                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, marginTop: 3, color: CAPTION, fontSize: 12 }}>
+                        {shade && <><span>{shade}</span><span aria-hidden="true">·</span></>}
+                        <span style={{ border: `1px solid ${verdictColor(item.verdict)}`, borderRadius: 999, padding: "1px 6px", color: verdictColor(item.verdict), fontSize: 11, fontWeight: 500, lineHeight: 1.4 }}>{item.verdict}</span>
+                        {item.is_pr && <span style={PR_CHIP}>{rebought.has(item.position) ? "PR → Bought it again" : "PR"}</span>}
                       </div>
                     </div>
-                    {productId && (
-                      <div style={{ marginTop: 10, paddingLeft: 28 }}>
-                        {(!state || state.status === "loading") && (
-                          <div style={{ color: CAPTION, fontSize: 13 }}>Loading shops…</div>
-                        )}
-                        {state?.status === "error" && (
-                          <div style={{ color: CRIMSON, fontSize: 13 }}>Couldn't load shops. Try again.</div>
-                        )}
-                        {state?.status === "loaded" && state.buttons.length === 0 && (
-                          <div style={{ color: CAPTION, fontSize: 13 }}>No shop links yet</div>
-                        )}
-                        {state?.status === "loaded" && state.buttons.length > 0 && (
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                            {state.buttons.map((button) => (
-                              <a
-                                key={button.retailerId}
-                                href={button.url}
-                                target="_blank"
-                                rel="sponsored noopener noreferrer"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  logOutboundClick({
-                                    productId,
-                                    retailerId: button.retailerId,
-                                    userId: viewerId,
-                                    linkType: button.linkType,
-                                    sourcePage: "look_tea",
-                                  });
-                                }}
-                                style={{
-                                  minHeight: 44, display: "inline-flex", alignItems: "center", gap: 6, border: CARD_BORDER,
-                                  borderRadius: 999, background: WARM_WHITE, color: ESPRESSO, padding: "0 14px",
-                                  textDecoration: "none", fontSize: 13, fontWeight: 500,
-                                }}
-                              >
-                                {button.linkType === "search" ? `Search ${button.name}` : button.name}
-                                <ExternalLink size={14} aria-hidden="true" />
-                              </a>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                    {productId && <ChevronRight size={18} style={{ flexShrink: 0 }} aria-hidden="true" />}
+                  </>
+                );
+                const rowProps = {
+                  "data-look-product": item.position,
+                  "data-highlighted": isHighlighted ? "true" : undefined,
+                  style: rowStyle,
+                };
+                return productId ? (
+                  <Link key={item.position} to="/product-detail/$id" params={{ id: productId }} onClick={stop} {...rowProps}>
+                    {rowContent}
+                  </Link>
+                ) : (
+                  <div key={item.position} {...rowProps}>{rowContent}</div>
                 );
               })}
             </section>
@@ -664,7 +563,6 @@ export default function LookTeaCard({
   saved,
   onSave,
   onOpen,
-  viewerId = null,
   voteBlock = null,
   social,
   footer = null,
@@ -948,7 +846,6 @@ export default function LookTeaCard({
               open={productsOpen}
               onToggle={() => setProductsOpen((shown) => !shown)}
               items={orderedItems}
-              viewerId={viewerId}
               highlighted={pinTarget?.position ?? null}
               rebought={rebought}
             />

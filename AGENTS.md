@@ -4,3 +4,4 @@
 - Rule logic that decides what the app stores (for example `planShelfRows` in `src/lib/shelfFromPost.ts`) is a pure function with a vitest test in `src/test/`; run `bunx vitest run`. Why: route files cannot hold tests and the rules must stay checkable.
 - Every schema change goes through the migration tool, is written idempotently, and gets a dated entry in `docs/db-changelog.md`. Why: the owner also applies changes by hand and needs one record.
 - Toasts use `sonner`; `<Toaster />` is mounted once in `src/routes/__root.tsx`. Why: the template has no other toast system.
+- Reaction and comment totals for Product Talk posts come from the `look_post_counts` RPC through `useLookSocial` in `src/lib/lookSocial.ts`; reaction rows are selectable only by their owner, and a total that has not loaded is `null`, never shown as 0. Why: totals are public, who reacted is not.

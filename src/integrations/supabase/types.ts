@@ -1611,12 +1611,83 @@ export type Database = {
         }
         Relationships: []
       }
+      product_post_comments: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          parent_id: string | null
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          parent_id?: string | null
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          parent_id?: string | null
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_post_comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "product_post_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_post_comments_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "product_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_post_fires: {
+        Row: {
+          created_at: string
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_post_fires_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "product_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_post_items: {
         Row: {
           created_at: string
           free_name: string | null
           id: string
           is_pr: boolean
+          pin_photo: number
           pin_x: number | null
           pin_y: number | null
           position: number
@@ -1631,6 +1702,7 @@ export type Database = {
           free_name?: string | null
           id?: string
           is_pr?: boolean
+          pin_photo?: number
           pin_x?: number | null
           pin_y?: number | null
           position: number
@@ -1644,6 +1716,7 @@ export type Database = {
           free_name?: string | null
           id?: string
           is_pr?: boolean
+          pin_photo?: number
           pin_x?: number | null
           pin_y?: number | null
           position?: number
@@ -3457,6 +3530,14 @@ export type Database = {
           p_zip?: string
         }
         Returns: string
+      }
+      look_post_counts: {
+        Args: { p_post_ids: string[] }
+        Returns: {
+          comment_count: number
+          fire_count: number
+          post_id: string
+        }[]
       }
       my_talk_post_ids: { Args: { p_post_type: string }; Returns: string[] }
       post_vote_split: {

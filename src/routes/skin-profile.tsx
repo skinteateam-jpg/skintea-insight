@@ -1050,8 +1050,8 @@ function AddShelfSheet({ userId, defaultCategory, onClose, onSaved }: { userId: 
           .select("id")
           .eq("user_id", userId)
           .eq("product_id", productId)
-          .maybeSingle();
-        if (existing) {
+          .limit(1);
+        if (existing?.length) {
           setErr("Already on your shelf");
           setSaving(false);
           return;
@@ -1283,8 +1283,8 @@ function SavedTab({ userId }: { userId: string | null }) {
         .select("id")
         .eq("user_id", userId)
         .eq("product_id", p.id)
-        .maybeSingle();
-      if (existing) return;
+        .limit(1);
+      if (existing?.length) return;
       await supabase.from("shelf_items" as any).insert({
         user_id: userId,
         product_id: p.id,

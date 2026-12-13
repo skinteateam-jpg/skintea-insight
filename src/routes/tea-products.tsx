@@ -17,6 +17,7 @@ import { useQuotedPosts } from "@/lib/talkQuotes";
 import { emptySplit, usePostVotes } from "@/lib/postVotes";
 import { toast } from "sonner";
 import { addLookItemsToShelf, undoShelfAdds } from "@/lib/shelfFromPost";
+import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
 
 export const Route = createFileRoute("/tea-products")({
   head: () => ({
@@ -364,6 +365,12 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   const [savedIds, setSavedIds] = React.useState<Set<string>>(new Set());
   const [savingIds, setSavingIds] = React.useState<Set<string>>(new Set());
   const [saveErrors, setSaveErrors] = React.useState<Record<string, string>>({});
+  // Fire and comment totals for the look cards on screen, plus the reader's own fires.
+  const lookIds = React.useMemo(
+    () => posts.filter((post) => post.postType === "look-tea" || post.photoUrls.length > 0).map((post) => post.id),
+    [posts],
+  );
+  const { counts: lookCounts, fired: firedIds, toggleFire } = useLookSocial(lookIds, viewer?.userId ?? null);
 
   // A reader manages only their own saved product posts. Signed-out saves go to login.
   React.useEffect(() => {
@@ -594,6 +601,14 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
                       onOpen={onOpen}
                       saved={savedIds.has(post.id)}
                       onSave={() => void toggleSave(post.id)}
+                      social={{
+                        fireCount: lookCounts.get(post.id)?.fires ?? null,
+                        fired: firedIds.has(post.id),
+                        onFire: () => { if (!viewer) { void navigate({ to: "/login" }); return; } void toggleFire(post.id); },
+                        commentCount: lookCounts.get(post.id)?.comments ?? null,
+                        onComments: () => void navigate({ to: "/tea-products/$postId", params: { postId: post.id }, hash: "comments" }),
+                        onShare: () => void shareLook(post.id, post.title),
+                      }}
                     />
                     {saveErrors[post.id] && (
                       <div role="alert" style={{ marginTop: 6, padding: "0 4px", fontSize: 13, color: CRIMSON }}>
@@ -1092,6 +1107,8 @@ type LookItem = {
   isPr: boolean;
   pinX: number | null;
   pinY: number | null;
+  /** Which photo (0-based) the number pin sits on. */
+  pinPhoto: number;
 };
 
 function PhotoUploadField({
@@ -1414,6 +1431,8 @@ function ComposeSheet({
   const [lookTitle, setLookTitle] = React.useState("");
   const [lookItems, setLookItems] = React.useState<LookItem[]>([]);
   const [selectedLookItemId, setSelectedLookItemId] = React.useState<string | null>(null);
+  // Which of the look's photos the composer is showing; number pins are placed on this one.
+  const [activeLookPhoto, setActiveLookPhoto] = React.useState(0);
   const [showLookProductSearch, setShowLookProductSearch] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
@@ -1467,6 +1486,7 @@ function ComposeSheet({
     setLookTitle("");
     setLookItems([]);
     setSelectedLookItemId(null);
+    setActiveLookPhoto(0);
     setShowLookProductSearch(false);
     setSubmitting(false);
     setSubmitError(null);
@@ -1482,9 +1502,9 @@ function ComposeSheet({
     // No autofill: the detail fields stay empty until the poster writes them.
   };
 
-  async function uploadPhotos(files: File[], postType: PostType) {
-    const max = postType === "look-tea" ? 1 : 4;
-    const room = postType === "look-tea" ? 1 : Math.max(0, max - photos.length);
+  async function uploadPhotos(files: File[]) {
+    // Up to 4 photos on every post type, Look Tea included (2026-12-13).
+    const room = Math.max(0, 4 - photosRef.current.length);
     const selected = files.slice(0, room);
     if (!selected.length || uploading || postingRef.current) return;
     setUploading(true);
@@ -1508,15 +1528,7 @@ function ComposeSheet({
         uploadedPaths.current.add(path);
         const publicUrl = supabase.storage.from("post-photos").getPublicUrl(path).data.publicUrl;
         const photo = { id: path, previewUrl: URL.createObjectURL(blob), publicUrl, blob };
-        if (postType === "look-tea") {
-          photosRef.current.forEach((oldPhoto) => {
-            if (uploadedPaths.current.delete(oldPhoto.id)) removeComposePhotoObject(oldPhoto.id);
-            URL.revokeObjectURL(oldPhoto.previewUrl);
-          });
-          photosRef.current = [photo];
-        } else {
-          photosRef.current = [...photosRef.current, photo];
-        }
+        photosRef.current = [...photosRef.current, photo];
         setPhotos(photosRef.current);
       }
     } catch (error) {
@@ -1534,15 +1546,21 @@ function ComposeSheet({
     const removed = photosRef.current.find((photo) => photo.id === id);
     if (removed) URL.revokeObjectURL(removed.previewUrl);
     if (uploadedPaths.current.delete(id)) removeComposePhotoObject(id);
+    const removedIndex = photosRef.current.findIndex((photo) => photo.id === id);
     photosRef.current = photosRef.current.filter((photo) => photo.id !== id);
     setPhotos(photosRef.current);
+    if (removedIndex >= 0) {
+      // Pins on the removed photo are cleared; pins on later photos stay on their own photo.
+      setLookItems((prev) => pinsAfterPhotoRemoved(prev, removedIndex));
+      setActiveLookPhoto((current) => Math.max(0, Math.min(current > removedIndex ? current - 1 : current, photosRef.current.length - 1)));
+    }
     setUploadError(null);
   }
 
   const addLookProduct = (product: TaggedProduct) => {
     if (lookItems.length >= 12) return;
     const id = crypto.randomUUID();
-    setLookItems((prev) => [...prev, { id, product, freeName: null, shade: product.shadeName ?? "", verdict: null, isPr: false, pinX: null, pinY: null }]);
+    setLookItems((prev) => [...prev, { id, product, freeName: null, shade: product.shadeName ?? "", verdict: null, isPr: false, pinX: null, pinY: null, pinPhoto: 0 }]);
     setSelectedLookItemId(id);
     setShowLookProductSearch(false);
     setSearch("");
@@ -1551,7 +1569,7 @@ function ComposeSheet({
   const addLookProductByName = (name: string) => {
     if (lookItems.length >= 12 || !name.trim()) return;
     const id = crypto.randomUUID();
-    setLookItems((prev) => [...prev, { id, product: null, freeName: name.trim(), shade: "", verdict: null, isPr: false, pinX: null, pinY: null }]);
+    setLookItems((prev) => [...prev, { id, product: null, freeName: name.trim(), shade: "", verdict: null, isPr: false, pinX: null, pinY: null, pinPhoto: 0 }]);
     setSelectedLookItemId(id);
     setShowLookProductSearch(false);
     setSearch("");
@@ -1585,7 +1603,7 @@ function ComposeSheet({
     if (!rect.width || !rect.height) return;
     const pinX = Math.round(Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) * 1000) / 1000;
     const pinY = Math.round(Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)) * 1000) / 1000;
-    updateLookItem(selectedLookItemId, { pinX, pinY });
+    updateLookItem(selectedLookItemId, { pinX, pinY, pinPhoto: Math.min(activeLookPhoto, Math.max(0, photos.length - 1)) });
   };
 
   /**
@@ -1607,7 +1625,7 @@ function ComposeSheet({
     // Rollback removes storage objects, but retains the picked JPEGs for a retry.
     const postPhotos: ComposePhoto[] = [];
     try {
-      for (const photo of photos.slice(0, isLook ? 1 : 4)) {
+      for (const photo of photos.slice(0, 4)) {
         if (uploadedPaths.current.has(photo.id)) {
           postPhotos.push(photo);
           continue;
@@ -1674,6 +1692,7 @@ function ComposeSheet({
           is_pr: item.isPr,
           pin_x: item.pinX,
           pin_y: item.pinY,
+          pin_photo: item.pinX !== null && item.pinY !== null ? item.pinPhoto : 0,
         }))
       : hotPick && verdict
         ? [{ post_id: insertedPost.id, position: 1, product_id: hotPick.id, verdict, is_pr: hotPickIsPr }]
@@ -1854,7 +1873,7 @@ function ComposeSheet({
           max={4}
           uploading={uploading}
           error={uploadError}
-          onFiles={(files) => void uploadPhotos(files, "skin-tea")}
+          onFiles={(files) => void uploadPhotos(files)}
           onRemove={removePhoto}
         />
         <TextHashtagBlock {...textBlockProps} placeholder="what did this actually do for your skin?" />
@@ -1934,18 +1953,37 @@ function ComposeSheet({
       <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
         {quotePreview}
         <PhotoUploadField
-          label="Main photo"
+          label="Photos (up to 4, the first is the cover)"
           required
           photos={photos}
-          max={1}
+          max={4}
           uploading={uploading}
           error={uploadError}
-          onFiles={(files) => void uploadPhotos(files, "look-tea")}
+          onFiles={(files) => void uploadPhotos(files)}
           onRemove={removePhoto}
-          renderMain={(photo) => (
+          renderMain={(firstPhoto) => {
+            const photoIndex = Math.min(activeLookPhoto, photos.length - 1);
+            const photo = photos[photoIndex] ?? firstPhoto;
+            return (
             <div style={{ marginTop: 10 }}>
+              {photos.length > 1 && (
+                <div role="group" aria-label="Photos in this look" style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                  {photos.map((thumb, index) => (
+                    <button
+                      key={thumb.id}
+                      type="button"
+                      onClick={() => setActiveLookPhoto(index)}
+                      aria-label={`Show photo ${index + 1} of ${photos.length}`}
+                      aria-pressed={index === photoIndex}
+                      style={{ width: 56, height: 56, padding: 0, overflow: "hidden", borderRadius: 8, border: index === photoIndex ? `2px solid ${ESPRESSO}` : CARD_BORDER, background: NEUTRAL_FILL, cursor: "pointer" }}
+                    >
+                      <img src={thumb.previewUrl} alt="" style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
+                    </button>
+                  ))}
+                </div>
+              )}
               <div style={{ position: "relative", overflow: "hidden", borderRadius: 12, border: CARD_BORDER, background: NEUTRAL_FILL }}>
-                <img src={photo.previewUrl} alt="Selected Look Tea upload" style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover" }} />
+                <img src={photo.previewUrl} alt={`Selected Look Tea photo ${photoIndex + 1}`} style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover" }} />
                 <button
                   type="button"
                   onClick={placeLookPin}
@@ -1953,7 +1991,7 @@ function ComposeSheet({
                   aria-label={selectedLookItemId ? "Place the selected product's number on the photo" : "Select a product before placing a number"}
                   style={{ position: "absolute", inset: 0, width: "100%", height: "100%", padding: 0, background: "transparent", border: "none", cursor: selectedLookItemId ? "crosshair" : "default", touchAction: "manipulation" }}
                 >
-                  {lookItems.map((item, index) => item.pinX !== null && item.pinY !== null && (
+                  {lookItems.map((item, index) => item.pinX !== null && item.pinY !== null && item.pinPhoto === photoIndex && (
                     <span
                       key={item.id}
                       style={{ position: "absolute", left: `${item.pinX * 100}%`, top: `${item.pinY * 100}%`, transform: "translate(-50%, -50%)", width: 30, height: 30, borderRadius: "50%", background: ESPRESSO, color: WARM_WHITE, border: `2px solid ${WARM_WHITE}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 500, pointerEvents: "none" }}
@@ -1965,18 +2003,19 @@ function ComposeSheet({
                 <button
                   type="button"
                   onClick={() => removePhoto(photo.id)}
-                  aria-label="Remove main photo"
+                  aria-label={`Remove photo ${photoIndex + 1}`}
                   style={{ position: "absolute", zIndex: 2, top: 4, right: 4, minWidth: 44, minHeight: 44, border: "none", borderRadius: "50%", background: WARM_WHITE, color: ESPRESSO, cursor: "pointer" }}
                 >
                   <X size={16} style={{ margin: "auto" }} />
                 </button>
               </div>
               <p style={{ margin: "8px 0 0", fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
-                Tap the photo to place a number for each product
+                Tap a photo to place a number for each product
                 {selectedLookItemId ? `. Selected: ${lookItems.find((item) => item.id === selectedLookItemId)?.product?.name ?? lookItems.find((item) => item.id === selectedLookItemId)?.freeName ?? ""}` : ". Select a product below first."}
               </p>
             </div>
-          )}
+            );
+          }}
         />
 
         <div style={FIELD_LABEL}>Title — required, 80 characters maximum</div>
@@ -2038,7 +2077,7 @@ function ComposeSheet({
           max={4}
           uploading={uploading}
           error={uploadError}
-          onFiles={(files) => void uploadPhotos(files, "spill")}
+          onFiles={(files) => void uploadPhotos(files)}
           onRemove={removePhoto}
         />
         <div style={FIELD_LABEL}>Product mentioned — optional</div>

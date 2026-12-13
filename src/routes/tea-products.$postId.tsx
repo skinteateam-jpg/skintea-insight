@@ -18,6 +18,8 @@ import { useQuotedPosts } from "@/lib/talkQuotes";
 import { emptySplit, usePostVotes } from "@/lib/postVotes";
 import { profileHref } from "@/lib/talkAuthors";
 import { getRelatedLooks, type RelatedLook } from "@/lib/looks.functions";
+import LookComments from "@/components/LookComments";
+import { shareLook, useLookSocial } from "@/lib/lookSocial";
 
 export const Route = createFileRoute("/tea-products/$postId")({
   component: PostDetailPage,
@@ -40,6 +42,16 @@ function PostDetailPage() {
   const { splits, myVotes, vote, error: voteError } = usePostVotes("product", postIds, userId);
   // Quote tea: what this post quotes. Called before any early return, as hooks must be.
   const { quoted, loaded: quotedLoaded } = useQuotedPosts("product", post?.quotedPostId ? [post.quotedPostId] : [], userId);
+  // Fire and comment totals, and whether the reader fired this post.
+  const { counts: lookCounts, fired: firedIds, toggleFire, setCommentCount } = useLookSocial(postIds, userId);
+  const onCommentCount = React.useCallback((count: number) => setCommentCount(postId, count), [postId, setCommentCount]);
+
+  // The feed's comment icon opens this page at #comments.
+  React.useEffect(() => {
+    if (state === "ready" && window.location.hash === "#comments") {
+      document.getElementById("comments")?.scrollIntoView({ block: "start" });
+    }
+  }, [state]);
 
   React.useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setUserId(data.session?.user?.id ?? null));
@@ -219,22 +231,27 @@ function PostDetailPage() {
         </button>
       )}
 
-      {/* Comments have no table behind them. The slot says so rather than showing a box that keeps nothing. */}
-      <div style={{ marginTop: 12, background: "#fff", border: CARD_BORDER, borderRadius: 12, padding: "14px 16px", fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
-        Replies aren't open on Product Talk yet.
-      </div>
+      {/* Looks have comments and a share icon of their own (2026-12-13). Other Product Talk posts have no comments
+          behind them, and the slot says so rather than showing a box that keeps nothing. */}
+      {!isLook && (
+        <>
+          <div style={{ marginTop: 12, background: "#fff", border: CARD_BORDER, borderRadius: 12, padding: "14px 16px", fontSize: 13, color: CAPTION, lineHeight: 1.5 }}>
+            Replies aren't open on Product Talk yet.
+          </div>
 
-      <button
-        type="button"
-        onClick={copyLink}
-        style={{
-          width: "100%", marginTop: 12, background: ESPRESSO, border: "none", borderRadius: 999,
-          minHeight: 48, fontSize: 14, fontWeight: 500, color: WARM_WHITE, cursor: "pointer", fontFamily: SANS,
-        }}
-      >
-        Copy link
-      </button>
-      {shareNote && <p style={{ fontSize: 13, color: CAPTION, marginTop: 8, textAlign: "center" }}>{shareNote}</p>}
+          <button
+            type="button"
+            onClick={copyLink}
+            style={{
+              width: "100%", marginTop: 12, background: ESPRESSO, border: "none", borderRadius: 999,
+              minHeight: 48, fontSize: 14, fontWeight: 500, color: WARM_WHITE, cursor: "pointer", fontFamily: SANS,
+            }}
+          >
+            Copy link
+          </button>
+          {shareNote && <p style={{ fontSize: 13, color: CAPTION, marginTop: 8, textAlign: "center" }}>{shareNote}</p>}
+        </>
+      )}
     </>
   );
 
@@ -264,11 +281,18 @@ function PostDetailPage() {
           saved={saved}
           onSave={() => void toggleSave()}
           voteBlock={voteBlock}
-          reply={{ key: "Reply", label: "Reply", disabled: true, title: "Replies open when commenting does" }}
           quote={{ key: "Quote", label: "Quote", disabled: true, title: "Open Product Talk to quote this post" }}
-          share={{ key: "Share", title: "Copy a link to this post", onClick: copyLink }}
+          social={{
+            fireCount: lookCounts.get(post.id)?.fires ?? null,
+            fired: firedIds.has(post.id),
+            onFire: () => { if (!userId) { void navigate({ to: "/login" }); return; } void toggleFire(post.id); },
+            commentCount: lookCounts.get(post.id)?.comments ?? null,
+            onComments: () => document.getElementById("comments")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+            onShare: () => void shareLook(post.id, post.title),
+          }}
           footer={footer}
         />
+        <LookComments postId={post.id} postOwnerId={post.userId} userId={userId} onCount={onCommentCount} />
         {relatedLooks.length > 0 && (
           <section aria-label="More looks with these products" style={{ marginTop: 24 }}>
             <h2 style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, margin: "0 0 10px" }}>More looks with these products</h2>

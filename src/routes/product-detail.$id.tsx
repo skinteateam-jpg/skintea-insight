@@ -332,8 +332,9 @@ function ProductPage() {
       if (!uid) return;
       (supabase as any).from("saved_products").select("id").eq("user_id", uid).eq("product_id", id).maybeSingle()
         .then(({ data: row }: any) => setIsSaved(!!row));
-      (supabase as any).from("shelf_items").select("id").eq("user_id", uid).eq("product_id", id).maybeSingle()
-        .then(({ data: row }: any) => setIsInShelf(!!row));
+      // A product can sit on the shelf once per shade (2026-12-13), so this asks for any row, not a single one.
+      (supabase as any).from("shelf_items").select("id").eq("user_id", uid).eq("product_id", id).limit(1)
+        .then(({ data: rows }: any) => setIsInShelf(Array.isArray(rows) && rows.length > 0));
       (supabase as any).from("gift_wishlist").select("id").eq("user_id", uid).eq("product_id", id).maybeSingle()
         .then(({ data: row }: any) => setIsInGift(!!row));
     });

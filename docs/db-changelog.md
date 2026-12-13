@@ -1323,3 +1323,30 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   place, so one user cannot yet hold two shelf rows for the same catalog product in different shades.
 - Why: items from a user's own Look Tea post are added to their shelf (PR mark, "I bought it again", shade, source post).
 - Deleted session_ids: none. No rows deleted.
+
+### 2026-12-13 — Look Tea: fire, comments, several photos, shelf row per shade
+- Who: app session, through the migration tool (`drizzle/migrations/0002_look_tea_fire_comments_photos.sql`, idempotent).
+- What:
+  - `public.shelf_items`: unique constraint `shelf_items_user_id_product_id_key (user_id, product_id)` dropped and replaced
+    by unique index `shelf_items_user_product_shade_key (user_id, product_id, coalesce(shade, ''))`. One user can now hold
+    one shelf row per shade of a catalog product; a NULL shade counts as one value. No row was modified.
+  - `public.product_post_items` gained `pin_photo smallint NOT NULL DEFAULT 0` CHECK 0–3: the 0-based index of the photo
+    the number pin sits on. Existing rows read 0 (the first photo).
+  - New table `public.product_post_fires`: `post_id uuid` references `product_posts(id)` ON DELETE CASCADE, `user_id uuid`,
+    `created_at timestamptz DEFAULT now()`, primary key `(post_id, user_id)`, index on `user_id`. RLS: authenticated users
+    SELECT, INSERT and DELETE only rows where `user_id = auth.uid()`. No anon grant: nobody can read who fired a post.
+  - New table `public.product_post_comments`: `id uuid` primary key, `post_id uuid` references `product_posts(id)` ON
+    DELETE CASCADE, `user_id uuid`, nullable `parent_id uuid` references `product_post_comments(id)` ON DELETE CASCADE,
+    `content text` CHECK 1–1000 characters after trimming, `created_at timestamptz DEFAULT now()`. Indexes on
+    `(post_id, created_at)`, `parent_id`, `user_id`. RLS: anon and authenticated SELECT all (every Product Talk post is
+    public); authenticated INSERT with `user_id = auth.uid()`; authenticated DELETE when the comment is their own or the
+    post belongs to them. No UPDATE policy.
+  - Trigger `product_post_comments_guard` (BEFORE INSERT, function of the same name): trims the content, requires a
+    reply's parent to be on the same post, and re-attaches a reply to a reply to the top-level comment.
+  - Function `public.look_post_counts(uuid[])` (SECURITY DEFINER, STABLE): returns `post_id, fire_count, comment_count`
+    per post; EXECUTE granted to anon, authenticated and service_role, revoked from PUBLIC. It returns totals only.
+- Why: fire, comments and share on Look Tea posts, up to 4 photos per look with pins on any photo, and shelf rows per shade.
+- Deleted session_ids: none. No rows deleted.
+- Follow-up, same day (`drizzle/migrations/0003_look_tea_social_grants.sql`, idempotent): the default table privileges on
+  the two new tables were narrowed to what the rules need. `product_post_fires`: nothing for anon; SELECT, INSERT, DELETE
+  for authenticated. `product_post_comments`: SELECT for anon; SELECT, INSERT, DELETE for authenticated. No data changed.

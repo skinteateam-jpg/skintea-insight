@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { Bookmark, ChevronRight, ExternalLink, MessageCircle, Share2 } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, ExternalLink, Flame, MessageCircle, Share2 } from "lucide-react";
 import {
   ESPRESSO,
   CRIMSON,
@@ -29,7 +29,7 @@ import { buildShopButtons, fetchShopData, logOutboundClick } from "@/lib/retaile
 import type { ShopButton } from "@/lib/retailerShop";
 
 export const LOOK_ITEM_COLS =
-  "position, product_id, free_name, shade, verdict, is_pr, pin_x, pin_y, products(id, name, brand, image_url, shade_name, product_url, price)";
+  "position, product_id, free_name, shade, verdict, is_pr, pin_x, pin_y, pin_photo, products(id, name, brand, image_url, shade_name, product_url, price)";
 
 export type LookTeaVariant = "feed" | "full";
 
@@ -74,6 +74,8 @@ export type LookTeaItem = {
   is_pr: boolean;
   pin_x: number | null;
   pin_y: number | null;
+  /** Which photo (0-based) the number pin sits on. */
+  pin_photo: number;
   products: LookTeaProduct | null;
 };
 
@@ -92,6 +94,7 @@ export function mapLookTeaItem(row: LookTeaItemRow): LookTeaItem {
     is_pr: row.is_pr,
     pin_x: row.pin_x,
     pin_y: row.pin_y,
+    pin_photo: row.pin_photo ?? 0,
     products: Array.isArray(row.products) ? (row.products[0] ?? null) : row.products,
   };
 }
@@ -115,6 +118,8 @@ export type LookTeaCardProps = {
   reply?: LookTeaAction;
   quote?: LookTeaAction;
   share?: LookTeaAction;
+  /** Fire, comments and share. When given, Save moves from the header to the right of this row. */
+  social?: LookTeaSocial;
   footer?: React.ReactNode;
 };
 
@@ -164,6 +169,181 @@ function SaveIconButton({ saved, onSave }: { saved: boolean; onSave: () => void 
     >
       <Bookmark size={20} fill={saved ? CRIMSON : "none"} aria-hidden="true" />
     </button>
+  );
+}
+
+/** Fire, comments and share for a Look Tea, with Save on the right. A count is null until it has loaded. */
+export type LookTeaSocial = {
+  fireCount: number | null;
+  fired: boolean;
+  onFire: () => void;
+  commentCount: number | null;
+  onComments: () => void;
+  onShare: () => void;
+};
+
+const SOCIAL_BUTTON: React.CSSProperties = {
+  minWidth: 44,
+  minHeight: 44,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 6,
+  padding: "0 8px",
+  border: "none",
+  background: "transparent",
+  color: ESPRESSO,
+  fontFamily: SANS,
+  fontSize: 13,
+  fontWeight: 500,
+  cursor: "pointer",
+};
+
+function SocialRow({ social, saved, onSave }: { social: LookTeaSocial; saved: boolean; onSave: () => void }) {
+  const fireLabel = social.fired ? "Remove fire" : "Fire";
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 2, padding: "2px 6px 0" }}>
+      <button
+        type="button"
+        aria-label={social.fireCount === null ? fireLabel : `${fireLabel}, ${social.fireCount}`}
+        aria-pressed={social.fired}
+        title={fireLabel}
+        onClick={(event) => { event.stopPropagation(); social.onFire(); }}
+        style={{ ...SOCIAL_BUTTON, color: social.fired ? CRIMSON : ESPRESSO }}
+      >
+        <Flame size={20} fill={social.fired ? CRIMSON : "none"} aria-hidden="true" />
+        {social.fireCount !== null && <span>{social.fireCount}</span>}
+      </button>
+      <button
+        type="button"
+        aria-label={social.commentCount === null ? "Comments" : `Comments, ${social.commentCount}`}
+        title="Comments"
+        onClick={(event) => { event.stopPropagation(); social.onComments(); }}
+        style={SOCIAL_BUTTON}
+      >
+        <MessageCircle size={20} aria-hidden="true" />
+        {social.commentCount !== null && <span>{social.commentCount}</span>}
+      </button>
+      <button
+        type="button"
+        aria-label="Share"
+        title="Share"
+        onClick={(event) => { event.stopPropagation(); social.onShare(); }}
+        style={SOCIAL_BUTTON}
+      >
+        <Share2 size={20} aria-hidden="true" />
+      </button>
+      <span style={{ flex: 1 }} />
+      <SaveIconButton saved={saved} onSave={onSave} />
+    </div>
+  );
+}
+
+const CAROUSEL_ARROW: React.CSSProperties = {
+  position: "absolute",
+  top: "50%",
+  width: 44,
+  height: 44,
+  transform: "translateY(-50%)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  border: "none",
+  background: "transparent",
+  padding: 0,
+  cursor: "pointer",
+};
+
+const CAROUSEL_ARROW_DISC: React.CSSProperties = {
+  width: 30,
+  height: 30,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  border: `1px solid ${BORDER}`,
+  borderRadius: "50%",
+  background: CARD_WHITE,
+  color: ESPRESSO,
+};
+
+/** The look's photos, one per swipe, with dots. Pins are drawn on the photo they belong to. */
+function PhotoCarousel({
+  photos, alt, renderPins,
+}: {
+  photos: string[];
+  alt: string;
+  renderPins?: ((photoIndex: number) => React.ReactNode) | undefined;
+}) {
+  const scroller = React.useRef<HTMLDivElement>(null);
+  const [active, setActive] = React.useState(0);
+  const many = photos.length > 1;
+  const go = (index: number) => {
+    const el = scroller.current;
+    if (el) el.scrollTo({ left: index * el.clientWidth, behavior: "smooth" });
+  };
+  return (
+    <div>
+      <div style={{ position: "relative" }}>
+        <div
+          ref={scroller}
+          className="no-scrollbar"
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            if (el.clientWidth) setActive(Math.min(photos.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+          }}
+          style={{ display: "flex", overflowX: many ? "auto" : "hidden", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}
+        >
+          {photos.map((url, index) => (
+            <div
+              key={`${url}-${index}`}
+              style={{ position: "relative", flex: "0 0 100%", aspectRatio: "4 / 5", scrollSnapAlign: "start", background: NEUTRAL_FILL }}
+            >
+              <img
+                src={url}
+                alt={many ? `${alt}, photo ${index + 1} of ${photos.length}` : alt}
+                loading={index === 0 ? undefined : "lazy"}
+                style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+              />
+              {renderPins?.(index)}
+            </div>
+          ))}
+        </div>
+        {many && active > 0 && (
+          <button
+            type="button"
+            aria-label="Previous photo"
+            onClick={(event) => { event.stopPropagation(); go(active - 1); }}
+            style={{ ...CAROUSEL_ARROW, left: 4 }}
+          >
+            <span style={CAROUSEL_ARROW_DISC}><ChevronLeft size={18} aria-hidden="true" /></span>
+          </button>
+        )}
+        {many && active < photos.length - 1 && (
+          <button
+            type="button"
+            aria-label="Next photo"
+            onClick={(event) => { event.stopPropagation(); go(active + 1); }}
+            style={{ ...CAROUSEL_ARROW, right: 4 }}
+          >
+            <span style={CAROUSEL_ARROW_DISC}><ChevronRight size={18} aria-hidden="true" /></span>
+          </button>
+        )}
+      </div>
+      {many && (
+        <div
+          role="img"
+          aria-label={`Photo ${active + 1} of ${photos.length}`}
+          style={{ display: "flex", justifyContent: "center", gap: 6, paddingTop: 10 }}
+        >
+          {photos.map((url, index) => (
+            <span
+              key={`${url}-${index}`}
+              style={{ width: 6, height: 6, borderRadius: "50%", background: index === active ? ESPRESSO : BORDER }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -571,6 +751,7 @@ export default function LookTeaCard({
   reply,
   quote,
   share,
+  social,
   footer = null,
 }: LookTeaCardProps) {
   const [shopOpen, setShopOpen] = React.useState(false);
@@ -587,7 +768,7 @@ export default function LookTeaCard({
   const skin = normalizeSkin(post.skin_type);
   const handle = clean(post.username);
   const href = handle ? clean(authorHref) : null;
-  const photoUrl = clean(post.photo_urls?.[0]);
+  const photos = (post.photo_urls ?? []).map((url) => clean(url)).filter((url): url is string => !!url);
   const title = clean(post.title);
   const loved = clean(post.loved);
   const watchOut = clean(post.watch_out);
@@ -706,18 +887,15 @@ export default function LookTeaCard({
               <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>{plainLine}</div>
             )}
           </div>
-          <SaveIconButton saved={saved} onSave={onSave} />
+          {!social && <SaveIconButton saved={saved} onSave={onSave} />}
         </div>
 
-        {photoUrl && (
-          <div style={{ position: "relative", width: "100%", aspectRatio: "4 / 5", background: NEUTRAL_FILL }}>
-            <img
-              src={photoUrl}
-              alt={title ?? "Look Tea post"}
-              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-            />
-            {full && orderedItems.map((item) => {
-              if (item.pin_x === null || item.pin_y === null) return null;
+        {photos.length > 0 && (
+          <PhotoCarousel
+            photos={photos}
+            alt={title ?? "Look Tea post"}
+            renderPins={full ? (photoIndex) => orderedItems.map((item) => {
+              if (item.pin_x === null || item.pin_y === null || item.pin_photo !== photoIndex) return null;
               if (!Number.isFinite(item.pin_x) || !Number.isFinite(item.pin_y)) return null;
               return (
                 <button
@@ -766,9 +944,11 @@ export default function LookTeaCard({
                   </span>
                 </button>
               );
-            })}
-          </div>
+            }) : undefined}
+          />
         )}
+
+        {social && <SocialRow social={social} saved={saved} onSave={onSave} />}
 
         <div style={{ padding: 14 }}>
           {title && (

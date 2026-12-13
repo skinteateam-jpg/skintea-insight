@@ -1406,3 +1406,17 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   CLAUDE.md, owner 2026-12-13); candles and men's grooming items with no look use are out.
 - Result: Armani Beauty 258 rows, none with a NULL subcategory.
 - Deleted session_ids: none. Deleted rows: the 7 `products` ids above.
+
+### 2026-12-13 17:51:32 UTC — product_categories: three values added (false-lashes, lash-adhesive, makeup-tool)
+- Who: approved by the owner (Chi); run by a claude.ai chat session as an INSERT through Lovable `query_database`.
+  Recorded by a docs session on Chi's instruction; no SQL was run while recording it.
+- What: 3 rows added to `public.product_categories`, all level 2, all with `created_at` 2026-12-13 17:51:32 UTC:
+  - `false-lashes`: parent `eye-makeup`, `sort_order` 50
+  - `lash-adhesive`: parent `eye-makeup`, `sort_order` 60
+  - `makeup-tool`: parent `goods`, `sort_order` 10 (the first child category under `goods`)
+
+  These are the False Lashes / Lash Adhesive / Makeup Tool values the 2026-12-12 catalog rows already used before they
+  existed in `product_categories`.
+- Why: a category or subcategory value must exist before catalog rows use it (CATALOG PURPOSE, skintea-pipeline
+  CLAUDE.md, owner 2026-12-13).
+- Deleted session_ids: none. No rows deleted or modified.

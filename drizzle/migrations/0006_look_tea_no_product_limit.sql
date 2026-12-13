@@ -1,0 +1,2 @@
+ALTER TABLE public.product_post_items DROP CONSTRAINT IF EXISTS product_post_items_position_check;
+ALTER TABLE public.product_post_items ADD CONSTRAINT product_post_items_position_check CHECK ("position" >= 1);

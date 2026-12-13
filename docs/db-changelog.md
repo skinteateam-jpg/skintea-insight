@@ -1370,3 +1370,10 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   `position >= 1 AND position <= 30` (it was `<= 20`). There is no trigger or other count limit on the table.
 - Why: a full face needs more than the form's old limit of 12; the form now allows 30 (`LOOK_MAX_PRODUCTS`).
 - Deleted session_ids: none. No rows deleted or modified (highest existing position: 12).
+
+### 2026-12-13 — Look Tea: no product limit per look
+- Who: app session, through the migration tool (`drizzle/migrations/0006_look_tea_no_product_limit.sql`, idempotent).
+- What: CHECK `product_post_items_position_check` on `public.product_post_items` was dropped and re-added as
+  `position >= 1` only (it was `position >= 1 AND position <= 30`). `position` stays NOT NULL and UNIQUE per post.
+- Why: owner decision, a look has no maximum number of products; the form's limit (`LOOK_MAX_PRODUCTS`) was removed too.
+- Deleted session_ids: none. No rows deleted or modified.

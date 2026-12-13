@@ -140,13 +140,9 @@ describe("Add products in makeup order", () => {
   });
 });
 
-import { LOOK_MAX_PRODUCTS, brandsByProductCount, type CatalogRow as BrowseRow } from "@/lib/lookSlots";
+import { brandsByProductCount, type CatalogRow as BrowseRow } from "@/lib/lookSlots";
 
-describe("Add products: limit, browse and picked items", () => {
-  it("allows 30 products in one look", () => {
-    expect(LOOK_MAX_PRODUCTS).toBe(30);
-  });
-
+describe("Add products: browse and picked items", () => {
   it("orders a step's brands by how many products they have, shades and sizes counted once", () => {
     const row = (id: string, brand: string, family: string, shade: string | null): BrowseRow =>
       ({ id, name: `${family} ${shade ?? ""}`, brand, image_url: null, shade_name: shade, size_variant: null, product_family_name: family });

@@ -18,7 +18,7 @@ import { emptySplit, usePostVotes } from "@/lib/postVotes";
 import { toast } from "sonner";
 import { addLookItemsToShelf, undoShelfAdds } from "@/lib/shelfFromPost";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
-import { LOOK_INPUT, LOOK_MAX_PRODUCTS, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
+import { LOOK_INPUT, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
 import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, type LookDraftItem, type LookSlotKey } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
@@ -1472,7 +1472,6 @@ function ComposeSheet({
   const toggleLookPick = (pick: LookCandidate) => {
     setLookItems((prev) => {
       if (prev.some((item) => lookPickKey(item) === pick.key)) return prev.filter((item) => lookPickKey(item) !== pick.key);
-      if (prev.length >= LOOK_MAX_PRODUCTS) return prev;
       return [...prev, { id: crypto.randomUUID(), slot: pick.slot, product: pick.product, freeName: pick.freeName, shade: pick.shade, verdict: null, isPr: pick.isPr, pinX: null, pinY: null, pinPhoto: 0 }];
     });
   };
@@ -1964,7 +1963,6 @@ function ComposeSheet({
           onChange={updateLookItem}
           onRemove={removeLookItem}
           onAdd={(slot) => { setLookAddStart(slot ?? null); setStage("look-add"); }}
-          canAdd={lookItems.length < LOOK_MAX_PRODUCTS}
           hasPhotos={photos.length > 0}
         />
 

@@ -272,9 +272,6 @@ export function emptyLookSteps(items: { slot: string | null }[]): { key: LookSlo
   return LOOK_SLOTS.filter((slot) => REMINDER_SLOTS.includes(slot.key) && !used.has(slot.key)).map((slot) => ({ key: slot.key, label: slot.label }));
 }
 
-/** The most products one look can hold; `product_post_items.position` allows 1 to this number. */
-export const LOOK_MAX_PRODUCTS = 30;
-
 /**
  * The brands of a makeup step for browsing without typing: most products first (a product with many shades or sizes
  * counts once), then by name. Rows without a brand are left out; search still finds them. Pure.

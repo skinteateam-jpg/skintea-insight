@@ -1,7 +1,7 @@
 # Stage 2a: one shared post form
 
 ## What was confirmed by reading the code and data
-- `product_post_items.verdict` is NOT NULL today; its CHECK lists the five ratings and already lets null through once NOT NULL is dropped.
+- `product_post_items.verdict` is NOT NULL today; its CHECK lets null through once NOT NULL is dropped.
 - `product_posts` has no UPDATE policy, so a post's link owner cannot be changed after posting.
 - `profiles.skin_type` values are lowercase `oily, dry, combination, sensitive, normal` (`SKIN_TYPES` in `src/lib/opinionAggregate.ts`).
 - Backfill result for the 4 existing rows (all own posts, no link):
@@ -15,19 +15,15 @@
 
 Re-checked with the department rule: same result for all four.
 
-## Build steps
-1. Migration (below), then the changelog entry.
-2. Pure rules and their tests.
-3. `ComposeSheet`: remove the type picker, Skin Tea and Spill stages and their submit paths; the sheet opens on the shared form. `post_type` is always written as `'look-tea'` with a comment that it is an internal value, never shown.
-4. Form order: skin type line (only when the profile has none), quote preview, "Replying to", photos, link field + "This is mine / Someone else's", title, caption, "This is a tip" chip, products, hashtags.
-5. Rating step: optional ratings and the line "Only rate what you've used yourself." for someone else's link.
-6. Card and detail page: "Original on TikTok ›" under the title, opening in a new tab; unrated products show no rating.
-7. Checks: `bunx vitest run`, then the form at 390px with every write blocked (no post created).
+## Build order
+Migration and changelog entry; pure rules with tests; the form; rating step; card and detail page; then `bunx vitest run` and the form at 390px with every write blocked (no post created).
+
+Form order: skin type line (only when the profile has none), quote preview, "Replying to", photos, link field + "This is mine / Someone else's", title, caption, "This is a tip" chip, products, hashtags.
 
 ## Files
-- `src/routes/tea-products.tsx`: `ComposeSheet` rewrite as above; delete `TagPicker`, `VerdictPicker`, `StepBuilder`, the Loved / Watch out / When to use / How much fields and helpers nothing else uses; `ProductPostCard` untouched. Reads the link columns, writes the five new columns. Sheet title "Spill the tea", button "Post".
-- `src/components/LookComposerParts.tsx`: rating step and picked list accept "ratings optional"; an unrated product on someone else's link shows "Not rated" instead of the red "Pick a verdict"; helper text no longer says a product is required.
-- `src/components/LookTeaCard.tsx`: link line; `verdict` becomes nullable, rating shown only when set.
+- `src/routes/tea-products.tsx`: `ComposeSheet` opens on the shared form; type picker, Skin Tea and Spill stages and submit paths removed; `post_type` always `'look-tea'` with a comment that it is internal and never shown; delete `TagPicker`, `VerdictPicker`, `StepBuilder`, the Loved / Watch out / When to use / How much fields and helpers nothing else uses; `ProductPostCard` untouched. Reads the link columns, writes the five new columns. Sheet title "Spill the tea", button "Post".
+- `src/components/LookComposerParts.tsx`: for someone else's link the rating step shows "Only rate what you've used yourself." and ratings are optional; an unrated product shows "Not rated"; helper text no longer says a product is required. "Last time" reads the newest post that has products.
+- `src/components/LookTeaCard.tsx`: "Original on TikTok ›" under the title, new tab; `verdict` nullable, rating shown only when set.
 - `src/routes/tea-products.$postId.tsx`: reads the link columns.
 - `src/lib/lookSlots.ts`: `lookMissingRequirement` and `lookRatingMissing` updated (rules below).
 - `src/lib/shelfFromPost.ts`: pure `ratedShelfSources(items)` dropping unrated items.
@@ -120,14 +116,10 @@ Department tests: every entry of `KNOWN_PRODUCT_CATEGORIES`, every category name
 
 Link tests: every accepted host incl. `vm.tiktok.com`, `youtu.be`, `/shorts/`, `www.`/`m.`; tracking parameters removed, YouTube `v` kept; rejected: other hosts, look-alikes (`instagram.com.evil.com`, `notx.com`), bare homepage, non-URLs; someone else's X or Threads blocked, own allowed.
 
-## Unclear or conflicting, with what I will do unless you say otherwise
-1. Two meanings of "quote": the existing Quote tea (quoting a Skintea post) stays as is; kind `quote` means only someone else's link. A post can be both.
-2. Goods is not fully excluded today: its tool subcategories (brushes, sponges, tools) are pickable under Tools. They map to Tools & Brushes; all other Goods stay unpickable and, on older posts, count as Other.
-3. The unit test cannot read the live catalog, so it checks the category list kept in code; the AGENTS.md line covers a category added only in the database.
-4. "Last time" in Add products reads the newest post; once posts can have no products that tab would go empty. I will make it read the newest post that has products. This is the only touch to Add products.
-5. The product page's own review form also creates posts (no type, no kind). Not touched in 2a.
-6. The feed's tag chips filter on a tag the shared form does not set, so new posts show only under "All" (as Look Tea does today).
-7. A full-width "？" at the end is treated like "?".
+## Unclear or conflicting, with what I will do
+Already agreed: Quote tea stays separate from kind `quote`; "Last time" reads the newest post with products; the product page's review form is untouched; tag chips unchanged; "？" counts as "?". New with this revision:
+1. Goods is not fully excluded today: its tool subcategories (brushes, sponges, tools) are pickable under Tools. They map to Tools & Brushes; all other Goods stay unpickable and, on older posts, count as Other.
+2. The unit test cannot read the live catalog, so it checks the category list kept in code; the AGENTS.md line covers a category added only in the database.
 
 ## Optional ideas (not built unless asked)
 - Skin Profile still reads the quiz result saved in the browser, so a skin type picked in the form may not show there. One shared rule for the signed-in skin type would fix it.

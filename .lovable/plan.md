@@ -3,7 +3,6 @@
 ## What was confirmed by reading the code and data
 - `product_post_items.verdict` is NOT NULL today; its CHECK lets null through once NOT NULL is dropped.
 - `product_posts` has no UPDATE policy, so a post's link owner cannot be changed after posting.
-- `profiles.skin_type` values are lowercase `oily, dry, combination, sensitive, normal` (`SKIN_TYPES` in `src/lib/opinionAggregate.ts`).
 - Backfill result for the 4 existing rows (all own posts, no link):
 
 | Post | Products | Kind |
@@ -13,10 +12,10 @@
 | "Sunday breakfast makeup" (a3ec5634) | 5 Makeup, 1 Skincare, 1 typed under Brows (Makeup), 2 Goods | B1 |
 | "Just got it the girl Toner pad" (322c1725) | 1 Skincare | C1 |
 
-Re-checked with the department rule: same result for all four.
+Same result under the department rule.
 
 ## Build order
-Migration and changelog entry; pure rules with tests; the form; rating step; card and detail page; then `bunx vitest run` and the form at 390px with every write blocked (no post created).
+Migration and changelog; pure rules with tests; form; rating step; card and detail page; then `bunx vitest run` and the form at 390px with every write blocked (no post created).
 
 Form order: skin type line (only when the profile has none), quote preview, "Replying to", photos, link field + "This is mine / Someone else's", title, caption, "This is a tip" chip, products, hashtags.
 
@@ -36,8 +35,7 @@ Form order: skin type line (only when the profile has none), quote preview, "Rep
 - Posting needs: no upload in progress, a title, a supported link if the link field has text, an owner answer if there is a link, not (someone else's + X/Threads), and for own posts a rating on every product. No product and no photo are needed.
 - Link: host must be instagram.com, tiktok.com, vm.tiktok.com, youtube.com, youtu.be, x.com, twitter.com, threads.net or threads.com (`www.`, `m.`, `mobile.` prefixes accepted), with a path. Stored as `https://`, no fragment, all query parameters removed except YouTube's `v`. Anything else: "This link isn't supported yet".
 - Tip chip shows only for: no link owner "other", zero products, and neither trimmed title nor caption ends in "?". `is_tip` is saved true only when the chip is visible and on.
-- Skin type line: five chips; a tap saves to the profile, the line disappears and the new post carries that skin type.
-- Shelf: only rated products are passed on.
+- Skin type line: five chips (`oily, dry, combination, sensitive, normal`, the stored profile values); a tap saves to the profile and the line disappears.
 
 ## Migration `shared_post_form_2a` (idempotent)
 ```sql
@@ -101,7 +99,7 @@ UPDATE public.product_posts p SET kind = CASE
   ELSE 'D2' END
 WHERE p.kind IS NULL AND p.post_type = 'look-tea' AND p.link_owner IS NULL;
 ```
-Own posts need a verdict: enforced in the form (`lookMissingRequirement`) and by the trigger, which refuses an unrated product unless its post is someone else's link. Dropping NOT NULL may ask for your confirmation when it runs. The database checks that `quote` matches the link owner; B1/C1/C2 cannot be checked there because products are saved after the post.
+Own posts need a verdict: enforced in the form (`lookMissingRequirement`) and by the trigger, which refuses an unrated product unless its post is someone else's link. Dropping NOT NULL may ask for your confirmation. The database checks `quote` against the link owner; B1/C1/C2 cannot be checked there because products are saved after the post.
 
 ## `classifyPost` test cases
 Input: `{ linkOwner, products: [{ category, slot, verdict }], title, caption, isTip }`; written as an ordered rule list so C3, C4, B2, B3 and "C5 tried" slot in later.
@@ -110,11 +108,10 @@ Input: `{ linkOwner, products: [{ category, slot, verdict }], title, caption, is
 - own, no Makeup: 1 Skincare → C1; 1 Suncare → C1; Body alone → C1; Device alone → C1; unknown category alone → C1; Fragrance + Body → C2; Skincare + Suncare → C2; "?" title with 1 Skincare → C1
 - typed product: Skincare slot → C1; Brows slot → B1; Tools or Other slot → C1
 - no products: title "…?" → D1; caption "…?  " (trailing spaces) → D1; "?" in the middle only → D2; "?" + tip on → D1; tip on → C5; nothing → D2
-- ratings (incl. null, "Just got it") never change the result today
 
 Department tests: every entry of `KNOWN_PRODUCT_CATEGORIES`, every category named in `LOOK_SLOTS` and Hair must have a department other than Other (Goods: tool subcategories only), so a category added without a department fails the test; an unknown category → Other, never Makeup.
 
-Link tests: every accepted host incl. `vm.tiktok.com`, `youtu.be`, `/shorts/`, `www.`/`m.`; tracking parameters removed, YouTube `v` kept; rejected: other hosts, look-alikes (`instagram.com.evil.com`, `notx.com`), bare homepage, non-URLs; someone else's X or Threads blocked, own allowed.
+Link tests: every accepted host incl. `vm.tiktok.com`, `youtu.be`, `/shorts/`, `www.`/`m.`; tracking parameters removed, YouTube `v` kept; rejected: other hosts, look-alikes (`instagram.com.evil.com`, `notx.com`), bare homepage, non-URLs; someone else's X or Threads blocked.
 
 ## Unclear or conflicting, with what I will do
 Already agreed: Quote tea stays separate from kind `quote`; "Last time" reads the newest post with products; the product page's review form is untouched; tag chips unchanged; "？" counts as "?". New with this revision:
@@ -122,4 +119,4 @@ Already agreed: Quote tea stays separate from kind `quote`; "Last time" reads th
 2. The unit test cannot read the live catalog, so it checks the category list kept in code; the AGENTS.md line covers a category added only in the database.
 
 ## Optional ideas (not built unless asked)
-- Skin Profile still reads the quiz result saved in the browser, so a skin type picked in the form may not show there. One shared rule for the signed-in skin type would fix it.
+- Skin Profile reads the quiz result saved in the browser, so a skin type picked in the form may not show there; one shared rule would fix it.

@@ -1696,7 +1696,7 @@ export type Database = {
           product_id: string | null
           shade: string | null
           slot: string | null
-          verdict: string
+          verdict: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1713,7 +1713,7 @@ export type Database = {
           product_id?: string | null
           shade?: string | null
           slot?: string | null
-          verdict: string
+          verdict?: string | null
         }
         Update: {
           created_at?: string
@@ -1729,7 +1729,7 @@ export type Database = {
           product_id?: string | null
           shade?: string | null
           slot?: string | null
-          verdict?: string
+          verdict?: string | null
         }
         Relationships: [
           {
@@ -1758,6 +1758,11 @@ export type Database = {
           headline: string | null
           how_much: string | null
           id: string
+          is_tip: boolean
+          kind: string | null
+          link_owner: string | null
+          link_platform: string | null
+          link_url: string | null
           loved: string | null
           photo_urls: string[] | null
           post_type: string | null
@@ -1786,6 +1791,11 @@ export type Database = {
           headline?: string | null
           how_much?: string | null
           id?: string
+          is_tip?: boolean
+          kind?: string | null
+          link_owner?: string | null
+          link_platform?: string | null
+          link_url?: string | null
           loved?: string | null
           photo_urls?: string[] | null
           post_type?: string | null
@@ -1813,6 +1823,11 @@ export type Database = {
           headline?: string | null
           how_much?: string | null
           id?: string
+          is_tip?: boolean
+          kind?: string | null
+          link_owner?: string | null
+          link_platform?: string | null
+          link_url?: string | null
           loved?: string | null
           photo_urls?: string[] | null
           post_type?: string | null

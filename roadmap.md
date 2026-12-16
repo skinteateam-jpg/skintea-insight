@@ -18,3 +18,9 @@
 - [x] Share the cream text tile across cards and all look thumbnails.
 - [x] Keep no-photo related looks eligible; update the exact photo label.
 - [x] Run tests and read-only phone checks; verify and commit.
+
+## Shared post form stage 2a
+- [x] Migration: link, tip and kind columns; optional rating only on someone else's link; kind backfill.
+- [x] Pure rules with tests: departments, classifyPost, link parsing, posting requirements, shelf filter.
+- [x] One form: link, owner question, tip chip, skin type line; card link line.
+- [x] Phone checks without writes, validation and commit.

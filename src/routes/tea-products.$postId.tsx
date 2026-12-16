@@ -277,6 +277,8 @@ function PostDetailPage() {
             tag: post.tag,
             hashtags: post.hashtags,
             created_at: post.createdAt,
+            link_url: post.linkUrl,
+            link_platform: post.linkPlatform,
           }}
           items={items}
           authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}

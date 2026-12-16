@@ -20,6 +20,7 @@ import {
 } from "@/components/TalkPostCard";
 import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots";
 import { reboughtPositions } from "@/lib/shelfFromPost";
+import { LINK_PLATFORMS, PLATFORM_LABEL, type LinkPlatform } from "@/lib/postLink";
 import { supabase } from "@/integrations/supabase/client";
 
 export const LOOK_ITEM_COLS =
@@ -44,6 +45,9 @@ export type LookTeaPost = {
   tag: string | null;
   hashtags: string[] | null;
   created_at: string;
+  /** The one optional link on the post (cleaned) and its platform; both null when there is none. */
+  link_url?: string | null;
+  link_platform?: string | null;
 };
 
 export type LookTeaProduct = {
@@ -63,7 +67,8 @@ export type LookTeaItem = {
   product_id: string | null;
   free_name: string | null;
   shade: string | null;
-  verdict: LookTeaVerdict;
+  /** null only for a product left unrated on someone else's link. */
+  verdict: LookTeaVerdict | null;
   how_long: LookHowLong | null;
   is_pr: boolean;
   pin_x: number | null;
@@ -117,7 +122,7 @@ function clean(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
-function verdictColor(verdict: LookTeaVerdict): string {
+function verdictColor(verdict: LookTeaVerdict | null): string {
   if (verdict === "Wouldn't repurchase") return CRIMSON;
   if (verdict === "Repurchased") return ESPRESSO;
   return CAPTION;
@@ -125,6 +130,25 @@ function verdictColor(verdict: LookTeaVerdict): string {
 
 function stop(event: React.MouseEvent) {
   event.stopPropagation();
+}
+
+/** "Original on TikTok ›": the post's one link, opened in a new tab. Renders nothing without a stored https link and a known platform. */
+function OriginalLink({ url, platform, padding }: { url: string | null | undefined; platform: string | null | undefined; padding: string }) {
+  const href = clean(url);
+  if (!href || !href.startsWith("https://") || !(LINK_PLATFORMS as readonly string[]).includes(platform ?? "")) return null;
+  return (
+    <div style={{ padding }}>
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={stop}
+        style={{ display: "inline-flex", alignItems: "center", minHeight: 44, margin: "-12px 0", color: CAPTION, fontSize: 13, textDecoration: "underline", textUnderlineOffset: 3 }}
+      >
+        Original on {PLATFORM_LABEL[platform as LinkPlatform]} ›
+      </a>
+    </div>
+  );
 }
 
 function SaveIconButton({ saved, onSave }: { saved: boolean; onSave: () => void }) {
@@ -401,7 +425,7 @@ function FeedProductStrip({ items }: { items: LookTeaItem[] }) {
               textAlign: "center",
             }}
           >
-            {item.verdict}{item.how_long ? ` · ${item.how_long}` : ""}
+            {[item.verdict, item.how_long].filter(Boolean).join(" · ")}
           </span>
         );
         const content = (
@@ -528,8 +552,8 @@ function ProductsDropdown({
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
                       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, marginTop: 3, color: CAPTION, fontSize: 12 }}>
-                        {shade && <><span>{shade}</span><span aria-hidden="true">·</span></>}
-                        <span style={{ border: `1px solid ${verdictColor(item.verdict)}`, borderRadius: 999, padding: "1px 6px", color: verdictColor(item.verdict), fontSize: 11, fontWeight: 500, lineHeight: 1.4 }}>{item.verdict}{item.how_long ? ` · ${item.how_long}` : ""}</span>
+                        {shade && <><span>{shade}</span>{(item.verdict || item.how_long || item.is_pr) && <span aria-hidden="true">·</span>}</>}
+                        {(item.verdict || item.how_long) && <span style={{ border: `1px solid ${verdictColor(item.verdict)}`, borderRadius: 999, padding: "1px 6px", color: verdictColor(item.verdict), fontSize: 11, fontWeight: 500, lineHeight: 1.4 }}>{[item.verdict, item.how_long].filter(Boolean).join(" · ")}</span>}
                         {item.is_pr && <span style={PR_CHIP}>{rebought.has(item.position) ? "PR → Bought it again" : "PR"}</span>}
                       </div>
                     </div>
@@ -616,6 +640,7 @@ export default function LookTeaCard({
   const href = handle ? clean(authorHref) : null;
   const photos = (post.photo_urls ?? []).map((url) => clean(url)).filter((url): url is string => !!url);
   const title = clean(post.title);
+  const hasLink = !!clean(post.link_url) && !!clean(post.link_platform);
   const loved = clean(post.loved);
   const watchOut = clean(post.watch_out);
   const body = clean(post.body);
@@ -739,8 +764,10 @@ export default function LookTeaCard({
           {!social && <SaveIconButton saved={saved} onSave={onSave} />}
         </div>
 
-        {photos.length > 0 && title && <h2 style={{ margin: 0, padding: "0 14px 12px", color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: full ? 20 : 18, fontWeight: 500, lineHeight: 1.35, overflowWrap: "anywhere" }}>{title}</h2>}
+        {photos.length > 0 && title && <h2 style={{ margin: 0, padding: hasLink ? "0 14px 6px" : "0 14px 12px", color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: full ? 20 : 18, fontWeight: 500, lineHeight: 1.35, overflowWrap: "anywhere" }}>{title}</h2>}
+        {photos.length > 0 && <OriginalLink url={post.link_url} platform={post.link_platform} padding="0 14px 12px" />}
         {photos.length === 0 && <div style={{ aspectRatio: "4 / 5" }}><LookTextTile title={title} fontSize={full ? 24 : 22} heading /></div>}
+        {photos.length === 0 && <OriginalLink url={post.link_url} platform={post.link_platform} padding="12px 14px 0" />}
         {photos.length > 0 && (
           <PhotoCarousel
             photos={photos}

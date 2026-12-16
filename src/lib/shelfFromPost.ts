@@ -51,6 +51,11 @@ export function reboughtPositions(
   );
 }
 
+/** Only rated products go to the shelf: an unrated product on someone else's link was not said to be used. Pure. */
+export function ratedShelfSources(items: (Omit<LookShelfSource, "verdict"> & { verdict: string | null })[]): LookShelfSource[] {
+  return items.flatMap((item) => (item.verdict ? [{ ...item, verdict: item.verdict }] : []));
+}
+
 /** Which of a post's items become new shelf rows, given what is already on the shelf. Pure. */
 export function planShelfRows(items: LookShelfSource[], existing: ExistingShelfRow[]): PlannedShelfRow[] {
   const seen = new Set(existing.map((row) => shelfKey(row.product_id, row.product_name, row.shade)));

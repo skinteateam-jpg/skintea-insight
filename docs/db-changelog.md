@@ -1426,3 +1426,16 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - `product_post_items_verdict_check` widened with `Just got it`; added nullable `how_long` with five allowed values (First try, 2 weeks, 1 month, 3+ months, Used it up).
 - Existing rows and slots unchanged; no backfill or test posts. Access rules unchanged.
 - Migration: `drizzle/migrations/0007_look_tea_just_got_it_how_long.sql`.
+
+### 2026-12-16 — Shared post form stage 2a: link, tip, kind, optional rating on someone else's link
+- Founder approved the plan; applied through the migration tool.
+- `product_posts`: added `link_url`, `link_platform` (instagram, tiktok, youtube, x, threads), `link_owner` (mine, other),
+  `is_tip` (boolean, default false), `kind` (quote, B1, C1, C2, C5, D1, D2; nullable). CHECKs: link fields are all set or
+  all empty and the address is https; someone else's X or Threads link is refused; kind `quote` matches `link_owner`
+  'other'; a tip cannot be someone else's link.
+- `product_post_items.verdict`: NOT NULL dropped. New trigger `product_post_items_verdict_rule`
+  (`enforce_item_verdict_rule()`) refuses a null verdict unless the post's `link_owner` is 'other'.
+- Backfill of `kind` on the 4 existing posts (asked for by the founder): `ad35e901` B1, `68062f8d` B1, `a3ec5634` B1,
+  `322c1725` C1. No other column on those rows changed. No rows deleted, no test posts.
+- Access rules unchanged.
+- Migration: `drizzle/migrations/0008_shared_post_form_2a.sql`.

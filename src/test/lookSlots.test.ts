@@ -86,7 +86,14 @@ describe("look slots", () => {
     expect(lookMissingRequirement({ ...ok, photoCount: 0 })).toBeNull();
     expect(lookMissingRequirement({ ...ok, photoCount: 0, uploading: true })).toBe("Wait for your photo to finish uploading");
     expect(lookMissingRequirement({ ...ok, title: " " })).toBe("Add a title");
-    expect(lookMissingRequirement({ ...ok, items: [] })).toBe("Add at least one product");
+    // Products are optional since the shared post form (2026-12-16).
+    expect(lookMissingRequirement({ ...ok, items: [] })).toBeNull();
+    expect(lookMissingRequirement({ ...ok, items: [], photoCount: 0 })).toBeNull();
+    expect(lookMissingRequirement({ ...ok, linkProblem: "This link isn't supported yet" })).toBe("This link isn't supported yet");
+    expect(lookMissingRequirement({ ...ok, title: "", linkProblem: "This link isn't supported yet" })).toBe("Add a title");
+    // Someone else's link: ratings are optional. Own posts still need every rating.
+    expect(lookMissingRequirement({ ...ok, ratingsOptional: true, items: [{ name: "Pocket Blush", verdict: null }] })).toBeNull();
+    expect(lookMissingRequirement({ ...ok, ratingsOptional: false, items: [{ name: "Pocket Blush", verdict: null }] })).toBe("Pick a verdict for Pocket Blush");
     expect(lookMissingRequirement({ ...ok, items: [{ name: "Pocket Blush", verdict: null }] })).toBe("Pick a verdict for Pocket Blush");
   });
 
@@ -145,6 +152,8 @@ describe("look slots", () => {
     expect(lookRatingMissing([])).toBe("Pick at least one product");
     expect(lookRatingMissing([{ name: "Pocket Blush", verdict: "Repurchased" }, { name: "Lip Tint", verdict: null }])).toBe("Pick a verdict for Lip Tint");
     expect(lookRatingMissing([{ name: "Pocket Blush", verdict: "Repurchased" }])).toBeNull();
+    expect(lookRatingMissing([{ name: "Lip Tint", verdict: null }], true)).toBeNull();
+    expect(lookRatingMissing([], true)).toBe("Pick at least one product");
   });
 });
 

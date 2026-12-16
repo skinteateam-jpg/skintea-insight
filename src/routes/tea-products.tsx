@@ -4,7 +4,7 @@ import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
-import { X, Plus, Search } from "lucide-react";
+import { X, Plus } from "lucide-react";
 import TalkPostCard, {
   BORDER, CAPTION, CARD_BORDER, CRIMSON, DISABLED, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE,
   TalkProductModule, TalkRoutineSteps,
@@ -16,7 +16,10 @@ import TalkQuoteBox from "@/components/TalkQuoteBox";
 import { useQuotedPosts } from "@/lib/talkQuotes";
 import { emptySplit, usePostVotes } from "@/lib/postVotes";
 import { toast } from "sonner";
-import { addLookItemsToShelf, undoShelfAdds } from "@/lib/shelfFromPost";
+import { addLookItemsToShelf, ratedShelfSources, undoShelfAdds } from "@/lib/shelfFromPost";
+import { classifyPost, showTipChip, type LinkOwner } from "@/lib/postKind";
+import { linkProblem, parsePostLink, LINK_OTHER_X_THREADS, LINK_UNSUPPORTED, PLATFORM_LABEL } from "@/lib/postLink";
+import { SKIN_TYPES } from "@/lib/opinionAggregate";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
 import { LOOK_INPUT, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
 import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, type LookDraftItem, type LookSlotKey } from "@/lib/lookSlots";
@@ -85,7 +88,7 @@ const POST_TYPE_LABEL: Record<PostType, string> = {
 
 /* The same four verdicts the product page's Post tea form offers, so one vocabulary fills
    product_posts.verdict wherever a post is written. "Wouldn't repurchase" is the negative one. */
-import { PRODUCT_VERDICTS, NEGATIVE_VERDICTS, isCountedVerdict } from "@/lib/lookVerdicts";
+import { NEGATIVE_VERDICTS, isCountedVerdict } from "@/lib/lookVerdicts";
 
 export function verdictStamp(verdict: string | null | undefined): { label: string; tone: "positive" | "negative" } | null {
   const v = (verdict ?? "").trim();
@@ -112,6 +115,9 @@ export type ProductPost = {
   authorAvatarUrl: string | null;
   /** Quote tea: the Product Talk post this one quotes, or null. */
   quotedPostId: string | null;
+  /** The one optional link on the post, already cleaned, and its platform. */
+  linkUrl: string | null;
+  linkPlatform: string | null;
   /** The author's own skin type, read from their profile at post time. null when unknown. */
   skinType: string | null;
   headline: string | null;
@@ -133,7 +139,7 @@ export type ProductPost = {
 };
 
 export const PRODUCT_POST_COLS =
-  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, products(id, name, brand, image_url)";
+  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, products(id, name, brand, image_url)";
 
 export function mapProductPost(row: any): ProductPost {
   const p = row?.products ?? null;
@@ -145,6 +151,8 @@ export function mapProductPost(row: any): ProductPost {
     authorUsername: row.username ?? null,
     authorAvatarUrl: row.avatar_url ?? null,
     quotedPostId: row.quoted_post_id ?? null,
+    linkUrl: row.link_url ?? null,
+    linkPlatform: row.link_platform ?? null,
     skinType: row.skin_type ?? null,
     headline: row.headline ?? null,
     title: row.title ?? null,
@@ -167,19 +175,8 @@ export function mapProductPost(row: any): ProductPost {
   };
 }
 
-type ComposeStage = "type" | "skin-tea" | "look-tea" | "look-add" | "look-rate" | "spill";
-type SkinTeaMode = "single" | "routine";
-
-type ComposeStep = {
-  id: string;
-  label: string;
-  product: string;
-};
-
-const SKIN_STEPS = [
-  "Cleanse", "Tone", "Serum", "Moisturize", "SPF",
-  "Eye Cream", "Spot Treatment", "Face Oil", "Exfoliate", "Mask",
-];
+// The one shared post form and its two product steps (2026-12-16). There is no type picker.
+type ComposeStage = "look-tea" | "look-add" | "look-rate";
 
 /* Compose-time detail fields are the poster's own words. Nothing is pre-filled:
    usage guidance the poster did not write would ship as their claim. */
@@ -193,10 +190,6 @@ const PROMPTS = [
   "Drugstore dupe that beat the luxury original?",
   "What's currently sitting on your shelf collecting dust?",
 ];
-
-/* Tags a poster can pick, mirroring the filter bar so a chosen tag is always
-   reachable there. "all" is a filter, not a tag. */
-const COMPOSE_TAGS = TAGS.filter((t): t is { key: TagKey; label: string } => t.key !== "all");
 
 /* ---------- Photo uploads ----------
    Photos upload to post-photos under the signed-in user's own folder. Object URLs are
@@ -212,7 +205,7 @@ export type ViewerProfile = {
   skinType: string | null;
 };
 
-function useViewerProfile(): { viewer: ViewerProfile | null; loaded: boolean } {
+function useViewerProfile(): { viewer: ViewerProfile | null; loaded: boolean; setViewerSkinType: (skinType: string) => void } {
   const [viewer, setViewer] = React.useState<ViewerProfile | null>(null);
   const [loaded, setLoaded] = React.useState(false);
 
@@ -248,58 +241,11 @@ function useViewerProfile(): { viewer: ViewerProfile | null; loaded: boolean } {
     return () => { cancelled = true; sub.subscription.unsubscribe(); };
   }, []);
 
-  return { viewer, loaded };
+  const setViewerSkinType = React.useCallback((skinType: string) => {
+    setViewer((current) => (current ? { ...current, skinType } : current));
+  }, []);
+  return { viewer, loaded, setViewerSkinType };
 }
-
-/* ---------- Product search — the real catalog, never a hard-coded list ---------- */
-
-type ProductSearchState = { results: TaggedProduct[]; status: "idle" | "searching" | "done" };
-
-function useProductSearch(term: string): ProductSearchState {
-  const [results, setResults] = React.useState<TaggedProduct[]>([]);
-  const [status, setStatus] = React.useState<ProductSearchState["status"]>("idle");
-
-  React.useEffect(() => {
-    // Commas and brackets are PostgREST filter syntax, so they never reach `.or`.
-    const query = term.trim().replace(/[,()]/g, " ").trim();
-    if (query.length < 2) {
-      setResults([]);
-      setStatus("idle");
-      return;
-    }
-    setStatus("searching");
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      const { data, error } = await supabase
-        .from("products")
-        .select("id, name, brand, image_url, shade_name")
-        .eq("is_active", true)
-        .or(`name.ilike.%${query}%,brand.ilike.%${query}%`)
-        .limit(10);
-      if (cancelled) return;
-      if (error) {
-        console.error("Product search failed", error);
-        setResults([]);
-        setStatus("done");
-        return;
-      }
-      const rows = (data ?? []) as { id: string; name: string; brand: string | null; image_url: string | null; shade_name: string | null }[];
-      setResults(rows.map((p) => ({
-        id: p.id,
-        name: p.name,
-        brand: p.brand ?? "",
-        image: p.image_url ?? undefined,
-        shadeName: p.shade_name,
-      })));
-      setStatus("done");
-    }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [term]);
-
-  return { results, status };
-}
-
-/* ---------- Feed ---------- */
 
 function useProductPosts() {
   const [posts, setPosts] = React.useState<ProductPost[]>([]);
@@ -356,7 +302,7 @@ function useProductPosts() {
 export function TeaProductsContent({ embedded = false }: { embedded?: boolean } = {}) {
   const [activeTag, setActiveTag] = React.useState<TagKey | "all">("all");
   const { posts, itemsByPost, loading, failed, reload, setPosts } = useProductPosts();
-  const { viewer } = useViewerProfile();
+  const { viewer, setViewerSkinType } = useViewerProfile();
   const navigate = useNavigate();
   const [composeOpen, setComposeOpen] = React.useState(false);
   const [composePrompt, setComposePrompt] = React.useState<string | undefined>();
@@ -596,6 +542,8 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
                         tag: post.tag,
                         hashtags: post.hashtags,
                         created_at: post.createdAt,
+                        link_url: post.linkUrl,
+                        link_platform: post.linkPlatform,
                       }}
                       items={items}
                       authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}
@@ -686,6 +634,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
           promptContext={composePrompt}
           quotedPostId={quoteTarget}
           viewer={viewer}
+          onSkinTypeSaved={setViewerSkinType}
           onPosted={() => { setComposeOpen(false); void reload(); setActiveTag("all"); }}
         />
       )}
@@ -807,245 +756,9 @@ const INPUT_STYLE: React.CSSProperties = {
   fontFamily: SANS, boxSizing: "border-box", minHeight: 44,
 };
 
-function HashtagBlock({
-  hashtags, setHashtags, hashtagInput, setHashtagInput,
-}: {
-  hashtags: string[];
-  setHashtags: React.Dispatch<React.SetStateAction<string[]>>;
-  hashtagInput: string;
-  setHashtagInput: React.Dispatch<React.SetStateAction<string>>;
-}) {
-  const addHashtag = () => {
-    const tag = hashtagInput.trim().replace(/^#/, "");
-    if (tag && !hashtags.includes(`#${tag}`)) {
-      setHashtags((prev) => [...prev, `#${tag}`]);
-    }
-    setHashtagInput("");
-  };
-  return (
-    <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
-        {hashtags.map((tag) => (
-          <div key={tag} style={{ display: "flex", alignItems: "center", gap: 4, background: WARM_WHITE, border: CARD_BORDER, borderRadius: 999, padding: "3px 9px" }}>
-            <span style={{ fontSize: 13, color: ESPRESSO }}>{tag}</span>
-            <button
-              type="button"
-              onClick={() => setHashtags((prev) => prev.filter((t) => t !== tag))}
-              aria-label={`Remove ${tag}`}
-              style={{ background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", minWidth: 44, minHeight: 44, padding: 0 }}
-            >
-              <X size={12} color={CAPTION} />
-            </button>
-          </div>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
-        <input
-          value={hashtagInput}
-          onChange={(e) => setHashtagInput(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addHashtag(); } }}
-          placeholder="add hashtag"
-          style={{ ...INPUT_STYLE, flex: 1, borderRadius: 999 }}
-        />
-        <button
-          type="button"
-          onClick={addHashtag}
-          style={{ background: NEUTRAL_FILL, border: "none", borderRadius: 999, minHeight: 44, padding: "0 16px", fontSize: 13, color: ESPRESSO, cursor: "pointer", fontFamily: SANS }}
-        >
-          Add
-        </button>
-      </div>
-    </>
-  );
-}
-
-function TextHashtagBlock({
-  text, setText, hashtags, setHashtags, hashtagInput, setHashtagInput, placeholder,
-}: {
-  text: string;
-  setText: React.Dispatch<React.SetStateAction<string>>;
-  hashtags: string[];
-  setHashtags: React.Dispatch<React.SetStateAction<string[]>>;
-  hashtagInput: string;
-  setHashtagInput: React.Dispatch<React.SetStateAction<string>>;
-  placeholder: string;
-}) {
-  return (
-    <>
-      <div style={FIELD_LABEL}>Your take</div>
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={placeholder}
-        style={{ ...INPUT_STYLE, minHeight: 96, resize: "none", lineHeight: 1.6, marginBottom: 8 }}
-      />
-      <HashtagBlock hashtags={hashtags} setHashtags={setHashtags} hashtagInput={hashtagInput} setHashtagInput={setHashtagInput} />
-    </>
-  );
-}
-
-function ProductSearch({
-  search, setSearch, searchResults, searchStatus, onSelect, onAddByName,
-}: {
-  search: string;
-  setSearch: React.Dispatch<React.SetStateAction<string>>;
-  searchResults: TaggedProduct[];
-  searchStatus: ProductSearchState["status"];
-  onSelect: (p: TaggedProduct) => void;
-  onAddByName?: (name: string) => void;
-}) {
-  return (
-    <div>
-      <div style={{ position: "relative" }}>
-        <Search size={15} style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: CAPTION }} />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="search products"
-          style={{ ...INPUT_STYLE, borderRadius: 999, paddingLeft: 36 }}
-        />
-      </div>
-      {/* "Nothing found" is only said once a search has actually finished. */}
-      {searchStatus === "done" && searchResults.length === 0 && (
-        <div style={{ marginTop: 6, fontSize: 13, color: CAPTION, padding: "0 4px" }}>
-          No products match that search.
-          {onAddByName && search.trim() && (
-            <button
-              type="button"
-              onClick={() => onAddByName(search.trim())}
-              style={{ display: "block", width: "100%", marginTop: 8, minHeight: 44, background: "#fff", color: ESPRESSO, border: CARD_BORDER, borderRadius: 10, padding: "10px 12px", textAlign: "left", fontSize: 13, cursor: "pointer", fontFamily: SANS }}
-            >
-              Add by name: {search.trim()}
-              <span style={{ display: "block", color: CAPTION, marginTop: 3 }}>Not on Skintea yet</span>
-            </button>
-          )}
-        </div>
-      )}
-      {searchResults.length > 0 && (
-        <div style={{ marginTop: 6, background: "#fff", border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
-          {searchResults.map((p) => (
-            <button
-              type="button"
-              key={p.id}
-              onClick={() => onSelect(p)}
-              style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", minHeight: 44, background: "none", border: "none", borderBottom: CARD_BORDER, cursor: "pointer", fontFamily: SANS }}
-            >
-              {p.image && <img src={p.image} alt="" style={{ width: 32, height: 32, borderRadius: 6, objectFit: "cover", flexShrink: 0 }} />}
-              <div style={{ flex: 1, textAlign: "left", minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 500, color: ESPRESSO }}>{p.name}</div>
-                <div style={{ fontSize: 13, color: CAPTION }}>{p.brand}</div>
-              </div>
-              <Plus size={15} color={CAPTION} />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function HotPickSelected({
-  hotPick, setHotPick, search, setSearch, searchResults, searchStatus, onSelect,
-}: {
-  hotPick: TaggedProduct | null;
-  setHotPick: React.Dispatch<React.SetStateAction<TaggedProduct | null>>;
-  search: string;
-  setSearch: React.Dispatch<React.SetStateAction<string>>;
-  searchResults: TaggedProduct[];
-  searchStatus: ProductSearchState["status"];
-  onSelect: (p: TaggedProduct) => void;
-}) {
-  return hotPick ? (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#fff", border: CARD_BORDER, borderRadius: 10, padding: "10px 12px", marginBottom: 14 }}>
-      {hotPick.image && <img src={hotPick.image} alt="" style={{ width: 38, height: 38, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} />}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 500, color: ESPRESSO }}>{hotPick.name}</div>
-        <div style={{ fontSize: 13, color: CAPTION }}>{hotPick.brand}</div>
-      </div>
-      <button type="button" onClick={() => setHotPick(null)} aria-label="Remove product" style={{ background: "none", border: "none", cursor: "pointer", minWidth: 44, minHeight: 44 }}>
-        <X size={16} color={CAPTION} />
-      </button>
-    </div>
-  ) : (
-    <div style={{ marginBottom: 14 }}>
-      <ProductSearch search={search} setSearch={setSearch} searchResults={searchResults} searchStatus={searchStatus} onSelect={onSelect} />
-    </div>
-  );
-}
-
 /* The tag the post is filed under is the one the poster picks here — the feed's
    tag bar files it nowhere else. Picking none is allowed; the post then only
    shows under "All". */
-function TagPicker({
-  tag, setTag,
-}: {
-  tag: TagKey | null;
-  setTag: React.Dispatch<React.SetStateAction<TagKey | null>>;
-}) {
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={FIELD_LABEL}>Tag — optional</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {COMPOSE_TAGS.map((t) => {
-          const on = tag === t.key;
-          return (
-            <button
-              type="button"
-              key={t.key}
-              onClick={() => setTag(on ? null : t.key)}
-              style={{
-                fontSize: 13, minHeight: 44, padding: "0 14px", borderRadius: 999, cursor: "pointer",
-                fontFamily: SANS,
-                background: on ? ESPRESSO : "#fff",
-                color: on ? WARM_WHITE : ESPRESSO,
-                border: `1px solid ${on ? ESPRESSO : BORDER}`,
-              }}
-            >
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function VerdictPicker({
-  verdict, setVerdict,
-}: {
-  verdict: string | null;
-  setVerdict: React.Dispatch<React.SetStateAction<string | null>>;
-}) {
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={FIELD_LABEL}>Your verdict — optional</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {PRODUCT_VERDICTS.map((v) => {
-          const on = verdict === v;
-          const negative = NEGATIVE_VERDICTS.has(v);
-          const tone = negative ? CRIMSON : ESPRESSO;
-          return (
-            <button
-              type="button"
-              key={v}
-              onClick={() => setVerdict(on ? null : v)}
-              style={{
-                fontSize: 13, minHeight: 44, padding: "0 14px", borderRadius: 999, cursor: "pointer",
-                fontFamily: SANS,
-                background: on ? tone : "#fff",
-                color: on ? WARM_WHITE : tone,
-                border: `1px solid ${on ? tone : BORDER}`,
-              }}
-            >
-              {v}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 type ComposePhoto = {
   id: string;
   previewUrl: string;
@@ -1167,127 +880,6 @@ function PhotoUploadField({
   );
 }
 
-function PrToggle({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={value}
-      onClick={() => onChange(!value)}
-      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", minHeight: 44, padding: "8px 0", background: "none", border: "none", color: ESPRESSO, fontSize: 13, cursor: "pointer", fontFamily: SANS }}
-    >
-      <span>PR / gifted</span>
-      <span aria-hidden="true" style={{ width: 40, height: 24, borderRadius: 999, padding: 3, background: value ? ESPRESSO : BORDER, boxSizing: "border-box" }}>
-        <span style={{ display: "block", width: 18, height: 18, borderRadius: "50%", background: WARM_WHITE, transform: value ? "translateX(16px)" : "translateX(0)" }} />
-      </span>
-    </button>
-  );
-}
-
-function LovedField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={FIELD_LABEL}>Loved — optional</div>
-      <textarea
-        value={value}
-        maxLength={280}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="What actually worked"
-        style={{ ...INPUT_STYLE, minHeight: 88, resize: "vertical", lineHeight: 1.6 }}
-      />
-    </div>
-  );
-}
-
-function WatchOutField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={{ ...FIELD_LABEL, color: CRIMSON }}>Watch out — optional</div>
-      <textarea
-        value={value}
-        maxLength={280}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="What didn't, or who it won't suit"
-        style={{ ...INPUT_STYLE, minHeight: 88, resize: "vertical", lineHeight: 1.6 }}
-      />
-    </div>
-  );
-}
-
-function StepBuilder({
-  steps, setSteps, showStepPicker, setShowStepPicker,
-}: {
-  steps: ComposeStep[];
-  setSteps: React.Dispatch<React.SetStateAction<ComposeStep[]>>;
-  showStepPicker: boolean;
-  setShowStepPicker: React.Dispatch<React.SetStateAction<boolean>>;
-}) {
-  const addStep = (label: string) => {
-    setSteps((prev) => [...prev, { id: Math.random().toString(36).slice(2), label, product: "" }]);
-    setShowStepPicker(false);
-  };
-  const updateStepProduct = (id: string, value: string) => {
-    setSteps((prev) => prev.map((s) => (s.id === id ? { ...s, product: value } : s)));
-  };
-  const removeStep = (id: string) => setSteps((prev) => prev.filter((s) => s.id !== id));
-  const available = SKIN_STEPS.filter((s) => !steps.find((st) => st.label === s));
-
-  return (
-    <div style={{ marginBottom: 14 }}>
-      {steps.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 7, marginBottom: 10 }}>
-          {steps.map((step, i) => (
-            <div key={step.id} style={{ display: "flex", alignItems: "center", gap: 9, background: "#fff", border: CARD_BORDER, borderRadius: 10, padding: "9px 11px" }}>
-              <div style={{ width: 26, height: 26, borderRadius: "50%", border: `1px solid ${ESPRESSO}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: ESPRESSO, flexShrink: 0 }}>{i + 1}</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, color: CAPTION, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 2 }}>{step.label}</div>
-                <input
-                  value={step.product}
-                  onChange={(e) => updateStepProduct(step.id, e.target.value)}
-                  placeholder="product name"
-                  style={{ fontSize: 13, color: ESPRESSO, background: "none", border: "none", width: "100%", outline: "none", fontFamily: SANS }}
-                />
-              </div>
-              <button type="button" onClick={() => removeStep(step.id)} aria-label={`Remove ${step.label}`} style={{ background: "none", border: "none", cursor: "pointer", minWidth: 44, minHeight: 44 }}>
-                <X size={14} color={CAPTION} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {!showStepPicker ? (
-        <button
-          type="button"
-          onClick={() => setShowStepPicker(true)}
-          style={{ display: "flex", alignItems: "center", gap: 6, background: NEUTRAL_FILL, border: "none", borderRadius: 999, minHeight: 44, padding: "0 16px", fontSize: 13, color: ESPRESSO, cursor: "pointer", fontFamily: SANS }}
-        >
-          <Plus size={14} color={ESPRESSO} /> Add step
-        </button>
-      ) : (
-        <div style={{ background: "#fff", border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
-          {available.map((s) => (
-            <button
-              type="button"
-              key={s}
-              onClick={() => addStep(s)}
-              style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "0 12px", minHeight: 44, background: "none", border: "none", borderBottom: CARD_BORDER, cursor: "pointer", fontFamily: SANS }}
-            >
-              <span style={{ fontSize: 13, color: ESPRESSO }}>{s}</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setShowStepPicker(false)}
-            style={{ width: "100%", minHeight: 44, fontSize: 13, color: CAPTION, background: "none", border: "none", cursor: "pointer", fontFamily: SANS }}
-          >
-            Cancel
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* A member without a username posts without a name. The composer says so before they post and points at the
    place a username is set; it never blocks posting. */
 function UsernamePrompt({ warnDraft = false }: { warnDraft?: boolean }) {
@@ -1303,7 +895,7 @@ function UsernamePrompt({ warnDraft = false }: { warnDraft?: boolean }) {
 }
 
 function ComposeSheet({
-  open, onOpenChange, promptContext, quotedPostId = null, viewer, onPosted,
+  open, onOpenChange, promptContext, quotedPostId = null, viewer, onSkinTypeSaved, onPosted,
 }: {
   open: boolean;
   onOpenChange: (b: boolean) => void;
@@ -1311,6 +903,8 @@ function ComposeSheet({
   /** Quote tea: the post this new post quotes. Written to quoted_post_id; the database checks it exists. */
   quotedPostId?: string | null;
   viewer: ViewerProfile;
+  /** The form saved a skin type to the viewer's profile. */
+  onSkinTypeSaved: (skinType: string) => void;
   onPosted: () => void;
 }) {
   const { quoted: quotedMap, loaded: quotedLoaded } = useQuotedPosts("product", quotedPostId ? [quotedPostId] : [], viewer.userId);
@@ -1320,19 +914,15 @@ function ComposeSheet({
       <TalkQuoteBox quoted={quotedMap.get(quotedPostId) ?? null} loaded={quotedLoaded} />
     </div>
   ) : null;
-  const [stage, setStage] = React.useState<ComposeStage>("type");
-  const [skinTeaMode, setSkinTeaMode] = React.useState<SkinTeaMode>("single");
-  const [tag, setTag] = React.useState<TagKey | null>(null);
-  const [verdict, setVerdict] = React.useState<string | null>(null);
+  const [stage, setStage] = React.useState<ComposeStage>("look-tea");
   const [text, setText] = React.useState("");
-  const [loved, setLoved] = React.useState("");
   const [hashtags, setHashtags] = React.useState<string[]>([]);
-  const [hashtagInput, setHashtagInput] = React.useState("");
-  const [search, setSearch] = React.useState("");
-  const [hotPick, setHotPick] = React.useState<TaggedProduct | null>(null);
-  const [hotPickIsPr, setHotPickIsPr] = React.useState(false);
-  const [steps, setSteps] = React.useState<ComposeStep[]>([]);
-  const [showStepPicker, setShowStepPicker] = React.useState(false);
+  // The one optional link: what was typed, and the one-tap answer to whose post it is.
+  const [linkInput, setLinkInput] = React.useState("");
+  const [linkOwner, setLinkOwner] = React.useState<LinkOwner | null>(null);
+  const [isTip, setIsTip] = React.useState(false);
+  const [skinSaving, setSkinSaving] = React.useState(false);
+  const [skinError, setSkinError] = React.useState<string | null>(null);
   const [photos, setPhotos] = React.useState<ComposePhoto[]>([]);
   const [uploading, setUploading] = React.useState(false);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
@@ -1347,9 +937,6 @@ function ComposeSheet({
   const orderedLookItems = React.useMemo(() => orderBySlot(lookItems), [lookItems]);
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
-  // Every detail field starts empty. Pre-filled usage guidance would ship as the
-  // poster's own claim about a product.
-  const [details, setDetails] = React.useState({ whenChoice: "", howMuch: "", watchOut: "", timelineChoice: "" });
   const photosRef = React.useRef<ComposePhoto[]>([]);
   const uploadedPaths = React.useRef(new Set<string>());
   const uploadGeneration = React.useRef(0);
@@ -1378,19 +965,14 @@ function ComposeSheet({
     if (!postingRef.current) discardUploadedPhotos();
     if (!open) return;
     releasePhotoPreviews();
-    setStage("type");
-    setSkinTeaMode("single");
-    setTag(null);
-    setVerdict(null);
+    setStage("look-tea");
     setText("");
-    setLoved("");
     setHashtags([]);
-    setHashtagInput("");
-    setSearch("");
-    setHotPick(null);
-    setHotPickIsPr(false);
-    setSteps([]);
-    setShowStepPicker(false);
+    setLinkInput("");
+    setLinkOwner(null);
+    setIsTip(false);
+    setSkinSaving(false);
+    setSkinError(null);
     setPhotos([]);
     setUploading(false);
     setUploadError(null);
@@ -1400,20 +982,10 @@ function ComposeSheet({
     setActiveLookPhoto(0);
     setSubmitting(false);
     setSubmitError(null);
-    setDetails({ whenChoice: "", howMuch: "", watchOut: "", timelineChoice: "" });
   }, [open]);
 
-  // Results come from the `products` table, debounced — there is no local catalogue.
-  const { results: searchResults, status: searchStatus } = useProductSearch(search);
-
-  const selectHotPick = (product: TaggedProduct) => {
-    setHotPick(product);
-    setSearch("");
-    // No autofill: the detail fields stay empty until the poster writes them.
-  };
-
   async function uploadPhotos(files: File[]) {
-    // Up to 4 photos on every post type, Look Tea included (2026-12-13).
+    // Up to 4 photos (2026-12-13).
     const room = Math.max(0, 4 - photosRef.current.length);
     const selected = files.slice(0, room);
     if (!selected.length || uploading || postingRef.current) return;
@@ -1513,16 +1085,10 @@ function ComposeSheet({
    * The post and its item rows are one user-visible write: if item insertion fails,
    * the just-created owned post is deleted and every compose field stays untouched.
    */
-  async function submit(postType: PostType) {
-    const isLook = postType === "look-tea";
-    // An earlier photo that could not be read never blocks a look that has a good photo.
-    if (submitting || uploading || (uploadError && !isLook)) return;
+  async function submit() {
+    // An earlier photo that could not be read never blocks a post that has a good photo.
+    if (submitting || uploading || lookMissing) return;
     const body = text.trim();
-    if (isLook) {
-      if (lookMissing) return;
-    } else {
-      if (!body || (postType === "skin-tea" && !hotPick)) return;
-    }
     setSubmitting(true);
     setSubmitError(null);
     postingRef.current = true;
@@ -1550,32 +1116,27 @@ function ComposeSheet({
       return;
     }
 
-    const routineSteps = postType === "skin-tea" && skinTeaMode === "routine"
-      ? steps.map((s, i) => ({ num: i + 1, label: s.label, product: s.product.trim() || s.label }))
-      : [];
-
     const { data: insertedPost, error } = await (supabase as any).from("product_posts").insert({
-      product_id: isLook ? null : hotPick?.id ?? null,
+      product_id: null,
       user_id: viewer.userId,
       username: viewer.username,
       avatar_url: viewer.avatarUrl,
       skin_type: viewer.skinType,
       headline: promptContext ? promptContext.trim() : null,
-      title: isLook ? lookTitle.trim() : null,
-      // A Look Tea has one caption (body); Loved, Watch out and the fixed tag are not part of its form.
-      loved: isLook ? null : loved.trim() || null,
+      title: lookTitle.trim(),
       body,
-      verdict: isLook ? null : verdict,
-      usage_duration: isLook ? null : details.timelineChoice || null,
-      when_to_use: isLook ? null : details.whenChoice || null,
-      how_much: isLook ? null : details.howMuch.trim() || null,
-      watch_out: isLook ? null : details.watchOut.trim() || null,
-      post_type: postType,
-      tag: isLook ? null : tag,
+      // Every post from the shared form is stored as 'look-tea'. This is an internal value only and is never
+      // shown; what kind of post it is lives in `kind` (classifyPost).
+      post_type: "look-tea",
       hashtags,
-      steps: isLook ? [] : routineSteps,
+      steps: [],
       photo_urls: postPhotos.map((photo) => photo.publicUrl),
       quoted_post_id: quotedPostId ?? null,
+      link_url: link.status === "ok" ? link.url : null,
+      link_platform: link.status === "ok" ? link.platform : null,
+      link_owner: postLinkOwner,
+      is_tip: tipOn,
+      kind: postKind,
     }).select("id").single();
 
     if (error || !insertedPost?.id) {
@@ -1586,24 +1147,21 @@ function ComposeSheet({
       return;
     }
 
-    const items = isLook
-      ? orderedLookItems.map((item, index) => ({
-          post_id: insertedPost.id,
-          position: index + 1,
-          slot: item.slot,
-          product_id: item.product?.id ?? null,
-          free_name: item.product ? null : item.freeName,
-          shade: item.shade.trim() || null,
-          verdict: item.verdict,
-          how_long: item.howLong,
-          is_pr: item.isPr,
-          pin_x: item.pinX,
-          pin_y: item.pinY,
-          pin_photo: item.pinX !== null && item.pinY !== null ? item.pinPhoto : 0,
-        }))
-      : hotPick && verdict
-        ? [{ post_id: insertedPost.id, position: 1, product_id: hotPick.id, verdict, is_pr: hotPickIsPr }]
-        : [];
+    const items = orderedLookItems.map((item, index) => ({
+      post_id: insertedPost.id,
+      position: index + 1,
+      slot: item.slot,
+      product_id: item.product?.id ?? null,
+      free_name: item.product ? null : item.freeName,
+      shade: item.shade.trim() || null,
+      // Null only on someone else's link, where a rating is optional; the database refuses it anywhere else.
+      verdict: item.verdict,
+      how_long: item.howLong,
+      is_pr: item.isPr,
+      pin_x: item.pinX,
+      pin_y: item.pinY,
+      pin_photo: item.pinX !== null && item.pinY !== null ? item.pinPhoto : 0,
+    }));
 
     if (items.length) {
       const { error: itemsError } = await (supabase as any).from("product_post_items").insert(items);
@@ -1621,9 +1179,17 @@ function ComposeSheet({
     postingRef.current = false;
     if (!openRef.current) discardUploadedPhotos();
     setSubmitting(false);
-    // A Look Tea's products go on the poster's own shelf (2026-12-13). The post is already saved: a shelf failure
-    // never undoes or blocks it, and the toast shows only the count of rows that were really inserted.
-    if (isLook) {
+    // Rated products go on the poster's own shelf (2026-12-13). The post is already saved: a shelf failure never
+    // undoes or blocks it, and the toast shows only the count of rows that were really inserted. A product left
+    // unrated on someone else's link is not added: the poster has not said they used it.
+    const shelfSources = ratedShelfSources(orderedLookItems.map((item) => ({
+      productId: item.product?.id ?? null,
+      freeName: item.product ? null : item.freeName,
+      shade: item.shade.trim() || null,
+      verdict: item.verdict,
+      isPr: item.isPr,
+    })));
+    if (shelfSources.length) {
       const postId = insertedPost.id as string;
       const userId = viewer.userId;
       void addLookItemsToShelf({
@@ -1631,13 +1197,7 @@ function ComposeSheet({
         postId,
         // A post without a name is not tied to the poster's public profile, so its shelf rows stay private.
         isPublic: !!viewer.username,
-        items: orderedLookItems.map((item) => ({
-          productId: item.product?.id ?? null,
-          freeName: item.product ? null : item.freeName,
-          shade: item.shade.trim() || null,
-          verdict: item.verdict ?? "",
-          isPr: item.isPr,
-        })),
+        items: shelfSources,
       }).then((ids) => {
         if (!ids.length) return;
         toast(`${ids.length} ${ids.length === 1 ? "item" : "items"} added to your Shelf`, {
@@ -1681,20 +1241,50 @@ function ComposeSheet({
     </div>
   );
 
-  const textBlockProps = { text, setText, hashtags, setHashtags, hashtagInput, setHashtagInput };
-  const hotPickPropsBase = { hotPick, setHotPick, search, setSearch, searchResults, searchStatus, onSelect: selectHotPick };
-
-  const canSubmitPhotos = !uploading && !uploadError;
-  const spillReady = !!text.trim() && !submitting && canSubmitPhotos;
-  const skinTeaReady = !!text.trim() && !!hotPick && !submitting && canSubmitPhotos;
-  // What still stops the look from posting, named for the poster; null when it can post.
+  const link = React.useMemo(() => parsePostLink(linkInput), [linkInput]);
+  // The owner answer only counts while there is a supported link.
+  const postLinkOwner: LinkOwner | null = link.status === "ok" ? linkOwner : null;
+  const linkIssue = linkProblem(link, linkOwner);
+  // Someone else's link: products are optional and so is each product's rating.
+  const ratingsOptional = postLinkOwner === "other";
+  const tipOffered = showTipChip({ linkOwner: postLinkOwner, productCount: lookItems.length, title: lookTitle, caption: text });
+  const tipOn = tipOffered && isTip;
+  const postKind = classifyPost({
+    linkOwner: postLinkOwner,
+    products: orderedLookItems.map((item) => ({
+      category: item.product?.category ?? null,
+      subcategory: item.product?.subcategory ?? null,
+      slot: item.slot,
+      typed: !item.product,
+      verdict: item.verdict,
+    })),
+    title: lookTitle,
+    caption: text,
+    isTip: tipOn,
+  });
+  // What still stops the post, named for the poster; null when it can post.
   const lookMissing = lookMissingRequirement({
     photoCount: photos[0]?.publicUrl ? photos.length : 0,
     uploading,
     title: lookTitle,
     items: orderedLookItems.map((item) => ({ name: draftItemName(item), verdict: item.verdict })),
+    linkProblem: linkIssue,
+    ratingsOptional,
   });
   const lookTeaReady = !lookMissing && !submitting;
+
+  // Asked once, only when the profile has no skin type: the tap saves it to the profile and the line goes away.
+  async function saveSkinType(skinType: string) {
+    if (skinSaving) return;
+    setSkinSaving(true);
+    setSkinError(null);
+    const update = await supabase.from("profiles").update({ skin_type: skinType }, { count: "exact" }).eq("user_id", viewer.userId);
+    let failed = !!update.error;
+    if (!failed && update.count === 0) failed = !!(await supabase.from("profiles").insert({ user_id: viewer.userId, skin_type: skinType })).error;
+    setSkinSaving(false);
+    if (failed) { setSkinError("Couldn't save your skin type. Try again."); return; }
+    onSkinTypeSaved(skinType);
+  }
 
   const submitBar = (label: string, ready: boolean, onClick: () => void, missing: string | null = null) => (
     <div style={{ padding: "10px 16px 16px", borderTop: CARD_BORDER, background: WARM_WHITE }}>
@@ -1718,19 +1308,31 @@ function ComposeSheet({
     </div>
   );
 
-  const TYPE_OPTIONS = [
-    /* `example` is a made-up illustration of the format, so it is labelled as an example
-       and never rendered inside quotation marks — nobody said these words. */
-    { type: "skin-tea" as const, label: "Skin Tea", desc: "Skincare — one product, a full routine, skin prep, ingredients. Anything about your skin.", example: "Example: two weeks on this niacinamide and my t-zone is actually calm", open: true },
-    { type: "look-tea" as const, label: "Look Tea", desc: "A makeup look — show your face, then break down how you built it.", example: "Example: dolphin makeup for date night", open: true },
-    { type: "spill" as const, label: "Spill", desc: "Raw honest take — warning, hot opinion, experience others need to know. No steps needed.", example: "Example: nobody warned me tretinoin makes you look worse for 3 months", open: true },
-  ];
-
-  const TypeStage = (
+  const selectedLookItem = orderedLookItems.find((item) => item.id === selectedLookItemId) ?? null;
+  const LookTeaStage = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <SheetHead title="What are you spilling?" />
+      <SheetHead title="Spill the tea" />
       <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-        {!viewer.username && <UsernamePrompt />}
+        {!viewer.username && <UsernamePrompt warnDraft />}
+        {!viewer.skinType && (
+          <div role="group" aria-label="Your skin type" style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 13, color: CAPTION, marginBottom: 6 }}>Your skin type (saved to your profile)</div>
+            <div style={{ display: "flex", gap: 4 }}>
+              {SKIN_TYPES.map((skinType) => (
+                <button
+                  key={skinType}
+                  type="button"
+                  disabled={skinSaving}
+                  onClick={() => void saveSkinType(skinType)}
+                  style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "0 2px", borderRadius: 999, border: CARD_BORDER, background: "#fff", color: ESPRESSO, fontSize: 12, fontFamily: SANS, cursor: skinSaving ? "wait" : "pointer", textTransform: "capitalize" }}
+                >
+                  {skinType === "combination" ? "Combo" : skinType}
+                </button>
+              ))}
+            </div>
+            {skinError && <div role="alert" style={{ marginTop: 6, fontSize: 13, color: CRIMSON }}>{skinError}</div>}
+          </div>
+        )}
         {quotePreview}
         {promptContext && (
           <div style={{ background: WARM_WHITE, border: CARD_BORDER, borderRadius: 10, padding: "10px 12px", marginBottom: 14 }}>
@@ -1738,138 +1340,6 @@ function ComposeSheet({
             <div style={{ fontSize: 13, color: ESPRESSO }}>{promptContext}</div>
           </div>
         )}
-        {TYPE_OPTIONS.map((opt) => (
-          <button
-            type="button"
-            key={opt.type}
-            onClick={() => setStage(opt.type)}
-            style={{
-              width: "100%", background: "#fff", border: CARD_BORDER, borderRadius: 12, padding: "14px 16px",
-              marginBottom: 10, textAlign: "left", cursor: "pointer", fontFamily: SANS,
-              opacity: opt.open ? 1 : 0.65,
-            }}
-          >
-            <div style={{ fontSize: 13, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: ESPRESSO, marginBottom: 7 }}>
-              {opt.label}
-            </div>
-            <div style={{ fontSize: 13, color: ESPRESSO, lineHeight: 1.5, marginBottom: 5 }}>{opt.desc}</div>
-            <div style={{ fontSize: 13, color: CAPTION }}>{opt.example}</div>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-
-  const SkinTeaStage = (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <SheetHead title="Skin Tea" backTo="type" />
-      <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-        {quotePreview}
-        <div style={{ display: "flex", background: NEUTRAL_FILL, borderRadius: 10, padding: 3, marginBottom: 16 }}>
-          {(["single", "routine"] as SkinTeaMode[]).map((mode) => (
-            <button
-              type="button"
-              key={mode}
-              onClick={() => setSkinTeaMode(mode)}
-              style={{
-                flex: 1, minHeight: 44, borderRadius: 8, border: "none",
-                fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: SANS,
-                background: skinTeaMode === mode ? "#fff" : "transparent",
-                color: skinTeaMode === mode ? ESPRESSO : CAPTION,
-              }}
-            >
-              {mode === "single" ? "Single product" : "Full routine"}
-            </button>
-          ))}
-        </div>
-
-        <PhotoUploadField
-          label="Photos"
-          photos={photos}
-          max={4}
-          uploading={uploading}
-          error={uploadError}
-          onFiles={(files) => void uploadPhotos(files)}
-          onRemove={removePhoto}
-        />
-        <TextHashtagBlock {...textBlockProps} placeholder="what did this actually do for your skin?" />
-
-        {skinTeaMode === "single" ? (
-          <>
-            <div style={FIELD_LABEL}>The product</div>
-            <HotPickSelected {...hotPickPropsBase} />
-
-            {hotPick && (
-              <>
-                <div style={FIELD_LABEL}>When to use</div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
-                  {["AM", "PM", "AM + PM"].map((opt) => {
-                    const on = details.whenChoice === opt;
-                    return (
-                      <button
-                        type="button"
-                        key={opt}
-                        onClick={() => setDetails((prev) => ({ ...prev, whenChoice: on ? "" : opt }))}
-                        style={{ fontSize: 13, minHeight: 44, padding: "0 14px", borderRadius: 999, cursor: "pointer", fontFamily: SANS, background: on ? ESPRESSO : "#fff", color: on ? WARM_WHITE : ESPRESSO, border: `1px solid ${on ? ESPRESSO : BORDER}` }}
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div style={FIELD_LABEL}>How much</div>
-                <input
-                  value={details.howMuch}
-                  placeholder="how much you used"
-                  onChange={(e) => setDetails((prev) => ({ ...prev, howMuch: e.target.value }))}
-                  style={{ ...INPUT_STYLE, marginBottom: 14 }}
-                />
-
-                <div style={FIELD_LABEL}>How long you used it</div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
-                  {["1 week", "2 weeks", "1 month", "3 months", "ongoing"].map((opt) => {
-                    const on = details.timelineChoice === opt;
-                    return (
-                      <button
-                        type="button"
-                        key={opt}
-                        onClick={() => setDetails((prev) => ({ ...prev, timelineChoice: on ? "" : opt }))}
-                        style={{ fontSize: 13, minHeight: 44, padding: "0 14px", borderRadius: 999, cursor: "pointer", fontFamily: SANS, background: on ? ESPRESSO : "#fff", color: on ? WARM_WHITE : ESPRESSO, border: `1px solid ${on ? ESPRESSO : BORDER}` }}
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </>
-        ) : (
-          <>
-            <div style={FIELD_LABEL}>Routine steps</div>
-            <StepBuilder steps={steps} setSteps={setSteps} showStepPicker={showStepPicker} setShowStepPicker={setShowStepPicker} />
-            <div style={FIELD_LABEL}>Standout product of this routine</div>
-            <HotPickSelected {...hotPickPropsBase} />
-          </>
-        )}
-        {hotPick && <PrToggle value={hotPickIsPr} onChange={setHotPickIsPr} />}
-        <LovedField value={loved} onChange={setLoved} />
-        <WatchOutField value={details.watchOut} onChange={(watchOut) => setDetails((prev) => ({ ...prev, watchOut }))} />
-        <VerdictPicker verdict={verdict} setVerdict={setVerdict} />
-        <TagPicker tag={tag} setTag={setTag} />
-      </div>
-      {submitBar(hotPick ? "Post Skin Tea" : "Add a product to post", skinTeaReady, () => void submit("skin-tea"))}
-    </div>
-  );
-
-  const selectedLookItem = orderedLookItems.find((item) => item.id === selectedLookItemId) ?? null;
-  const LookTeaStage = (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <SheetHead title="Look Tea" backTo="type" />
-      <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-        {!viewer.username && <UsernamePrompt warnDraft />}
-        {quotePreview}
         <PhotoUploadField
           label="Photos (optional, up to 4, the first is the cover)"
           showRequirement={false}
@@ -1938,6 +1408,51 @@ function ComposeSheet({
           }}
         />
 
+        <div style={{ marginBottom: 14 }}>
+          <label htmlFor="post-link" style={{ ...FIELD_LABEL, display: "block" }}>Link (optional)</label>
+          <input
+            id="post-link"
+            type="url"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            value={linkInput}
+            maxLength={2000}
+            onChange={(e) => setLinkInput(e.target.value)}
+            placeholder="Instagram, TikTok, YouTube, X or Threads link"
+            aria-invalid={link.status === "unsupported"}
+            aria-describedby={link.status === "unsupported" ? "post-link-problem" : undefined}
+            style={LOOK_INPUT}
+          />
+          {link.status === "unsupported" && (
+            <div id="post-link-problem" role="alert" style={{ marginTop: 6, fontSize: 13, color: CRIMSON }}>{LINK_UNSUPPORTED}</div>
+          )}
+          {link.status === "ok" && (
+            <>
+              <div role="group" aria-label={`Whose ${PLATFORM_LABEL[link.platform]} post is this?`} style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                {([["mine", "This is mine"], ["other", "Someone else's"]] as const).map(([value, label]) => {
+                  const on = linkOwner === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setLinkOwner(value)}
+                      style={{ flex: 1, minHeight: 44, borderRadius: 999, border: `1px solid ${on ? ESPRESSO : BORDER}`, background: on ? ESPRESSO : "#fff", color: on ? WARM_WHITE : ESPRESSO, fontSize: 14, fontWeight: 500, fontFamily: SANS, cursor: "pointer" }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              {linkIssue === LINK_OTHER_X_THREADS && (
+                <div role="alert" style={{ marginTop: 6, fontSize: 13, color: CRIMSON }}>{LINK_OTHER_X_THREADS}</div>
+              )}
+            </>
+          )}
+        </div>
+
         <label htmlFor="look-title" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>Title</label>
         <input
           id="look-title"
@@ -1954,8 +1469,18 @@ function ComposeSheet({
           onChange={(e) => setText(e.target.value)}
           placeholder="Write a caption…"
           aria-label="Caption"
-          style={{ ...LOOK_INPUT, minHeight: 104, resize: "vertical", lineHeight: 1.5, marginBottom: 18 }}
+          style={{ ...LOOK_INPUT, minHeight: 104, resize: "vertical", lineHeight: 1.5, marginBottom: tipOffered ? 8 : 18 }}
         />
+        {tipOffered && (
+          <button
+            type="button"
+            aria-pressed={isTip}
+            onClick={() => setIsTip((on) => !on)}
+            style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 14px", marginBottom: 18, borderRadius: 999, border: `1px ${isTip ? "solid" : "dashed"} ${isTip ? ESPRESSO : BORDER}`, background: isTip ? ESPRESSO : "#fff", color: isTip ? WARM_WHITE : ESPRESSO, fontSize: 13, fontWeight: 500, fontFamily: SANS, cursor: "pointer" }}
+          >
+            This is a tip
+          </button>
+        )}
 
         <LookPickedList
           items={orderedLookItems}
@@ -1965,18 +1490,19 @@ function ComposeSheet({
           onRemove={removeLookItem}
           onAdd={(slot) => { setLookAddStart(slot ?? null); setStage("look-add"); }}
           hasPhotos={photos.length > 0}
+          ratingsOptional={ratingsOptional}
         />
 
         <LookHashtagField hashtags={hashtags} setHashtags={setHashtags} />
       </div>
-      {submitBar("Post Look Tea", lookTeaReady, () => void submit("look-tea"), lookMissing)}
+      {submitBar("Post", lookTeaReady, () => void submit(), lookMissing)}
     </div>
   );
 
   const AddStage = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 16px", borderBottom: CARD_BORDER, flexShrink: 0 }}>
-        <button type="button" onClick={backToLookForm} aria-label="Back to your look" style={{ background: "none", border: "none", cursor: "pointer", minWidth: 44, minHeight: 44, display: "flex", alignItems: "center" }}>
+        <button type="button" onClick={backToLookForm} aria-label="Back to your post" style={{ background: "none", border: "none", cursor: "pointer", minWidth: 44, minHeight: 44, display: "flex", alignItems: "center" }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={ESPRESSO} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6" />
           </svg>
@@ -2003,37 +1529,8 @@ function ComposeSheet({
         onRemove={removeLookItem}
         onBack={() => setStage("look-add")}
         onDone={backToLookForm}
+        ratingsOptional={ratingsOptional}
       />
-    </div>
-  );
-
-  const SpillStage = (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <SheetHead title="Spill" backTo="type" />
-      <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-        {quotePreview}
-        <div style={{ background: WARM_WHITE, border: CARD_BORDER, borderRadius: 10, padding: "10px 12px", marginBottom: 14, fontSize: 13, color: ESPRESSO, lineHeight: 1.5 }}>
-          Raw and honest. No product required. Just say what others won't.
-        </div>
-        <TextHashtagBlock {...textBlockProps} placeholder="nobody warned me… / hot take: … / don't do this…" />
-        <PhotoUploadField
-          label="Photos"
-          photos={photos}
-          max={4}
-          uploading={uploading}
-          error={uploadError}
-          onFiles={(files) => void uploadPhotos(files)}
-          onRemove={removePhoto}
-        />
-        <div style={FIELD_LABEL}>Product mentioned — optional</div>
-        <HotPickSelected {...hotPickPropsBase} />
-        {hotPick && <PrToggle value={hotPickIsPr} onChange={setHotPickIsPr} />}
-        <LovedField value={loved} onChange={setLoved} />
-        <WatchOutField value={details.watchOut} onChange={(watchOut) => setDetails((prev) => ({ ...prev, watchOut }))} />
-        <VerdictPicker verdict={verdict} setVerdict={setVerdict} />
-        <TagPicker tag={tag} setTag={setTag} />
-      </div>
-      {submitBar("Post Spill", spillReady, () => void submit("spill"))}
     </div>
   );
 
@@ -2044,12 +1541,9 @@ function ComposeSheet({
         className={`mx-auto max-w-[480px] overflow-hidden border-0 p-0 ${stage === "look-add" || stage === "look-rate" ? "h-dvh" : "h-[90vh] rounded-t-3xl"}`}
         style={{ background: WARM_WHITE }}
       >
-        {stage === "type" && TypeStage}
-        {stage === "skin-tea" && SkinTeaStage}
         {stage === "look-tea" && LookTeaStage}
         {stage === "look-add" && AddStage}
         {stage === "look-rate" && RateStage}
-        {stage === "spill" && SpillStage}
       </SheetContent>
     </Sheet>
   );

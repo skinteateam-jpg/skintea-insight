@@ -193,10 +193,16 @@ export function lookMissingRequirement(input: {
   uploading: boolean;
   title: string;
   items: { name: string; verdict: string | null }[];
+  /** What is wrong with the post's link (postLink.ts linkProblem), or null. */
+  linkProblem?: string | null;
+  /** Someone else's link: ratings are optional. Own posts need a rating on every product. */
+  ratingsOptional?: boolean;
 }): string | null {
   if (input.uploading) return "Wait for your photo to finish uploading";
   if (!input.title.trim()) return "Add a title";
-  if (input.items.length === 0) return "Add at least one product";
+  if (input.linkProblem) return input.linkProblem;
+  // Products and photos are both optional (2026-12-16).
+  if (input.ratingsOptional) return null;
   const noVerdict = input.items.find((item) => !item.verdict);
   if (noVerdict) return `Pick a verdict for ${noVerdict.name}`;
   return null;
@@ -271,8 +277,9 @@ export function lookPickKey(item: Pick<LookDraftItem, "product" | "freeName" | "
 }
 
 /** What still stops the "How was each one?" step from finishing; null when every picked product is rated. Pure. */
-export function lookRatingMissing(items: { name: string; verdict: string | null }[]): string | null {
+export function lookRatingMissing(items: { name: string; verdict: string | null }[], ratingsOptional = false): string | null {
   if (items.length === 0) return "Pick at least one product";
+  if (ratingsOptional) return null;
   const noVerdict = items.find((item) => !item.verdict);
   return noVerdict ? `Pick a verdict for ${noVerdict.name}` : null;
 }

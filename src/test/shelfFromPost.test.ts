@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { planShelfRows, reboughtPositions, shelfSectionOf, shelfStatusForVerdict } from "@/lib/shelfFromPost";
+import { planShelfRows, ratedShelfSources, reboughtPositions, shelfSectionOf, shelfStatusForVerdict } from "@/lib/shelfFromPost";
 
 const item = (over: Partial<Parameters<typeof planShelfRows>[0][number]> = {}) => ({
   productId: "p1", freeName: null, shade: null, verdict: "Repurchased", isPr: false, ...over,
@@ -15,6 +15,16 @@ describe("Look Tea items on My Shelf", () => {
     expect(shelfSectionOf("tossed")).toBe("tried");
     expect(shelfSectionOf(null)).toBe("using");
     expect(shelfSectionOf("testing")).toBe("using");
+  });
+
+  it("sends only rated products to the shelf, Just got it included", () => {
+    const sources = ratedShelfSources([
+      item({ productId: "p1", verdict: "Repurchased" }),
+      { ...item({ productId: "p2" }), verdict: null },
+      item({ productId: "p3", verdict: "Just got it" }),
+    ]);
+    expect(sources.map((source) => source.productId)).toEqual(["p1", "p3"]);
+    expect(planShelfRows(sources, []).map((row) => row.productId)).toEqual(["p1", "p3"]);
   });
 
   it("skips an item already on the shelf with the same product and shade", () => {

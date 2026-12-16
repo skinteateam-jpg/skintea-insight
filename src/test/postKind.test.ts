@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { classifyPost, POST_KINDS, showTipChip, type ClassifyInput, type ClassifyProduct } from "@/lib/postKind";
+
+const cat = (category: string, subcategory: string | null = null): ClassifyProduct => ({ category, subcategory, slot: null });
+const typed = (slot: string | null): ClassifyProduct => ({ category: null, slot, typed: true });
+const post = (over: Partial<ClassifyInput> = {}): ClassifyInput => ({
+  linkOwner: null, products: [], title: "Date night", caption: "", isTip: false, ...over,
+});
+
+describe("classifyPost", () => {
+  it("makes someone else's link a quote whatever else is on the post", () => {
+    expect(classifyPost(post({ linkOwner: "other" }))).toBe("quote");
+    expect(classifyPost(post({ linkOwner: "other", products: [cat("Lip")] }))).toBe("quote");
+    expect(classifyPost(post({ linkOwner: "other", title: "Is this worth it?" }))).toBe("quote");
+  });
+
+  it("is B1 when an own post has at least one Makeup product", () => {
+    expect(classifyPost(post({ products: [cat("Lip")] }))).toBe("B1");
+    expect(classifyPost(post({ linkOwner: "mine", products: [cat("Lip")] }))).toBe("B1");
+    expect(classifyPost(post({ products: [cat("Lip"), cat("Skincare"), cat("Skincare"), cat("Skincare")] }))).toBe("B1");
+    expect(classifyPost(post({ products: [cat("Lip"), cat("Body")] }))).toBe("B1");
+  });
+
+  it.each([
+    ["1 Skincare", [cat("Skincare")], "C1"],
+    ["1 Suncare", [cat("Suncare")], "C1"],
+    ["Body alone", [cat("Body")], "C1"],
+    ["Device alone", [cat("Device")], "C1"],
+    ["a Goods brush alone", [cat("Goods", "Brush")], "C1"],
+    ["unknown category alone", [cat("Supplements")], "C1"],
+    ["Fragrance + Body", [cat("Fragrance"), cat("Body")], "C2"],
+    ["Skincare + Suncare", [cat("Skincare"), cat("Suncare")], "C2"],
+    ["2 Skincare", [cat("Skincare"), cat("Skincare")], "C2"],
+  ] as const)("own post with no Makeup: %s", (_label, products, kind) => {
+    expect(classifyPost(post({ products: [...products] }))).toBe(kind);
+  });
+
+  it("keeps a product post a product post when its title is a question", () => {
+    expect(classifyPost(post({ title: "Anyone else love this?", products: [cat("Skincare")] }))).toBe("C1");
+  });
+
+  it("reads a typed product's department from its slot", () => {
+    expect(classifyPost(post({ products: [typed("skin_prep")] }))).toBe("C1");
+    expect(classifyPost(post({ products: [typed("brows")] }))).toBe("B1");
+    expect(classifyPost(post({ products: [typed("tools")] }))).toBe("C1");
+    expect(classifyPost(post({ products: [typed("other")] }))).toBe("C1");
+    expect(classifyPost(post({ products: [typed(null), typed("other")] }))).toBe("C2");
+  });
+
+  it("classifies a post with no products by question, then tip", () => {
+    expect(classifyPost(post({ title: "Does retinol purge?" }))).toBe("D1");
+    expect(classifyPost(post({ caption: "Has anyone tried this?  " }))).toBe("D1");
+    expect(classifyPost(post({ title: "どれがいい？" }))).toBe("D1");
+    expect(classifyPost(post({ title: "Why? Because it works" }))).toBe("D2");
+    expect(classifyPost(post({ title: "Does retinol purge?", isTip: true }))).toBe("D1");
+    expect(classifyPost(post({ isTip: true }))).toBe("C5");
+    expect(classifyPost(post())).toBe("D2");
+  });
+
+  it("ignores ratings today and only returns allowed kinds", () => {
+    for (const verdict of [null, "Just got it", "Repurchased", "Wouldn't repurchase"]) {
+      expect(classifyPost(post({ products: [{ ...cat("Skincare"), verdict }] }))).toBe("C1");
+    }
+    expect([...POST_KINDS].sort()).toEqual(["B1", "C1", "C2", "C5", "D1", "D2", "quote"]);
+  });
+});
+
+describe("This is a tip chip", () => {
+  const base = { linkOwner: null, productCount: 0, title: "Layer thin to thick", caption: "" } as const;
+  it("is offered only on an own post with no products that is not a question", () => {
+    expect(showTipChip(base)).toBe(true);
+    expect(showTipChip({ ...base, linkOwner: "mine" })).toBe(true);
+    expect(showTipChip({ ...base, linkOwner: "other" })).toBe(false);
+    expect(showTipChip({ ...base, productCount: 1 })).toBe(false);
+    expect(showTipChip({ ...base, title: "Thin to thick?" })).toBe(false);
+    expect(showTipChip({ ...base, caption: "Right? " })).toBe(false);
+  });
+});

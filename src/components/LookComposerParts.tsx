@@ -269,7 +269,7 @@ function PickedItemEditor({
 }
 
 export function LookPickedList({
-  items, selectedId, onSelect, onChange, onRemove, onAdd, hasPhotos,
+  items, selectedId, onSelect, onChange, onRemove, onAdd, hasPhotos, ratingsOptional = false,
 }: {
   /** In slot order; an item's number on the photo is its place in this list. */
   items: LookDraftItem[];
@@ -280,6 +280,8 @@ export function LookPickedList({
   /** Opens the Add products step, at a makeup step when one is given. */
   onAdd: (slot?: LookSlotKey) => void;
   hasPhotos: boolean;
+  /** Someone else's link: a product may stay unrated. */
+  ratingsOptional?: boolean;
 }) {
   const groups = groupItemsBySlot(items);
   const empty = items.length === 0;
@@ -289,7 +291,7 @@ export function LookPickedList({
   return (
     <section id="look-products" aria-label="What did you use?" style={{ marginBottom: 18 }}>
       <div style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 2 }}>What did you use?</div>
-      <div style={{ fontSize: 13, color: CAPTION, marginBottom: 8 }}>Add at least one product. Each one needs a verdict.</div>
+      <div style={{ fontSize: 13, color: CAPTION, marginBottom: 8 }}>{ratingsOptional ? "Optional. Only rate what you've used yourself." : "Optional. Each product you add needs a verdict."}</div>
       {groups.length > 0 && (
         <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden", marginBottom: 8 }}>
           {groups.map((group, groupIndex) => (
@@ -317,8 +319,8 @@ export function LookPickedList({
                           <span className="line-clamp-2" style={{ fontSize: 14, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3, overflowWrap: "anywhere" }}>{name}</span>
                           {shade && <span style={{ display: "block", fontSize: 13, color: CAPTION, lineHeight: 1.3, overflowWrap: "anywhere" }}>{shade}</span>}
                           <span style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
-                            <span style={{ fontSize: 12, fontWeight: 500, padding: "2px 8px", borderRadius: 999, background: item.verdict ? (bad ? CRIMSON : ESPRESSO) : CARD_WHITE, color: item.verdict ? WARM_WHITE : CRIMSON, border: `1px solid ${item.verdict ? (bad ? CRIMSON : ESPRESSO) : CRIMSON}` }}>
-                              {item.verdict ?? "Pick a verdict"}{item.howLong ? ` · ${item.howLong}` : ""}
+                            <span style={{ fontSize: 12, fontWeight: 500, padding: "2px 8px", borderRadius: 999, background: item.verdict ? (bad ? CRIMSON : ESPRESSO) : CARD_WHITE, color: item.verdict ? WARM_WHITE : (ratingsOptional ? CAPTION : CRIMSON), border: `1px solid ${item.verdict ? (bad ? CRIMSON : ESPRESSO) : (ratingsOptional ? BORDER : CRIMSON)}` }}>
+                              {item.verdict ?? (ratingsOptional ? "Not rated" : "Pick a verdict")}{item.howLong ? ` · ${item.howLong}` : ""}
                             </span>
                             {item.isPr && <span style={PR_MARK}>PR</span>}
                           </span>
@@ -424,9 +426,11 @@ function useLastLookPicks(userId: string): PickList {
     let cancelled = false;
     void (async () => {
       const { data: posts, error: postError } = await supabase.from("product_posts")
-        .select("id").eq("user_id", userId).eq("post_type", "look-tea").order("created_at", { ascending: false }).limit(1);
+        .select("id, product_post_items!inner(post_id)").eq("user_id", userId).eq("post_type", "look-tea")
+        .order("created_at", { ascending: false }).limit(1);
       if (cancelled) return;
       if (postError) { console.error("last look read failed", postError); setState({ status: "failed", picks: [] }); return; }
+      // The newest post that has products: a post without any (allowed since 2026-12-16) must not empty this tab.
       const postId = (posts as { id: string }[] | null)?.[0]?.id;
       if (!postId) { setState({ status: "done", picks: [] }); return; }
       const { data, error } = await supabase.from("product_post_items")
@@ -1144,7 +1148,7 @@ export function LookAddProducts({
 /* ---------- Step 2: how was each one? ---------- */
 
 export function LookRateProducts({
-  items, onChange, onRemove, onBack, onDone,
+  items, onChange, onRemove, onBack, onDone, ratingsOptional = false,
 }: {
   /** In slot order. */
   items: LookDraftItem[];
@@ -1152,12 +1156,15 @@ export function LookRateProducts({
   onRemove: (id: string) => void;
   onBack: () => void;
   onDone: () => void;
+  /** Someone else's link: ratings are optional, and tapping the chosen rating again clears it. */
+  ratingsOptional?: boolean;
 }) {
   const [howLongOpen, setHowLongOpen] = React.useState<ReadonlySet<string>>(() => new Set());
-  const missing = lookRatingMissing(items.map((item) => ({ name: draftItemName(item), verdict: item.verdict })));
+  const missing = lookRatingMissing(items.map((item) => ({ name: draftItemName(item), verdict: item.verdict })), ratingsOptional);
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", fontFamily: SANS }}>
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 16 }}>
+        {ratingsOptional && items.length > 0 && <p style={{ ...NOTE, margin: "0 0 10px" }}>Only rate what you've used yourself.</p>}
         {items.length === 0 && <p style={NOTE}>Nothing is picked. Go back to pick what you used.</p>}
         {items.length > 0 && (
           <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
@@ -1177,7 +1184,7 @@ export function LookRateProducts({
                       <X size={16} color={CAPTION} aria-hidden="true" />
                     </button>
                   </div>
-                  <LookVerdictChips short value={item.verdict} onChange={(verdict) => onChange(item.id, { verdict })} name={name}>
+                  <LookVerdictChips short value={item.verdict} onChange={(verdict) => onChange(item.id, { verdict: ratingsOptional && verdict === item.verdict ? null : verdict })} name={name}>
                     <button
                       type="button"
                       aria-pressed={item.isPr}

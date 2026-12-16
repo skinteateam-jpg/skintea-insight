@@ -1,3 +1,4 @@
+import LookTextTile from "@/components/LookTextTile";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flame, MessageCircle, Share2, Tag } from "lucide-react";
@@ -739,7 +740,7 @@ export default function LookTeaCard({
         </div>
 
         {photos.length > 0 && title && <h2 style={{ margin: 0, padding: "0 14px 12px", color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: full ? 20 : 18, fontWeight: 500, lineHeight: 1.35, overflowWrap: "anywhere" }}>{title}</h2>}
-        {photos.length === 0 && <div style={{ background: WARM_WHITE, border: `1px solid ${BORDER}`, aspectRatio: "4 / 5", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}><h2 style={{ margin: 0, color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: full ? 24 : 22, fontWeight: 500, textAlign: "center", lineHeight: 1.4, overflowWrap: "anywhere" }}>{title}</h2></div>}
+        {photos.length === 0 && <div style={{ aspectRatio: "4 / 5" }}><LookTextTile title={title} fontSize={full ? 24 : 22} heading /></div>}
         {photos.length > 0 && (
           <PhotoCarousel
             photos={photos}

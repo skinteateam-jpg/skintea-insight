@@ -1,3 +1,5 @@
+import LookTextTile from "@/components/LookTextTile";
+import { firstLookPhoto } from "@/lib/lookThumbnails";
 import { PRODUCT_VERDICTS } from "@/lib/lookVerdicts";
 import { createFileRoute, useNavigate, useSearch, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -1483,12 +1485,12 @@ function TeaTab({
           : looks.length === 0 ? <div className="text-[13px] text-brand-muted">No looks with this product yet.</div>
           : <div className="grid grid-cols-3 gap-2">
             {looks.map((look) => {
-              const photoUrl = Array.isArray(look.photo_urls) ? look.photo_urls[0] : null;
+              const photoUrl = firstLookPhoto(look.photo_urls);
               return <Link key={look.id} to="/tea-products/$postId" params={{ postId: look.id }}
                 aria-label={look.title ? `Open look: ${look.title}` : "Open look"}
                 className="block aspect-[4/5] min-h-[44px] rounded-lg overflow-hidden bg-brand-border">
                 {photoUrl ? <img src={photoUrl} alt={look.title || ""} loading="lazy" width={400} height={500} className="w-full h-full object-cover" />
-                  : <div className="h-full p-2 flex items-center justify-center text-[13px] text-brand-espresso">{look.title || "No photo"}</div>}
+                  : <LookTextTile title={look.title ?? null} />}
               </Link>;
             })}
           </div>}

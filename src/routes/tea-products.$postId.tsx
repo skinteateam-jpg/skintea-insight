@@ -1,3 +1,4 @@
+import LookTextTile from "@/components/LookTextTile";
 /* One Product Talk post. Reads public.product_posts, which is where posting writes (2026-09-17).
  *
  * The page used to read a module-level localStorage store, so a post only existed on the device
@@ -303,9 +304,9 @@ function PostDetailPage() {
                   to="/tea-products/$postId"
                   params={{ postId: look.id }}
                   aria-label={look.title ? `Open look: ${look.title}` : "Open look"}
-                  style={{ display: "block", aspectRatio: "4 / 5", borderRadius: 8, overflow: "hidden", border: CARD_BORDER, background: "#fff" }}
+                  style={{ display: "block", aspectRatio: "4 / 5", borderRadius: 8, overflow: "hidden", border: look.photoUrl ? CARD_BORDER : "none", background: "#fff" }}
                 >
-                  <img src={look.photoUrl} alt={look.title ?? ""} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                  {look.photoUrl ? <img src={look.photoUrl} alt={look.title ?? ""} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : <LookTextTile title={look.title} />}
                 </Link>
               ))}
             </div>

@@ -1,3 +1,4 @@
+import LookTextTile from "@/components/LookTextTile";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { Pencil, Plus, Lock, Star, X, Bookmark, Link2, Download, Heart, ArrowRight, User } from "lucide-react";
@@ -1421,9 +1422,7 @@ function SavedTab({ userId }: { userId: string | null }) {
                         <img src={p.photoUrl} alt={p.title} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                       </div>
                     ) : (
-                      <div style={{ aspectRatio: "4 / 5", borderRadius: 8, background: "#F5F0EB", padding: 8, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
-                        <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.35, color: C.ink, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 5, WebkitBoxOrient: "vertical" }}>{p.title}</span>
-                      </div>
+                      <div style={{ aspectRatio: "4 / 5", borderRadius: 8, overflow: "hidden" }}><LookTextTile title={p.title} /></div>
                     )}
                   </Link>
                 ))}

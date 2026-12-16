@@ -1102,10 +1102,11 @@ function removeComposePhotoObject(path: string) {
 type LookItem = LookDraftItem;
 
 function PhotoUploadField({
-  label, required = false, photos, max, uploading, error, onFiles, onRemove, renderMain,
+  label, required = false, showRequirement = true, photos, max, uploading, error, onFiles, onRemove, renderMain,
 }: {
   label: string;
   required?: boolean;
+  showRequirement?: boolean;
   photos: ComposePhoto[];
   max: number;
   uploading: boolean;
@@ -1119,7 +1120,7 @@ function PhotoUploadField({
   return (
     <div style={{ marginBottom: 14 }}>
       <label htmlFor={inputId} style={{ ...FIELD_LABEL, display: "block" }}>
-        {label}{required ? " — required" : " — optional"}
+        {label}{showRequirement ? (required ? " — required" : " — optional") : ""}
       </label>
       <input
         id={inputId}
@@ -1870,7 +1871,8 @@ function ComposeSheet({
         {!viewer.username && <UsernamePrompt warnDraft />}
         {quotePreview}
         <PhotoUploadField
-          label="Photos (up to 4, the first is the cover)"
+          label="Photos (optional, up to 4, the first is the cover)"
+          showRequirement={false}
           photos={photos}
           max={4}
           uploading={uploading}

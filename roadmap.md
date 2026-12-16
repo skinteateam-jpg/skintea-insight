@@ -13,3 +13,8 @@
 - [x] Add optional how long and fifth verdict schema.
 - [x] Implement slots, ordering, optional photo, layout and rating controls.
 - [x] Finish phone checks without writes, package update, final validation and commit.
+
+## No-photo thumbnail follow-up
+- [x] Share the cream text tile across cards and all look thumbnails.
+- [x] Keep no-photo related looks eligible; update the exact photo label.
+- [x] Run tests and read-only phone checks; verify and commit.

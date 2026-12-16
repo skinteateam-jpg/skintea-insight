@@ -14,3 +14,6 @@
 - Look Tea picker catalog and reuse sources apply `isLookCatalogProduct` / `filterLookPicks` in `src/lib/lookSlots.ts`; Other never maps non-beauty Goods, and eligibility filtering never deletes stored post or shelf rows. Why: only beauty catalog products may be picked, while older looks and shelves must remain intact.
 
 - Product Talk and Look Tea verdict vocabulary lives in `src/lib/lookVerdicts.ts`; any verdict tally must filter both numerator and denominator through `isCountedVerdict` (and preserve PR eligibility rules). Why: Just got it is not an experience and must never influence counts or percentages.
+
+- No-photo Look Tea cards and thumbnails share `LookTextTile`; cover normalization and candidate mapping live in `lookThumbnails.ts`. Why: every surface shows the same real title tile and never drops a look for lacking a photo.
+- Related-look eligibility and ranking live in `looks.server.ts`, called by the `looks.functions.ts` wrapper; public reads select source/candidates before admin save ranking. Why: eligibility stays testable and private saves cannot expose an otherwise hidden look.

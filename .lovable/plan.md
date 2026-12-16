@@ -26,9 +26,9 @@
 - `src/routes/tea-products.tsx`: `ComposeSheet` rewrite as above; delete `TagPicker`, `VerdictPicker`, `StepBuilder`, the Loved / Watch out / When to use / How much fields and helpers nothing else uses; `ProductPostCard` untouched. Reads the link columns, writes the five new columns. Sheet title "Spill the tea", button "Post".
 - `src/components/LookComposerParts.tsx`: rating step and picked list accept "ratings optional"; an unrated product on someone else's link shows "Not rated" instead of the red "Pick a verdict"; helper text no longer says a product is required.
 - `src/components/LookTeaCard.tsx`: link line; `verdict` becomes nullable, rating shown only when set.
-- `src/routes/tea-products.$postId.tsx`: post read gains the link columns.
+- `src/routes/tea-products.$postId.tsx`: reads the link columns.
 - `src/lib/lookSlots.ts`: `lookMissingRequirement` and `lookRatingMissing` updated (rules below).
-- `src/lib/shelfFromPost.ts`: pure `ratedShelfSources(items)` that drops unrated items before `addLookItemsToShelf`.
+- `src/lib/shelfFromPost.ts`: pure `ratedShelfSources(items)` dropping unrated items.
 - New `src/lib/postKind.ts` (`classifyPost`, `POST_KINDS`, `showTipChip`), `src/lib/postLink.ts` (`parsePostLink`, `PLATFORM_LABEL`, `linkProblem`).
 - Tests: new `src/test/postKind.test.ts`, `src/test/postLink.test.ts`; updated `lookSlots.test.ts`, `shelfFromPost.test.ts`.
 - `AGENTS.md` (one rule: kind only from `classifyPost`, link rules only from `postLink.ts`), `docs/db-changelog.md`, the Look Tea form memory file, the migration file, regenerated database types.
@@ -102,11 +102,11 @@ UPDATE public.product_posts p SET kind = CASE
   ELSE 'D2' END
 WHERE p.kind IS NULL AND p.post_type = 'look-tea' AND p.link_owner IS NULL;
 ```
-"Own posts need a verdict" is enforced twice: in the form (`lookMissingRequirement`) and by the trigger, which refuses an unrated product unless its post is someone else's link. Dropping NOT NULL may ask for your confirmation when it runs. The database checks that `quote` matches the link owner; B1/C1/C2 cannot be checked there because products are saved after the post.
+Own posts need a verdict: enforced in the form (`lookMissingRequirement`) and by the trigger, which refuses an unrated product unless its post is someone else's link. Dropping NOT NULL may ask for your confirmation when it runs. The database checks that `quote` matches the link owner; B1/C1/C2 cannot be checked there because products are saved after the post.
 
 ## `classifyPost` test cases
 Input: `{ linkOwner, products: [{ category, slot, verdict }], title, caption, isTip }`; written as an ordered rule list so C3, C4, B2, B3 and "C5 tried" slot in later.
-- someone else's link, no products → quote; with makeup → quote; with a "?" title → quote; with tip on → quote
+- someone else's link: no products, with makeup, with a "?" title → quote
 - own, 1 Lip → B1; own link "mine" + 1 Lip → B1; 1 Lip + 3 Skincare → B1; Body, Fragrance, Hair or Tools alone → B1
 - own, 1 Skincare → C1; 1 Suncare → C1; 2 Skincare → C2; Skincare + Suncare → C2; "?" title with 1 Skincare → C1
 - typed product under the Skincare slot → C1; typed product under another slot → B1
@@ -120,7 +120,7 @@ Link tests: every accepted host incl. `vm.tiktok.com`, `youtu.be`, `/shorts/`, `
 2. Typed products have no category. One under the Skincare slot counts as skincare, any other as makeup; read literally, your rule makes every typed product makeup.
 3. Body, Fragrance, Hair and Tools count as makeup (B1) under your rule. Kept literally.
 4. "Last time" in Add products reads the newest post; once posts can have no products that tab would go empty. I will make it read the newest post that has products. This is the only touch to Add products.
-5. The product page has its own review form that also creates posts (no type, no kind). Not touched in 2a.
+5. The product page's own review form also creates posts (no type, no kind). Not touched in 2a.
 6. The feed's tag chips filter on a tag the shared form does not set, so new posts show only under "All" (as Look Tea does today).
 7. A full-width "？" at the end is treated like "?".
 

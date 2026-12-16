@@ -61,7 +61,7 @@ describe("classifyPost", () => {
     for (const verdict of [null, "Just got it", "Repurchased", "Wouldn't repurchase"]) {
       expect(classifyPost(post({ products: [{ ...cat("Skincare"), verdict }] }))).toBe("C1");
     }
-    expect([...POST_KINDS].sort()).toEqual(["B1", "C1", "C2", "C5", "D1", "D2", "quote"]);
+    expect([...POST_KINDS].sort()).toEqual(["B1", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "quote"]);
   });
 });
 
@@ -74,5 +74,33 @@ describe("This is a tip chip", () => {
     expect(showTipChip({ ...base, productCount: 1 })).toBe(false);
     expect(showTipChip({ ...base, title: "Thin to thick?" })).toBe(false);
     expect(showTipChip({ ...base, caption: "Right? " })).toBe(false);
+  });
+});
+
+describe("classifyPost stage 3a kinds", () => {
+  it("is C3 when a post has a Similar pair, even with makeup", () => {
+    expect(classifyPost(post({ products: [cat("Lip"), cat("Lip")], hasSimilar: true }))).toBe("C3");
+    expect(classifyPost(post({ products: [cat("Skincare"), cat("Skincare")], hasSimilar: true }))).toBe("C3");
+  });
+  it("needs two products for C3", () => {
+    expect(classifyPost(post({ products: [cat("Lip")], hasSimilar: true }))).toBe("B1");
+  });
+  it("keeps someone else's link a quote even with pairs or a routine", () => {
+    expect(classifyPost(post({ linkOwner: "other", products: [cat("Lip"), cat("Lip")], hasSimilar: true }))).toBe("quote");
+    expect(classifyPost(post({ linkOwner: "other", products: [cat("Skincare"), cat("Skincare")], hasRoutine: true }))).toBe("quote");
+  });
+  it("is C4 for a skincare routine of two or more", () => {
+    expect(classifyPost(post({ products: [cat("Skincare"), cat("Suncare")], hasRoutine: true }))).toBe("C4");
+    expect(classifyPost(post({ products: [cat("Skincare"), cat("Skincare"), cat("Body")], hasRoutine: true }))).toBe("C4");
+  });
+  it("lets makeup win over a routine", () => {
+    expect(classifyPost(post({ products: [cat("Lip"), cat("Skincare"), cat("Skincare")], hasRoutine: true }))).toBe("B1");
+  });
+  it("ignores a routine flag with fewer than two skincare products", () => {
+    expect(classifyPost(post({ products: [cat("Skincare"), cat("Body")], hasRoutine: true }))).toBe("C2");
+  });
+  it("lists C3 and C4 as allowed kinds", () => {
+    expect(POST_KINDS).toContain("C3");
+    expect(POST_KINDS).toContain("C4");
   });
 });

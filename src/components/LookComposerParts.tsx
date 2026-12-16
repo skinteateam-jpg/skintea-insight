@@ -2,7 +2,7 @@
  * Everything shown comes from the catalog, the poster's own shelf or real hashtag usage; nothing is a stand-in.
  * Inputs use 16px text so phones do not zoom the page when one is focused. */
 import * as React from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -16,6 +16,7 @@ import {
 import { buildSearchIndex, mostUsed, queryWords, searchCatalog, textMatchesQuery, type SearchHit } from "@/lib/lookSearch";
 
 import { LOOK_VERDICTS, LOOK_HOW_LONG, toggleLookHowLong } from "@/lib/lookVerdicts";
+import { canUseInThisOrder, moveRoutineItem, similarTargets } from "@/lib/postRoutine";
 /** One-tap labels for the rating step; the stored verdict stays the full wording. */
 const SHORT_VERDICT: Record<(typeof LOOK_VERDICTS)[number], string> = {
   "Repurchased": "Repurchased", "Would buy again": "Buy again", "On the fence": "On the fence", "Wouldn't repurchase": "Wouldn't", "Just got it": "Just got it",
@@ -1149,7 +1150,13 @@ export function LookAddProducts({
 
 export function LookRateProducts({
   items, onChange, onRemove, onBack, onDone, ratingsOptional = false,
+  routineOrder = null, routineEligibleIds = [], onRoutineOrderChange,
 }: {
+  /** "In this order" (stage 3a): the routine's item ids in order, null when off. */
+  routineOrder?: string[] | null;
+  /** The Skincare-department items, in list order; the routine is offered when there are 2 or more. */
+  routineEligibleIds?: string[];
+  onRoutineOrderChange?: (order: string[] | null) => void;
   /** In slot order. */
   items: LookDraftItem[];
   onChange: (id: string, patch: Partial<LookDraftItem>) => void;
@@ -1160,6 +1167,11 @@ export function LookRateProducts({
   ratingsOptional?: boolean;
 }) {
   const [howLongOpen, setHowLongOpen] = React.useState<ReadonlySet<string>>(() => new Set());
+  const [similarOpen, setSimilarOpen] = React.useState<ReadonlySet<string>>(() => new Set());
+  const similarDrafts = items.map((item) => ({ id: item.id, similarTo: item.similarTo ?? null }));
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const toggleOpen = (set: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>, id: string) =>
+    set((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const missing = lookRatingMissing(items.map((item) => ({ name: draftItemName(item), verdict: item.verdict })), ratingsOptional);
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", fontFamily: SANS }}>
@@ -1201,10 +1213,68 @@ export function LookRateProducts({
                   {howLongOpen.has(item.id) && <div role="group" aria-label={`How long for ${name}`} style={{ display: "flex", gap: 4, width: "100%" }}>
                     {LOOK_HOW_LONG.map((choice) => <button key={choice} type="button" aria-pressed={item.howLong === choice} onClick={() => onChange(item.id, { howLong: toggleLookHowLong(item.howLong, choice) })} style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "4px 2px", fontSize: 11, borderRadius: 999, border: `1px solid ${BORDER}`, background: item.howLong === choice ? ESPRESSO : CARD_WHITE, color: item.howLong === choice ? WARM_WHITE : CAPTION, cursor: "pointer", fontFamily: SANS }}>{choice}</button>)}
                   </div>}
+                  {items.length > 1 && (() => {
+                    // Stage 3a "Similar to": pick one other product on this post. An original (others point to it) has no targets.
+                    const targets = similarTargets(similarDrafts, item.id);
+                    const current = item.similarTo && byId.has(item.similarTo) ? byId.get(item.similarTo)! : null;
+                    if (!targets.length && !current) return null;
+                    return (
+                      <>
+                        <button type="button" aria-expanded={similarOpen.has(item.id)} aria-label={`Similar to, for ${name}`} onClick={() => toggleOpen(setSimilarOpen, item.id)} style={{ display: "block", minHeight: 44, border: "none", background: "transparent", padding: "0 2px", color: CAPTION, fontSize: 12, cursor: "pointer", fontFamily: SANS, textAlign: "left" }}>
+                          {current ? `Similar to · ${draftItemName(current)}` : "+ Similar to"}
+                        </button>
+                        {similarOpen.has(item.id) && <div role="group" aria-label={`${name} is similar to`} style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                          {targets.map((targetId) => {
+                            const target = byId.get(targetId)!;
+                            const on = item.similarTo === targetId;
+                            return <button key={targetId} type="button" aria-pressed={on} onClick={() => onChange(item.id, { similarTo: on ? null : targetId })} style={{ maxWidth: "100%", minHeight: 44, padding: "4px 12px", fontSize: 12, borderRadius: 999, border: `1px solid ${BORDER}`, background: on ? ESPRESSO : CARD_WHITE, color: on ? WARM_WHITE : CAPTION, cursor: "pointer", fontFamily: SANS, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{draftItemName(target)}</button>;
+                          })}
+                        </div>}
+                      </>
+                    );
+                  })()}
                 </section>
               );
             })}
           </div>
+        )}
+        {onRoutineOrderChange && canUseInThisOrder(routineEligibleIds.length) && (
+          <section aria-label="In this order" style={{ marginTop: 14 }}>
+            {!routineOrder ? (
+              <button type="button" onClick={() => onRoutineOrderChange([...routineEligibleIds])} style={{ minHeight: 44, padding: "0 2px", border: "none", background: "transparent", color: ESPRESSO, fontSize: 14, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}>
+                + In this order
+              </button>
+            ) : (
+              <div style={{ background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, padding: "10px 12px" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: ESPRESSO }}>In this order</span>
+                  <button type="button" onClick={() => onRoutineOrderChange(null)} style={{ minHeight: 44, border: "none", background: "transparent", color: CAPTION, fontSize: 12, cursor: "pointer", fontFamily: SANS }}>Remove order</button>
+                </div>
+                <p style={{ ...NOTE, margin: "0 0 6px" }}>Put your skincare in the order you use it. AM and PM are optional.</p>
+                {routineOrder.map((id, index) => {
+                  const step = byId.get(id);
+                  if (!step) return null;
+                  const stepName = draftItemName(step);
+                  return (
+                    <div key={id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 0", borderTop: index === 0 ? "none" : CARD_BORDER }}>
+                      <span aria-hidden="true" style={{ width: 22, height: 22, flexShrink: 0, borderRadius: "50%", background: ESPRESSO, color: WARM_WHITE, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center" }}>{index + 1}</span>
+                      <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: ESPRESSO, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{stepName}</span>
+                      {(["AM", "PM"] as const).map((time) => {
+                        const on = time === "AM" ? !!step.routineAm : !!step.routinePm;
+                        return <button key={time} type="button" aria-pressed={on} aria-label={`${time} for ${stepName}`} onClick={() => onChange(id, time === "AM" ? { routineAm: !on } : { routinePm: !on })} style={{ minWidth: 44, minHeight: 44, padding: "0 8px", fontSize: 12, borderRadius: 999, border: `1px solid ${BORDER}`, background: on ? ESPRESSO : CARD_WHITE, color: on ? WARM_WHITE : CAPTION, cursor: "pointer", fontFamily: SANS }}>{time}</button>;
+                      })}
+                      <button type="button" disabled={index === 0} aria-label={`Move ${stepName} up`} onClick={() => onRoutineOrderChange(moveRoutineItem(routineOrder, id, -1))} style={{ width: 44, height: 44, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", border: "none", background: "transparent", cursor: index === 0 ? "default" : "pointer", opacity: index === 0 ? 0.35 : 1 }}>
+                        <ArrowUp size={16} color={ESPRESSO} aria-hidden="true" />
+                      </button>
+                      <button type="button" disabled={index === routineOrder.length - 1} aria-label={`Move ${stepName} down`} onClick={() => onRoutineOrderChange(moveRoutineItem(routineOrder, id, 1))} style={{ width: 44, height: 44, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", border: "none", background: "transparent", cursor: index === routineOrder.length - 1 ? "default" : "pointer", opacity: index === routineOrder.length - 1 ? 0.35 : 1 }}>
+                        <ArrowDown size={16} color={ESPRESSO} aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
       </div>
       <div style={{ flexShrink: 0, borderTop: CARD_BORDER, background: WARM_WHITE, padding: "8px 16px 14px" }}>

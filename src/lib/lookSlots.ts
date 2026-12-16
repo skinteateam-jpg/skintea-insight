@@ -258,6 +258,11 @@ export type LookDraftItem = {
   pinY: number | null;
   /** Which photo (0-based) the number pin sits on. */
   pinPhoto: number;
+  /** "Similar to": the draft id of another item on this post, or null (postRoutine.ts). */
+  similarTo?: string | null;
+  /** "In this order" times; only read while the item is in the post's routine (postRoutine.ts). */
+  routineAm?: boolean;
+  routinePm?: boolean;
 };
 
 export function draftItemName(item: Pick<LookDraftItem, "product" | "freeName">): string {

@@ -20,12 +20,13 @@ import {
 } from "@/components/TalkPostCard";
 import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots";
 import { reboughtPositions } from "@/lib/shelfFromPost";
+import { productBoxSections } from "@/lib/postRoutine";
 import { coverUrl, postMediaLayout } from "@/lib/postMedia";
 import { LookLinkVideo, LookQuoteBox, LookSourceLink } from "@/components/LookLinkMedia";
 import { supabase } from "@/integrations/supabase/client";
 
 export const LOOK_ITEM_COLS =
-  "position, slot, product_id, free_name, shade, verdict, how_long, is_pr, pin_x, pin_y, pin_photo, products(id, name, brand, image_url, shade_name, category, subcategory, product_url, price)";
+  "position, slot, product_id, free_name, shade, verdict, how_long, is_pr, pin_x, pin_y, pin_photo, routine_order, routine_am, routine_pm, similar_to_position, products(id, name, brand, image_url, shade_name, category, subcategory, product_url, price)";
 
 export type LookTeaVariant = "feed" | "full";
 
@@ -85,11 +86,21 @@ export type LookTeaItem = {
   pin_photo: number;
   /** The slot the poster put it in (lookSlots.ts); null on items posted before slots existed. */
   slot: string | null;
+  /** Stage 3a: place in the post's "In this order" routine (1-based) and its AM / PM; null outside a routine. */
+  routine_order: number | null;
+  routine_am: boolean;
+  routine_pm: boolean;
+  /** Stage 3a: the position of the item this one is "Similar to", or null. */
+  similar_to_position: number | null;
   products: LookTeaProduct | null;
 };
 
 /** The shape returned by LOOK_ITEM_COLS. Some client versions wrap joined rows in an array. */
-export type LookTeaItemRow = Omit<LookTeaItem, "products"> & {
+export type LookTeaItemRow = Omit<LookTeaItem, "products" | "routine_order" | "routine_am" | "routine_pm" | "similar_to_position"> & {
+  routine_order?: number | null;
+  routine_am?: boolean | null;
+  routine_pm?: boolean | null;
+  similar_to_position?: number | null;
   products: LookTeaProduct | LookTeaProduct[] | null;
 };
 
@@ -106,6 +117,10 @@ export function mapLookTeaItem(row: LookTeaItemRow): LookTeaItem {
     pin_y: row.pin_y,
     pin_photo: row.pin_photo ?? 0,
     slot: row.slot ?? null,
+    routine_order: row.routine_order ?? null,
+    routine_am: !!row.routine_am,
+    routine_pm: !!row.routine_pm,
+    similar_to_position: row.similar_to_position ?? null,
     products: Array.isArray(row.products) ? (row.products[0] ?? null) : row.products,
   };
 }
@@ -495,7 +510,8 @@ function ProductsDropdown({
   rebought: ReadonlySet<number>;
 }) {
   const listId = React.useId();
-  const groups = React.useMemo(() => groupItemsBySlot(items), [items]);
+  // Stage 3a: a routine comes first (numbered, AM / PM), then the slot groups; a Similar item follows its original.
+  const groups = React.useMemo(() => productBoxSections(items, groupItemsBySlot), [items]);
   const countLabel = `${items.length} ${items.length === 1 ? "product" : "products"}`;
 
   return (
@@ -535,7 +551,7 @@ function ProductsDropdown({
                   {group.label}
                 </h3>
               )}
-              {group.items.map((item) => {
+              {group.rows.map(({ item, number, similarTo }) => {
                 const productId = clean(item.product_id);
                 const freeName = clean(item.free_name);
                 const name = clean(item.products?.name) ?? freeName;
@@ -549,8 +565,11 @@ function ProductsDropdown({
                 };
                 const rowContent = (
                   <>
+                    {number !== null && <span aria-label={`Step ${number}`} style={{ width: 22, height: 22, flexShrink: 0, borderRadius: "50%", background: ESPRESSO, color: WARM_WHITE, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center" }}>{number}</span>}
+                    {similarTo && <span aria-hidden="true" style={{ flexShrink: 0, color: CAPTION, fontSize: 14, marginLeft: 6 }}>←</span>}
                     <ProductImage item={item} />
                     <div style={{ flex: 1, minWidth: 0 }}>
+                      {similarTo && <div style={{ color: CAPTION, fontSize: 12 }}>Similar to {clean(similarTo.products?.name) ?? clean(similarTo.free_name)}</div>}
                       <div style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
                       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, marginTop: 3, color: CAPTION, fontSize: 12 }}>
                         {shade && <><span>{shade}</span>{(item.verdict || item.how_long || item.is_pr) && <span aria-hidden="true">·</span>}</>}

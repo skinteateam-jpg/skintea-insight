@@ -17,7 +17,8 @@ import { useQuotedPosts } from "@/lib/talkQuotes";
 import { emptySplit, usePostVotes } from "@/lib/postVotes";
 import { toast } from "sonner";
 import { addLookItemsToShelf, ratedShelfSources, undoShelfAdds } from "@/lib/shelfFromPost";
-import { classifyPost, showTipChip, type LinkOwner } from "@/lib/postKind";
+import { classifyPost, productDepartment, showTipChip, type LinkOwner } from "@/lib/postKind";
+import { cleanSimilar, syncRoutineOrder } from "@/lib/postRoutine";
 import { linkProblem, parsePostLink, LINK_OTHER_X_THREADS, LINK_UNSUPPORTED, PLATFORM_LABEL } from "@/lib/postLink";
 import { SKIN_TYPES } from "@/lib/opinionAggregate";
 import { useServerFn } from "@tanstack/react-start";
@@ -942,6 +943,8 @@ function ComposeSheet({
   const [linkInput, setLinkInput] = React.useState("");
   const [linkOwner, setLinkOwner] = React.useState<LinkOwner | null>(null);
   const [isTip, setIsTip] = React.useState(false);
+  // "In this order" (stage 3a): the routine's draft item ids in order, or null when the poster has not turned it on.
+  const [routineOrderRaw, setRoutineOrder] = React.useState<string[] | null>(null);
   const fetchLinkDetails = useServerFn(fetchPostLinkDetails);
   const [skinSaving, setSkinSaving] = React.useState(false);
   const [skinError, setSkinError] = React.useState<string | null>(null);
@@ -957,6 +960,13 @@ function ComposeSheet({
   const returnToProducts = React.useRef(false);
   // Slot order (Skincare first); a product's number on the photos is its place in this list.
   const orderedLookItems = React.useMemo(() => orderBySlot(lookItems), [lookItems]);
+  // Stage 3a: the Skincare-department products that "In this order" can hold, the routine kept in step with them,
+  // and the Similar links with any link to a removed product or any chain dropped.
+  const routineEligibleIds = React.useMemo(() => orderedLookItems
+    .filter((item) => productDepartment({ category: item.product?.category ?? null, subcategory: item.product?.subcategory ?? null, slot: item.slot, typed: !item.product }) === "Skincare")
+    .map((item) => item.id), [orderedLookItems]);
+  const routineOrder = React.useMemo(() => syncRoutineOrder(routineOrderRaw, routineEligibleIds), [routineOrderRaw, routineEligibleIds]);
+  const similarClean = React.useMemo(() => cleanSimilar(orderedLookItems.map((item) => ({ ...item, similarTo: item.similarTo ?? null }))), [orderedLookItems]);
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const photosRef = React.useRef<ComposePhoto[]>([]);
@@ -1000,6 +1010,7 @@ function ComposeSheet({
     setUploadError(null);
     setLookTitle("");
     setLookItems([]);
+    setRoutineOrder(null);
     setSelectedLookItemId(null);
     setActiveLookPhoto(0);
     setSubmitting(false);
@@ -1066,7 +1077,7 @@ function ComposeSheet({
   const toggleLookPick = (pick: LookCandidate) => {
     setLookItems((prev) => {
       if (prev.some((item) => lookPickKey(item) === pick.key)) return prev.filter((item) => lookPickKey(item) !== pick.key);
-      return [...prev, { id: crypto.randomUUID(), slot: pick.slot, product: pick.product, freeName: pick.freeName, shade: pick.shade, verdict: null, howLong: null, isPr: pick.isPr, pinX: null, pinY: null, pinPhoto: 0 }];
+      return [...prev, { id: crypto.randomUUID(), slot: pick.slot, product: pick.product, freeName: pick.freeName, shade: pick.shade, verdict: null, howLong: null, isPr: pick.isPr, pinX: null, pinY: null, pinPhoto: 0, similarTo: null, routineAm: false, routinePm: false }];
     });
   };
 
@@ -1183,6 +1194,18 @@ function ComposeSheet({
       pin_x: item.pinX,
       pin_y: item.pinY,
       pin_photo: item.pinX !== null && item.pinY !== null ? item.pinPhoto : 0,
+      // Stage 3a. Positions are this list's order (1-based); the database refuses an item pointing at itself.
+      ...(() => {
+        const similarTo = similarClean[index]?.similarTo ?? null;
+        const target = similarTo ? orderedLookItems.findIndex((other) => other.id === similarTo) : -1;
+        const step = routineOrder ? routineOrder.indexOf(item.id) : -1;
+        return {
+          similar_to_position: target >= 0 ? target + 1 : null,
+          routine_order: step >= 0 ? step + 1 : null,
+          routine_am: step >= 0 && !!item.routineAm,
+          routine_pm: step >= 0 && !!item.routinePm,
+        };
+      })(),
     }));
 
     if (items.length) {
@@ -1288,6 +1311,8 @@ function ComposeSheet({
     title: lookTitle,
     caption: text,
     isTip: tipOn,
+    hasSimilar: similarClean.some((item) => item.similarTo !== null),
+    hasRoutine: routineOrder !== null,
   });
   // What still stops the post, named for the poster; null when it can post.
   const lookMissing = lookMissingRequirement({
@@ -1557,6 +1582,9 @@ function ComposeSheet({
         onBack={() => setStage("look-add")}
         onDone={backToLookForm}
         ratingsOptional={ratingsOptional}
+        routineOrder={routineOrder}
+        routineEligibleIds={routineEligibleIds}
+        onRoutineOrderChange={setRoutineOrder}
       />
     </div>
   );

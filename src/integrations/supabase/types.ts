@@ -1760,8 +1760,14 @@ export type Database = {
           id: string
           is_tip: boolean
           kind: string | null
+          link_author: string | null
+          link_checked_at: string | null
+          link_cover_path: string | null
+          link_is_short: boolean
           link_owner: string | null
           link_platform: string | null
+          link_status: string | null
+          link_title: string | null
           link_url: string | null
           loved: string | null
           photo_urls: string[] | null
@@ -1793,8 +1799,14 @@ export type Database = {
           id?: string
           is_tip?: boolean
           kind?: string | null
+          link_author?: string | null
+          link_checked_at?: string | null
+          link_cover_path?: string | null
+          link_is_short?: boolean
           link_owner?: string | null
           link_platform?: string | null
+          link_status?: string | null
+          link_title?: string | null
           link_url?: string | null
           loved?: string | null
           photo_urls?: string[] | null
@@ -1825,8 +1837,14 @@ export type Database = {
           id?: string
           is_tip?: boolean
           kind?: string | null
+          link_author?: string | null
+          link_checked_at?: string | null
+          link_cover_path?: string | null
+          link_is_short?: boolean
           link_owner?: string | null
           link_platform?: string | null
+          link_status?: string | null
+          link_title?: string | null
           link_url?: string | null
           loved?: string | null
           photo_urls?: string[] | null

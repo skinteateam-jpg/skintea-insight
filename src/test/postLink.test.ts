@@ -64,3 +64,42 @@ describe("post link", () => {
     expect(LINK_UNSUPPORTED).toBe("This link isn't supported yet");
   });
 });
+
+import { linkMediaRef } from "@/lib/postLink";
+
+describe("link id parsing", () => {
+  it.each([
+    ["https://www.tiktok.com/@someone/video/7300000000000000000", "tiktok", { id: "7300000000000000000", isShort: false, instagramKind: null }],
+    ["https://m.tiktok.com/v/video/7300000000000000000", "tiktok", { id: "7300000000000000000", isShort: false, instagramKind: null }],
+    ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube", { id: "dQw4w9WgXcQ", isShort: false, instagramKind: null }],
+    ["https://m.youtube.com/watch?v=dQw4w9WgXcQ", "youtube", { id: "dQw4w9WgXcQ", isShort: false, instagramKind: null }],
+    ["https://youtu.be/dQw4w9WgXcQ", "youtube", { id: "dQw4w9WgXcQ", isShort: false, instagramKind: null }],
+    ["https://youtube.com/shorts/abc_DEF-123", "youtube", { id: "abc_DEF-123", isShort: true, instagramKind: null }],
+    ["https://www.instagram.com/p/Cabc123_-x", "instagram", { id: "Cabc123_-x", isShort: false, instagramKind: "p" }],
+    ["https://www.instagram.com/reel/Cabc123", "instagram", { id: "Cabc123", isShort: false, instagramKind: "reel" }],
+    ["https://www.instagram.com/someone/reel/Cabc123", "instagram", { id: "Cabc123", isShort: false, instagramKind: "reel" }],
+  ])("reads %s", (url, platform, ref) => {
+    expect(linkMediaRef(url, platform)).toEqual(ref);
+  });
+
+  it.each([
+    ["https://vm.tiktok.com/ZMabcdef", "tiktok"],
+    ["https://www.tiktok.com/@someone", "tiktok"],
+    ["https://www.tiktok.com/@someone/video/abc", "tiktok"],
+    ["https://www.youtube.com/watch?v=short", "youtube"],
+    ["https://www.youtube.com/@channel", "youtube"],
+    ["https://www.instagram.com/someone", "instagram"],
+    ["https://x.com/someone/status/123", "x"],
+    ["https://www.threads.net/@someone/post/Cabc", "threads"],
+    ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "tiktok"],
+    ["not a link", "youtube"],
+    [null, "youtube"],
+  ])("finds no id in %s", (url, platform) => {
+    expect(linkMediaRef(url, platform)).toBeNull();
+  });
+
+  it("reads the ids of links the form has cleaned", () => {
+    const cleaned = parsePostLink("https://www.youtube.com/shorts/abc_DEF-123?feature=share");
+    expect(cleaned.status === "ok" && linkMediaRef(cleaned.url, cleaned.platform)).toEqual({ id: "abc_DEF-123", isShort: true, instagramKind: null });
+  });
+});

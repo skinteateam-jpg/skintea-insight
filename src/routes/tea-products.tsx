@@ -20,6 +20,8 @@ import { addLookItemsToShelf, ratedShelfSources, undoShelfAdds } from "@/lib/she
 import { classifyPost, showTipChip, type LinkOwner } from "@/lib/postKind";
 import { linkProblem, parsePostLink, LINK_OTHER_X_THREADS, LINK_UNSUPPORTED, PLATFORM_LABEL } from "@/lib/postLink";
 import { SKIN_TYPES } from "@/lib/opinionAggregate";
+import { useServerFn } from "@tanstack/react-start";
+import { fetchPostLinkDetails } from "@/lib/postLinks.functions";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
 import { LOOK_INPUT, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
 import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, type LookDraftItem, type LookSlotKey } from "@/lib/lookSlots";
@@ -118,6 +120,12 @@ export type ProductPost = {
   /** The one optional link on the post, already cleaned, and its platform. */
   linkUrl: string | null;
   linkPlatform: string | null;
+  linkOwner: string | null;
+  /** Read by the server from the original: author, title, stored cover and whether it is still up. */
+  linkAuthor: string | null;
+  linkTitle: string | null;
+  linkCoverPath: string | null;
+  linkStatus: string | null;
   /** The author's own skin type, read from their profile at post time. null when unknown. */
   skinType: string | null;
   headline: string | null;
@@ -139,7 +147,7 @@ export type ProductPost = {
 };
 
 export const PRODUCT_POST_COLS =
-  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, products(id, name, brand, image_url)";
+  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, link_owner, link_author, link_title, link_cover_path, link_status, products(id, name, brand, image_url)";
 
 export function mapProductPost(row: any): ProductPost {
   const p = row?.products ?? null;
@@ -153,6 +161,11 @@ export function mapProductPost(row: any): ProductPost {
     quotedPostId: row.quoted_post_id ?? null,
     linkUrl: row.link_url ?? null,
     linkPlatform: row.link_platform ?? null,
+    linkOwner: row.link_owner ?? null,
+    linkAuthor: row.link_author ?? null,
+    linkTitle: row.link_title ?? null,
+    linkCoverPath: row.link_cover_path ?? null,
+    linkStatus: row.link_status ?? null,
     skinType: row.skin_type ?? null,
     headline: row.headline ?? null,
     title: row.title ?? null,
@@ -544,6 +557,11 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
                         created_at: post.createdAt,
                         link_url: post.linkUrl,
                         link_platform: post.linkPlatform,
+                        link_owner: post.linkOwner,
+                        link_author: post.linkAuthor,
+                        link_title: post.linkTitle,
+                        link_cover_path: post.linkCoverPath,
+                        link_status: post.linkStatus,
                       }}
                       items={items}
                       authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}
@@ -635,6 +653,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
           quotedPostId={quoteTarget}
           viewer={viewer}
           onSkinTypeSaved={setViewerSkinType}
+          onLinkDetails={() => { void reload(); }}
           onPosted={() => { setComposeOpen(false); void reload(); setActiveTag("all"); }}
         />
       )}
@@ -895,7 +914,7 @@ function UsernamePrompt({ warnDraft = false }: { warnDraft?: boolean }) {
 }
 
 function ComposeSheet({
-  open, onOpenChange, promptContext, quotedPostId = null, viewer, onSkinTypeSaved, onPosted,
+  open, onOpenChange, promptContext, quotedPostId = null, viewer, onSkinTypeSaved, onPosted, onLinkDetails,
 }: {
   open: boolean;
   onOpenChange: (b: boolean) => void;
@@ -906,6 +925,8 @@ function ComposeSheet({
   /** The form saved a skin type to the viewer's profile. */
   onSkinTypeSaved: (skinType: string) => void;
   onPosted: () => void;
+  /** The server finished reading the new post's link; the feed can show its cover. */
+  onLinkDetails: () => void;
 }) {
   const { quoted: quotedMap, loaded: quotedLoaded } = useQuotedPosts("product", quotedPostId ? [quotedPostId] : [], viewer.userId);
   const quotePreview = quotedPostId ? (
@@ -921,6 +942,7 @@ function ComposeSheet({
   const [linkInput, setLinkInput] = React.useState("");
   const [linkOwner, setLinkOwner] = React.useState<LinkOwner | null>(null);
   const [isTip, setIsTip] = React.useState(false);
+  const fetchLinkDetails = useServerFn(fetchPostLinkDetails);
   const [skinSaving, setSkinSaving] = React.useState(false);
   const [skinError, setSkinError] = React.useState<string | null>(null);
   const [photos, setPhotos] = React.useState<ComposePhoto[]>([]);
@@ -1214,6 +1236,11 @@ function ComposeSheet({
       }).catch((shelfError) => console.error("shelf add failed", shelfError));
     }
     onPosted();
+    // The post is saved. Its link's cover, author and title are read on the server afterwards; a failure there
+    // changes nothing the poster sees, and the daily check retries it.
+    if (link.status === "ok") {
+      void fetchLinkDetails({ data: { postId: insertedPost.id as string } }).then(() => onLinkDetails(), () => {});
+    }
   }
 
   const BackBtn = ({ to }: { to: ComposeStage }) => (

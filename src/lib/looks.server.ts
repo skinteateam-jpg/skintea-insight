@@ -29,10 +29,10 @@ export async function findRelatedLooks(postId: string): Promise<{ looks: Related
     const postIds = [...new Set((shared.data ?? []).map((row) => row.post_id))].slice(0, 300);
     if (!postIds.length) return { looks: [] };
 
-    const posts = await publicClient.from("product_posts").select("id, title, photo_urls, created_at")
+    const posts = await publicClient.from("product_posts").select("id, title, photo_urls, created_at, link_cover_path, link_status")
       .in("id", postIds).eq("post_type", "look-tea");
     if (posts.error) { console.error("related looks: posts read failed", posts.error.message); return { looks: [] }; }
-    const candidates = relatedLookCandidates(posts.data ?? []);
+    const candidates = relatedLookCandidates(posts.data ?? [], process.env["VITE_SUPABASE_URL"] ?? process.env["SUPABASE_URL"] ?? null);
     if (!candidates.length) return { looks: [] };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

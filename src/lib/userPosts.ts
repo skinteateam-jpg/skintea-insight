@@ -3,6 +3,7 @@
 // saved_posts holds saved Treatment Talk posts (post_type 'treatment') and, since 2026-12-06, saved Product
 // Talk posts including Look Tea (post_type 'product'); surgery_saves holds saved Surgery Talk posts.
 // There is no tea_posts table; nothing reads it.
+import { lookThumbnail } from "@/lib/lookThumbnails";
 import { supabase } from "@/integrations/supabase/client";
 
 export type UserPostKind = "product" | "treatment" | "surgery";
@@ -42,7 +43,7 @@ function fromProduct(r: any): UserPost {
 }
 
 // Saved Product Talk posts: the post itself, so the reader opens the post, not the product page.
-const SAVED_PRODUCT_COLS = "id, product_id, headline, title, body, post_type, photo_urls, created_at, products(name, brand)";
+const SAVED_PRODUCT_COLS = "id, product_id, headline, title, body, post_type, photo_urls, link_cover_path, link_status, created_at, products(name, brand)";
 
 function fromSavedProduct(r: any): UserPost {
   const product = r.products ? [r.products.brand, r.products.name].filter(Boolean).join(" ") : null;
@@ -53,7 +54,7 @@ function fromSavedProduct(r: any): UserPost {
     snippet: firstText(r.body), created_at: r.created_at,
     href: `/tea-products/${r.id}`,
     isLook: r.post_type === "look-tea",
-    photoUrl: firstText(photos[0]),
+    photoUrl: lookThumbnail({ photo_urls: photos, link_cover_path: r.link_cover_path, link_status: r.link_status }, import.meta.env.VITE_SUPABASE_URL),
   };
 }
 

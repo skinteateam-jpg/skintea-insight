@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { isAllowedCoverUrl, isTikTokUrl, parseOgTags, splitInstagramTitle, tiktokHandle } from "@/lib/postLinkMeta.server";
+
+describe("link details read on the server", () => {
+  it.each([
+    "https://p19-common-sign.tiktokcdn-eu.com/tos/cover.jpeg?x=1",
+    "https://p16-sign.tiktokcdn-us.com/obj/cover.jpeg",
+    "https://p16.tiktokcdn.com/obj/cover.jpeg",
+    "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+    "https://scontent-fra5-1.cdninstagram.com/v/t51/cover.jpg",
+    "https://scontent.xx.fbcdn.net/v/cover.jpg",
+  ])("downloads a cover from %s", (url) => {
+    expect(isAllowedCoverUrl(url)).toBe(true);
+  });
+
+  it.each([
+    "http://i.ytimg.com/vi/x/hqdefault.jpg",
+    "https://i.ytimg.com.evil.com/vi/x/hqdefault.jpg",
+    "https://eviltiktokcdn.com/cover.jpg",
+    "https://ytimg.com/vi/x/hqdefault.jpg",
+    "https://lf16-tiktok-common.ibytedtos.com/obj/generic.png",
+    "https://user:pw@i.ytimg.com/vi/x/hqdefault.jpg",
+    "https://i.ytimg.com:8443/vi/x/hqdefault.jpg",
+    "https://example.com/cover.jpg",
+    "not a url",
+    null,
+  ])("refuses a cover from %s", (url) => {
+    expect(isAllowedCoverUrl(url)).toBe(false);
+  });
+
+  it("lets a short link redirect only within TikTok", () => {
+    expect(isTikTokUrl("https://www.tiktok.com/@a/video/1")).toBe(true);
+    expect(isTikTokUrl("https://vm.tiktok.com/ZMabc")).toBe(true);
+    expect(isTikTokUrl("https://tiktok.com.evil.com/@a/video/1")).toBe(false);
+    expect(isTikTokUrl("https://eviltiktok.com/@a/video/1")).toBe(false);
+    expect(isTikTokUrl("http://www.tiktok.com/@a/video/1")).toBe(false);
+    expect(isTikTokUrl("https://example.com/")).toBe(false);
+  });
+
+  it("reads and decodes og: tags", () => {
+    const html = `<head><meta property="og:title" content="Google on Instagram: &quot;Hello &amp; welcome&quot;"/>
+      <meta content="ignored" name="description"><meta property="og:image" content="https://scontent.cdninstagram.com/a.jpg?x=1&amp;y=2" />
+      <meta property="og:title" content="second is ignored"></head>`;
+    expect(parseOgTags(html)).toEqual({ title: 'Google on Instagram: "Hello & welcome"', image: "https://scontent.cdninstagram.com/a.jpg?x=1&y=2" });
+    expect(parseOgTags("<html></html>")).toEqual({});
+  });
+
+  it("splits Instagram's title into the author and the caption", () => {
+    expect(splitInstagramTitle('Google on Instagram: "Hello & welcome"')).toEqual({ author: "Google", title: "Hello & welcome" });
+    expect(splitInstagramTitle("Google on Instagram")).toEqual({ author: "Google", title: null });
+    expect(splitInstagramTitle("Something else")).toEqual({ author: null, title: "Something else" });
+    expect(splitInstagramTitle(null)).toEqual({ author: null, title: null });
+  });
+
+  it("takes a TikTok author from the link itself", () => {
+    expect(tiktokHandle("https://www.tiktok.com/@some.one_1/video/7300000000000000000")).toBe("@some.one_1");
+    expect(tiktokHandle("https://vm.tiktok.com/ZMabc")).toBeNull();
+    expect(tiktokHandle("nope")).toBeNull();
+  });
+});

@@ -279,6 +279,11 @@ function PostDetailPage() {
             created_at: post.createdAt,
             link_url: post.linkUrl,
             link_platform: post.linkPlatform,
+            link_owner: post.linkOwner,
+            link_author: post.linkAuthor,
+            link_title: post.linkTitle,
+            link_cover_path: post.linkCoverPath,
+            link_status: post.linkStatus,
           }}
           items={items}
           authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}

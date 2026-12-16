@@ -20,7 +20,8 @@ import {
 } from "@/components/TalkPostCard";
 import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots";
 import { reboughtPositions } from "@/lib/shelfFromPost";
-import { LINK_PLATFORMS, PLATFORM_LABEL, type LinkPlatform } from "@/lib/postLink";
+import { coverUrl, postMediaLayout } from "@/lib/postMedia";
+import { LookLinkVideo, LookQuoteBox, LookSourceLink } from "@/components/LookLinkMedia";
 import { supabase } from "@/integrations/supabase/client";
 
 export const LOOK_ITEM_COLS =
@@ -48,6 +49,13 @@ export type LookTeaPost = {
   /** The one optional link on the post (cleaned) and its platform; both null when there is none. */
   link_url?: string | null;
   link_platform?: string | null;
+  /** 'mine' or 'other' (someone else's link, shown as a quote). */
+  link_owner?: string | null;
+  /** Written by the server only: what was read about the original, its stored cover and whether it is still up. */
+  link_author?: string | null;
+  link_title?: string | null;
+  link_cover_path?: string | null;
+  link_status?: string | null;
 };
 
 export type LookTeaProduct = {
@@ -132,24 +140,6 @@ function stop(event: React.MouseEvent) {
   event.stopPropagation();
 }
 
-/** "Original on TikTok ›": the post's one link, opened in a new tab. Renders nothing without a stored https link and a known platform. */
-function OriginalLink({ url, platform, padding }: { url: string | null | undefined; platform: string | null | undefined; padding: string }) {
-  const href = clean(url);
-  if (!href || !href.startsWith("https://") || !(LINK_PLATFORMS as readonly string[]).includes(platform ?? "")) return null;
-  return (
-    <div style={{ padding }}>
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={stop}
-        style={{ display: "inline-flex", alignItems: "center", minHeight: 44, margin: "-12px 0", color: CAPTION, fontSize: 13, textDecoration: "underline", textUnderlineOffset: 3 }}
-      >
-        Original on {PLATFORM_LABEL[platform as LinkPlatform]} ›
-      </a>
-    </div>
-  );
-}
 
 function SaveIconButton({ saved, onSave }: { saved: boolean; onSave: () => void }) {
   const label = saved ? "Unsave look" : "Save look";
@@ -276,17 +266,20 @@ const CAROUSEL_ARROW_DISC: React.CSSProperties = {
 
 /** The look's photos, one per swipe, with dots. Pins are drawn on the photo they belong to. */
 function PhotoCarousel({
-  photos, alt, renderPins, onPhotoClick,
+  photos, alt, renderPins, onPhotoClick, lastSlide = null,
 }: {
   photos: string[];
   alt: string;
+  /** The post's linked video, shown after the photos at the same size. */
+  lastSlide?: React.ReactNode;
   renderPins?: ((photoIndex: number) => React.ReactNode) | undefined;
   /** Tap on a photo (the detail page shows or hides its product numbers). */
   onPhotoClick?: ((photoIndex: number) => void) | undefined;
 }) {
   const scroller = React.useRef<HTMLDivElement>(null);
   const [active, setActive] = React.useState(0);
-  const many = photos.length > 1;
+  const total = photos.length + (lastSlide ? 1 : 0);
+  const many = total > 1;
   const go = (index: number) => {
     const el = scroller.current;
     if (el) el.scrollTo({ left: index * el.clientWidth, behavior: "smooth" });
@@ -299,7 +292,7 @@ function PhotoCarousel({
           className="no-scrollbar"
           onScroll={(event) => {
             const el = event.currentTarget;
-            if (el.clientWidth) setActive(Math.min(photos.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+            if (el.clientWidth) setActive(Math.min(total - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
           }}
           style={{ display: "flex", overflowX: many ? "auto" : "hidden", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}
         >
@@ -318,6 +311,11 @@ function PhotoCarousel({
               {renderPins?.(index)}
             </div>
           ))}
+          {lastSlide && (
+            <div style={{ position: "relative", flex: "0 0 100%", aspectRatio: "4 / 5", scrollSnapAlign: "start", background: NEUTRAL_FILL }}>
+              {lastSlide}
+            </div>
+          )}
         </div>
         {many && active > 0 && (
           <button
@@ -329,7 +327,7 @@ function PhotoCarousel({
             <span style={CAROUSEL_ARROW_DISC}><ChevronLeft size={18} aria-hidden="true" /></span>
           </button>
         )}
-        {many && active < photos.length - 1 && (
+        {many && active < total - 1 && (
           <button
             type="button"
             aria-label="Next photo"
@@ -343,12 +341,12 @@ function PhotoCarousel({
       {many && (
         <div
           role="img"
-          aria-label={`Photo ${active + 1} of ${photos.length}`}
+          aria-label={`Slide ${active + 1} of ${total}`}
           style={{ display: "flex", justifyContent: "center", gap: 6, paddingTop: 10 }}
         >
-          {photos.map((url, index) => (
+          {Array.from({ length: total }, (_unused, index) => (
             <span
-              key={`${url}-${index}`}
+              key={index}
               style={{ width: 6, height: 6, borderRadius: "50%", background: index === active ? ESPRESSO : BORDER }}
             />
           ))}
@@ -484,7 +482,10 @@ function ProductsDropdown({
   items,
   highlighted,
   rebought,
+  heading = null,
 }: {
+  /** "In this video" on someone else's link; null keeps the product count alone. */
+  heading?: string | null;
   open: boolean;
   onToggle: () => void;
   items: LookTeaItem[];
@@ -503,11 +504,11 @@ function ProductsDropdown({
         type="button"
         aria-expanded={open}
         aria-controls={listId}
-        aria-label={`${countLabel}, ${open ? "hide" : "show"} the list`}
+        aria-label={`${heading ? `${heading}: ` : ""}${countLabel}, ${open ? "hide" : "show"} the list`}
         onClick={(event) => { event.stopPropagation(); onToggle(); }}
         style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "8px 0", border: "none", background: "transparent", cursor: "pointer", fontFamily: SANS, textAlign: "left" }}
       >
-        <span style={{ flexShrink: 0, color: ESPRESSO, fontSize: 14, fontWeight: 600 }}>{countLabel}</span>
+        <span style={{ flexShrink: 0, color: ESPRESSO, fontSize: 14, fontWeight: 600 }}>{heading ? `${heading} · ${countLabel}` : countLabel}</span>
         {open
           ? <ChevronUp size={18} color={ESPRESSO} style={{ flexShrink: 0 }} aria-hidden="true" />
           : <ChevronDown size={18} color={ESPRESSO} style={{ flexShrink: 0 }} aria-hidden="true" />}
@@ -640,7 +641,26 @@ export default function LookTeaCard({
   const href = handle ? clean(authorHref) : null;
   const photos = (post.photo_urls ?? []).map((url) => clean(url)).filter((url): url is string => !!url);
   const title = clean(post.title);
-  const hasLink = !!clean(post.link_url) && !!clean(post.link_platform);
+  // A player error, confirmed by the server, switches this card to its removed state without a reload.
+  const [removedNow, setRemovedNow] = React.useState(false);
+  const markRemoved = React.useCallback(() => setRemovedNow(true), []);
+  const linkStatus = removedNow ? "removed" : post.link_status ?? null;
+  const layout = React.useMemo(() => postMediaLayout({
+    photos,
+    link: clean(post.link_url) ? {
+      url: post.link_url ?? null,
+      platform: post.link_platform ?? null,
+      owner: post.link_owner ?? null,
+      status: linkStatus,
+      coverUrl: coverUrl(import.meta.env.VITE_SUPABASE_URL, post.link_cover_path, linkStatus),
+      author: post.link_author ?? null,
+      title: post.link_title ?? null,
+    } : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [photos.join("|"), post.link_url, post.link_platform, post.link_owner, linkStatus, post.link_cover_path, post.link_author, post.link_title]);
+  const hasTile = layout.slides.some((slide) => slide.type === "tile");
+  const videoSlide = layout.slides.find((slide) => slide.type === "video");
+  const showCarousel = photos.length > 0 || !!videoSlide;
   const loved = clean(post.loved);
   const watchOut = clean(post.watch_out);
   const body = clean(post.body);
@@ -764,13 +784,13 @@ export default function LookTeaCard({
           {!social && <SaveIconButton saved={saved} onSave={onSave} />}
         </div>
 
-        {photos.length > 0 && title && <h2 style={{ margin: 0, padding: hasLink ? "0 14px 6px" : "0 14px 12px", color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: full ? 20 : 18, fontWeight: 500, lineHeight: 1.35, overflowWrap: "anywhere" }}>{title}</h2>}
-        {photos.length > 0 && <OriginalLink url={post.link_url} platform={post.link_platform} padding="0 14px 12px" />}
-        {photos.length === 0 && <div style={{ aspectRatio: "4 / 5" }}><LookTextTile title={title} fontSize={full ? 24 : 22} heading /></div>}
-        {photos.length === 0 && <OriginalLink url={post.link_url} platform={post.link_platform} padding="12px 14px 0" />}
-        {photos.length > 0 && (
+        {!hasTile && title && <h2 style={{ margin: 0, padding: showCarousel ? "0 14px 12px" : "0 14px 2px", color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: full ? 20 : 18, fontWeight: 500, lineHeight: 1.35, overflowWrap: "anywhere" }}>{title}</h2>}
+        {hasTile && <div style={{ aspectRatio: "4 / 5" }}><LookTextTile title={title} fontSize={full ? 24 : 22} heading /></div>}
+        {layout.note && <p role="note" style={{ margin: 0, padding: "10px 14px 0", color: CAPTION, fontSize: 13 }}>{layout.note}</p>}
+        {showCarousel && (
           <PhotoCarousel
             photos={photos}
+            lastSlide={videoSlide?.type === "video" ? <LookLinkVideo video={videoSlide.video} postId={post.id} label={title ?? "post video"} onRemoved={markRemoved} /> : null}
             alt={title ?? "Look Tea post"}
             onPhotoClick={full && anyPins ? () => setPinsShown((shown) => !shown) : undefined}
             renderPins={full && anyPins ? (photoIndex) => {
@@ -825,6 +845,8 @@ export default function LookTeaCard({
           />
         )}
 
+        {!layout.quote && layout.source && <LookSourceLink source={layout.source} padding="12px 14px 0" />}
+
         {social && <SocialRow social={social} saved={saved} onSave={onSave} />}
 
         <div style={{ padding: full ? "6px 14px 14px" : 14 }}>
@@ -836,8 +858,11 @@ export default function LookTeaCard({
             </p>
           )}
 
+          {!full && layout.quote && <LookQuoteBox quote={layout.quote} source={layout.source} postId={post.id} onRemoved={markRemoved} />}
+
           {!full && orderedItems.length > 0 && (
-            <div style={{ marginTop: title || captionLine ? 12 : 0 }}>
+            <div style={{ marginTop: title || captionLine || layout.quote ? 12 : 0 }}>
+              {layout.productsHeading && <div style={{ marginBottom: 8, color: ESPRESSO, fontSize: 13, fontWeight: 600 }}>{layout.productsHeading}</div>}
               <FeedProductStrip items={orderedItems} />
             </div>
           )}
@@ -867,8 +892,11 @@ export default function LookTeaCard({
             </p>
           )}
 
+          {full && layout.quote && <LookQuoteBox quote={layout.quote} source={layout.source} postId={post.id} onRemoved={markRemoved} />}
+
           {full && orderedItems.length > 0 && (
             <ProductsDropdown
+              heading={layout.productsHeading}
               open={productsOpen}
               onToggle={() => setProductsOpen((shown) => !shown)}
               items={orderedItems}

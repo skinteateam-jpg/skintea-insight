@@ -43,6 +43,7 @@ import { Route as TreatmentsIndexRouteImport } from './routes/treatments.index'
 import { Route as TreatmentsSlugRouteImport } from './routes/treatments.$slug'
 import { Route as ApiPublicCacheClinicVideoThumbnailRouteImport } from './routes/api/public/cache-clinic-video-thumbnail'
 import { Route as ApiPublicCacheSocialThumbnailRouteImport } from './routes/api/public/cache-social-thumbnail'
+import { Route as ApiPublicCheckPostLinksRouteImport } from './routes/api/public/check-post-links'
 import { Route as ApiPublicConsultationClickRouteImport } from './routes/api/public/consultation-click'
 
 const IndexRoute = IndexRouteImport.update({
@@ -217,6 +218,11 @@ const ApiPublicCacheSocialThumbnailRoute =
     path: '/api/public/cache-social-thumbnail',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicCheckPostLinksRoute = ApiPublicCheckPostLinksRouteImport.update({
+  id: '/api/public/check-post-links',
+  path: '/api/public/check-post-links',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicConsultationClickRoute =
   ApiPublicConsultationClickRouteImport.update({
     id: '/api/public/consultation-click',
@@ -259,6 +265,7 @@ export interface FileRoutesByFullPath {
   '/treatments/': typeof TreatmentsIndexRoute
   '/api/public/cache-clinic-video-thumbnail': typeof ApiPublicCacheClinicVideoThumbnailRoute
   '/api/public/cache-social-thumbnail': typeof ApiPublicCacheSocialThumbnailRoute
+  '/api/public/check-post-links': typeof ApiPublicCheckPostLinksRoute
   '/api/public/consultation-click': typeof ApiPublicConsultationClickRoute
 }
 export interface FileRoutesByTo {
@@ -296,6 +303,7 @@ export interface FileRoutesByTo {
   '/treatments': typeof TreatmentsIndexRoute
   '/api/public/cache-clinic-video-thumbnail': typeof ApiPublicCacheClinicVideoThumbnailRoute
   '/api/public/cache-social-thumbnail': typeof ApiPublicCacheSocialThumbnailRoute
+  '/api/public/check-post-links': typeof ApiPublicCheckPostLinksRoute
   '/api/public/consultation-click': typeof ApiPublicConsultationClickRoute
 }
 export interface FileRoutesById {
@@ -334,6 +342,7 @@ export interface FileRoutesById {
   '/treatments/': typeof TreatmentsIndexRoute
   '/api/public/cache-clinic-video-thumbnail': typeof ApiPublicCacheClinicVideoThumbnailRoute
   '/api/public/cache-social-thumbnail': typeof ApiPublicCacheSocialThumbnailRoute
+  '/api/public/check-post-links': typeof ApiPublicCheckPostLinksRoute
   '/api/public/consultation-click': typeof ApiPublicConsultationClickRoute
 }
 export interface FileRouteTypes {
@@ -373,6 +382,7 @@ export interface FileRouteTypes {
     | '/treatments/'
     | '/api/public/cache-clinic-video-thumbnail'
     | '/api/public/cache-social-thumbnail'
+    | '/api/public/check-post-links'
     | '/api/public/consultation-click'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -410,6 +420,7 @@ export interface FileRouteTypes {
     | '/treatments'
     | '/api/public/cache-clinic-video-thumbnail'
     | '/api/public/cache-social-thumbnail'
+    | '/api/public/check-post-links'
     | '/api/public/consultation-click'
   id:
     | '__root__'
@@ -447,6 +458,7 @@ export interface FileRouteTypes {
     | '/treatments/'
     | '/api/public/cache-clinic-video-thumbnail'
     | '/api/public/cache-social-thumbnail'
+    | '/api/public/check-post-links'
     | '/api/public/consultation-click'
   fileRoutesById: FileRoutesById
 }
@@ -484,6 +496,7 @@ export interface RootRouteChildren {
   TreatmentsIndexRoute: typeof TreatmentsIndexRoute
   ApiPublicCacheClinicVideoThumbnailRoute: typeof ApiPublicCacheClinicVideoThumbnailRoute
   ApiPublicCacheSocialThumbnailRoute: typeof ApiPublicCacheSocialThumbnailRoute
+  ApiPublicCheckPostLinksRoute: typeof ApiPublicCheckPostLinksRoute
   ApiPublicConsultationClickRoute: typeof ApiPublicConsultationClickRoute
 }
 
@@ -727,6 +740,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCacheSocialThumbnailRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/check-post-links': {
+      id: '/api/public/check-post-links'
+      path: '/api/public/check-post-links'
+      fullPath: '/api/public/check-post-links'
+      preLoaderRoute: typeof ApiPublicCheckPostLinksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/consultation-click': {
       id: '/api/public/consultation-click'
       path: '/api/public/consultation-click'
@@ -784,6 +804,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicCacheClinicVideoThumbnailRoute:
     ApiPublicCacheClinicVideoThumbnailRoute,
   ApiPublicCacheSocialThumbnailRoute: ApiPublicCacheSocialThumbnailRoute,
+  ApiPublicCheckPostLinksRoute: ApiPublicCheckPostLinksRoute,
   ApiPublicConsultationClickRoute: ApiPublicConsultationClickRoute,
 }
 export const routeTree = rootRouteImport

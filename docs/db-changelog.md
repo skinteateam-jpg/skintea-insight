@@ -1439,3 +1439,16 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   `322c1725` C1. No other column on those rows changed. No rows deleted, no test posts.
 - Access rules unchanged.
 - Migration: `drizzle/migrations/0008_shared_post_form_2a.sql`.
+
+### 2026-12-16 — Shared post form stage 2b: link details, cover and status
+- Founder approved the plan; applied through the migration tool.
+- `product_posts`: added `link_author`, `link_title`, `link_cover_path`, `link_is_short` (boolean, default false),
+  `link_status` (ok, removed, unknown), `link_checked_at`. CHECKs: the cover path can only be `posts/<post id>.jpg`;
+  link details can only exist on a post with a link. Index `product_posts_link_check_idx` on `link_checked_at` for
+  posts with a link.
+- New trigger `product_posts_reset_link_details` (BEFORE INSERT): a new post always starts without link details and
+  with status `unknown` when it has a link; only server code writes these columns afterwards.
+- No existing row has a link; no backfill, no rows changed or deleted, no test posts. Access rules unchanged.
+- Storage: covers are written by the server to the existing `social-thumbnails` bucket under `posts/`; no bucket or
+  policy change.
+- Migration: `drizzle/migrations/0009_shared_post_form_2b.sql`.

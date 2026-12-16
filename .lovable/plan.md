@@ -8,10 +8,12 @@
 
 | Post | Products | Kind |
 | --- | --- | --- |
-| "Test test test" (ad35e901) | 3 makeup, 2 skincare | B1 |
-| "Nude look (Test)" (68062f8d) | 8 makeup, 3 skincare, 1 typed | B1 |
-| "Sunday breakfast makeup" (a3ec5634) | 7 makeup incl. crewneck, 1 skincare, 1 typed | B1 |
-| "Just got it the girl Toner pad" (322c1725) | 1 skincare | C1 |
+| "Test test test" (ad35e901) | 3 Makeup, 2 Skincare | B1 |
+| "Nude look (Test)" (68062f8d) | 8 Makeup, 3 Skincare, 1 typed under Brows (Makeup) | B1 |
+| "Sunday breakfast makeup" (a3ec5634) | 5 Makeup, 1 Skincare, 1 typed under Brows (Makeup), 2 Goods | B1 |
+| "Just got it the girl Toner pad" (322c1725) | 1 Skincare | C1 |
+
+Re-checked with the department rule: same result for all four.
 
 ## Build steps
 1. Migration (below), then the changelog entry.
@@ -29,9 +31,10 @@
 - `src/routes/tea-products.$postId.tsx`: reads the link columns.
 - `src/lib/lookSlots.ts`: `lookMissingRequirement` and `lookRatingMissing` updated (rules below).
 - `src/lib/shelfFromPost.ts`: pure `ratedShelfSources(items)` dropping unrated items.
+- New `src/lib/productDepartments.ts`: `departmentOf(category, subcategory)` and `departmentOfTyped(slot)`; `KNOWN_PRODUCT_CATEGORIES` lists the 10 catalog categories. Makeup: Lip, Base Makeup, Cheek & Contour, Eye Makeup, Nails. Skincare: Skincare, Suncare. Bath & Body: Body. Fragrance: Fragrance. Hair: Hair. Tools & Brushes: Device, and Goods only in its tool subcategories (Brush, Sponge, Makeup Tool, Spatula, Skincare Tool). Anything else, other Goods included: Other. Typed products: Skincare slot → Skincare; Base, Cheeks, Eyes, Brows, Lips, Setting → Makeup; Tools → Tools & Brushes; Other or no slot → Other. No catalog value is renamed.
 - New `src/lib/postKind.ts` (`classifyPost`, `POST_KINDS`, `showTipChip`), `src/lib/postLink.ts` (`parsePostLink`, `PLATFORM_LABEL`, `linkProblem`).
-- Tests: new `src/test/postKind.test.ts`, `src/test/postLink.test.ts`; updated `lookSlots.test.ts`, `shelfFromPost.test.ts`.
-- `AGENTS.md` (one rule: kind only from `classifyPost`, link rules only from `postLink.ts`), `docs/db-changelog.md`, the Look Tea form memory file, the migration file, regenerated database types.
+- Tests: new `src/test/productDepartments.test.ts`, `src/test/postKind.test.ts`, `src/test/postLink.test.ts`; updated `lookSlots.test.ts`, `shelfFromPost.test.ts`.
+- `AGENTS.md` (kind only from `classifyPost`, link rules only from `postLink.ts`; "a new products.category must be added to productDepartments.ts"), `docs/db-changelog.md`, the Look Tea form memory file, the migration file, regenerated database types.
 
 ## Rules in code
 - Posting needs: no upload in progress, a title, a supported link if the link field has text, an owner answer if there is a link, not (someone else's + X/Threads), and for own posts a rating on every product. No product and no photo are needed.
@@ -94,8 +97,8 @@ CREATE TRIGGER product_post_items_verdict_rule
 
 UPDATE public.product_posts p SET kind = CASE
   WHEN EXISTS (SELECT 1 FROM public.product_post_items i LEFT JOIN public.products pr ON pr.id = i.product_id
-               WHERE i.post_id = p.id AND ((pr.id IS NOT NULL AND pr.category NOT IN ('Skincare','Suncare'))
-                                        OR (pr.id IS NULL AND i.slot IS DISTINCT FROM 'skin_prep'))) THEN 'B1'
+               WHERE i.post_id = p.id AND (pr.category IN ('Lip','Base Makeup','Cheek & Contour','Eye Makeup','Nails')
+                 OR (pr.id IS NULL AND i.slot IN ('base','cheeks','eyes','brows','lips','setting')))) THEN 'B1'
   WHEN (SELECT count(*) FROM public.product_post_items i WHERE i.post_id = p.id) = 1 THEN 'C1'
   WHEN (SELECT count(*) FROM public.product_post_items i WHERE i.post_id = p.id) >= 2 THEN 'C2'
   WHEN btrim(coalesce(p.title,'')) ~ '[?？]$' OR btrim(p.body) ~ '[?？]$' THEN 'D1'
@@ -107,18 +110,20 @@ Own posts need a verdict: enforced in the form (`lookMissingRequirement`) and by
 ## `classifyPost` test cases
 Input: `{ linkOwner, products: [{ category, slot, verdict }], title, caption, isTip }`; written as an ordered rule list so C3, C4, B2, B3 and "C5 tried" slot in later.
 - someone else's link: no products, with makeup, with a "?" title → quote
-- own, 1 Lip → B1; own link "mine" + 1 Lip → B1; 1 Lip + 3 Skincare → B1; Body, Fragrance, Hair or Tools alone → B1
-- own, 1 Skincare → C1; 1 Suncare → C1; 2 Skincare → C2; Skincare + Suncare → C2; "?" title with 1 Skincare → C1
-- typed product under the Skincare slot → C1; typed product under another slot → B1
+- own, 1 Lip → B1; own link "mine" + 1 Lip → B1; Lip + 3 Skincare → B1; Lip + Body → B1
+- own, no Makeup: 1 Skincare → C1; 1 Suncare → C1; Body alone → C1; Device alone → C1; unknown category alone → C1; Fragrance + Body → C2; Skincare + Suncare → C2; "?" title with 1 Skincare → C1
+- typed product: Skincare slot → C1; Brows slot → B1; Tools or Other slot → C1
 - no products: title "…?" → D1; caption "…?  " (trailing spaces) → D1; "?" in the middle only → D2; "?" + tip on → D1; tip on → C5; nothing → D2
 - ratings (incl. null, "Just got it") never change the result today
+
+Department tests: every entry of `KNOWN_PRODUCT_CATEGORIES`, every category named in `LOOK_SLOTS` and Hair must have a department other than Other (Goods: tool subcategories only), so a category added without a department fails the test; an unknown category → Other, never Makeup.
 
 Link tests: every accepted host incl. `vm.tiktok.com`, `youtu.be`, `/shorts/`, `www.`/`m.`; tracking parameters removed, YouTube `v` kept; rejected: other hosts, look-alikes (`instagram.com.evil.com`, `notx.com`), bare homepage, non-URLs; someone else's X or Threads blocked, own allowed.
 
 ## Unclear or conflicting, with what I will do unless you say otherwise
 1. Two meanings of "quote": the existing Quote tea (quoting a Skintea post) stays as is; kind `quote` means only someone else's link. A post can be both.
-2. Typed products have no category. One under the Skincare slot counts as skincare, any other as makeup; read literally, your rule makes every typed product makeup.
-3. Body, Fragrance, Hair and Tools count as makeup (B1) under your rule. Kept literally.
+2. Goods is not fully excluded today: its tool subcategories (brushes, sponges, tools) are pickable under Tools. They map to Tools & Brushes; all other Goods stay unpickable and, on older posts, count as Other.
+3. The unit test cannot read the live catalog, so it checks the category list kept in code; the AGENTS.md line covers a category added only in the database.
 4. "Last time" in Add products reads the newest post; once posts can have no products that tab would go empty. I will make it read the newest post that has products. This is the only touch to Add products.
 5. The product page's own review form also creates posts (no type, no kind). Not touched in 2a.
 6. The feed's tag chips filter on a tag the shared form does not set, so new posts show only under "All" (as Look Tea does today).

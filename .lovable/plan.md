@@ -2,7 +2,7 @@
 
 ## What was confirmed by reading the code and data
 - `product_post_items.verdict` is NOT NULL today; its CHECK lets null through once NOT NULL is dropped.
-- `product_posts` has no UPDATE policy, so a post's link owner cannot be changed after posting.
+- `product_posts` has no UPDATE policy, so a link owner cannot change after posting.
 - Backfill result for the 4 existing rows (all own posts, no link):
 
 | Post | Products | Kind |
@@ -15,18 +15,18 @@
 Same result under the department rule.
 
 ## Build order
-Migration and changelog; pure rules with tests; form; rating step; card and detail page; then `bunx vitest run` and the form at 390px with every write blocked (no post created).
+Migration, pure rules with tests, form, rating step, card; then `bunx vitest run` and the form at 390px with every write blocked (no post created).
 
 Form order: skin type line (only when the profile has none), quote preview, "Replying to", photos, link field + "This is mine / Someone else's", title, caption, "This is a tip" chip, products, hashtags.
 
 ## Files
-- `src/routes/tea-products.tsx`: `ComposeSheet` opens on the shared form; type picker, Skin Tea and Spill stages and submit paths removed; `post_type` always `'look-tea'` with a comment that it is internal and never shown; delete `TagPicker`, `VerdictPicker`, `StepBuilder`, the Loved / Watch out / When to use / How much fields and helpers nothing else uses; `ProductPostCard` untouched. Reads the link columns, writes the five new columns. Sheet title "Spill the tea", button "Post".
+- `src/routes/tea-products.tsx`: `ComposeSheet` opens on the shared form; type picker, Skin Tea and Spill stages and submit paths removed; `post_type` always `'look-tea'` with a comment that it is internal and never shown; `TagPicker`, `VerdictPicker`, `StepBuilder`, the Loved / Watch out / When to use / How much fields and unused helpers deleted; `ProductPostCard` untouched. Reads the link columns, writes the five new columns. Sheet title "Spill the tea", button "Post".
 - `src/components/LookComposerParts.tsx`: for someone else's link the rating step shows "Only rate what you've used yourself." and ratings are optional; an unrated product shows "Not rated"; helper text no longer says a product is required. "Last time" reads the newest post that has products.
 - `src/components/LookTeaCard.tsx`: "Original on TikTok ›" under the title, new tab; `verdict` nullable, rating shown only when set.
 - `src/routes/tea-products.$postId.tsx`: reads the link columns.
 - `src/lib/lookSlots.ts`: `lookMissingRequirement` and `lookRatingMissing` updated (rules below).
 - `src/lib/shelfFromPost.ts`: pure `ratedShelfSources(items)` dropping unrated items.
-- New `src/lib/productDepartments.ts`: `departmentOf(category, subcategory)` and `departmentOfTyped(slot)`; `KNOWN_PRODUCT_CATEGORIES` lists the 10 catalog categories. Makeup: Lip, Base Makeup, Cheek & Contour, Eye Makeup, Nails. Skincare: Skincare, Suncare. Bath & Body: Body. Fragrance: Fragrance. Hair: Hair. Tools & Brushes: Device, and Goods only in its tool subcategories (Brush, Sponge, Makeup Tool, Spatula, Skincare Tool). Anything else, other Goods included: Other. Typed products: Skincare slot → Skincare; Base, Cheeks, Eyes, Brows, Lips, Setting → Makeup; Tools → Tools & Brushes; Other or no slot → Other. No catalog value is renamed.
+- New `src/lib/productDepartments.ts`: `departmentOf(category, subcategory)` and `departmentOfTyped(slot)`; `KNOWN_PRODUCT_CATEGORIES` (the 10 catalog categories). Makeup: Lip, Base Makeup, Cheek & Contour, Eye Makeup, Nails. Skincare: Skincare, Suncare. Bath & Body: Body. Fragrance: Fragrance. Hair: Hair. Tools & Brushes: Device, and Goods only in its tool subcategories (Brush, Sponge, Makeup Tool, Spatula, Skincare Tool). Anything else, other Goods included: Other. Typed products: Skincare slot → Skincare; Base, Cheeks, Eyes, Brows, Lips, Setting → Makeup; Tools → Tools & Brushes; Other or no slot → Other.
 - New `src/lib/postKind.ts` (`classifyPost`, `POST_KINDS`, `showTipChip`), `src/lib/postLink.ts` (`parsePostLink`, `PLATFORM_LABEL`, `linkProblem`).
 - Tests: new `src/test/productDepartments.test.ts`, `src/test/postKind.test.ts`, `src/test/postLink.test.ts`; updated `lookSlots.test.ts`, `shelfFromPost.test.ts`.
 - `AGENTS.md` (kind only from `classifyPost`, link rules only from `postLink.ts`; "a new products.category must be added to productDepartments.ts"), `docs/db-changelog.md`, the Look Tea form memory file, the migration file, regenerated database types.
@@ -109,7 +109,7 @@ Input: `{ linkOwner, products: [{ category, slot, verdict }], title, caption, is
 - typed product: Skincare slot → C1; Brows slot → B1; Tools or Other slot → C1
 - no products: title "…?" → D1; caption "…?  " (trailing spaces) → D1; "?" in the middle only → D2; "?" + tip on → D1; tip on → C5; nothing → D2
 
-Department tests: every entry of `KNOWN_PRODUCT_CATEGORIES`, every category named in `LOOK_SLOTS` and Hair must have a department other than Other (Goods: tool subcategories only), so a category added without a department fails the test; an unknown category → Other, never Makeup.
+Department tests: every entry of `KNOWN_PRODUCT_CATEGORIES`, every category named in `LOOK_SLOTS` and Hair must have a department other than Other (Goods: tool subcategories only); an unknown category → Other, never Makeup.
 
 Link tests: every accepted host incl. `vm.tiktok.com`, `youtu.be`, `/shorts/`, `www.`/`m.`; tracking parameters removed, YouTube `v` kept; rejected: other hosts, look-alikes (`instagram.com.evil.com`, `notx.com`), bare homepage, non-URLs; someone else's X or Threads blocked.
 

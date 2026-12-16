@@ -1452,3 +1452,18 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Storage: covers are written by the server to the existing `social-thumbnails` bucket under `posts/`; no bucket or
   policy change.
 - Migration: `drizzle/migrations/0009_shared_post_form_2b.sql`.
+
+### 2026-12-16 23:56 UTC — Shared post form stage 3a: routine order and similar pairs
+- Who: Lovable session, applying the owner's exact approved migration through the migration tool.
+- What: `product_post_items` gained nullable `routine_order` and `similar_to_position` (smallint), plus
+  `routine_am` and `routine_pm` (boolean, NOT NULL, default false). CHECKs require routine order to be at least 1
+  when set, and Similar to position to be at least 1 and different from the item's own `position` when set.
+  `product_posts_kind_check` now also accepts C3 and C4, retaining all existing kinds and nullable kind.
+- Why: routine order and AM/PM flags hold the optional "In this order" routine (skincare, 2 or more products);
+  `similar_to_position` points to another item of the same post ("Similar to"). C3 represents similar pairs and
+  C4 represents a routine. These meanings are for the separately developed app code; this migration adds only
+  the approved columns and CHECKs.
+- Existing stored values and access rules unchanged; new columns use NULL or false defaults. No backfill,
+  test posts, test accounts, seed data, or app code changes. Generated database types refreshed.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0010_shared_post_form_3a_order_similar.sql`.

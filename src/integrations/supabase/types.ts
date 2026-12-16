@@ -1694,7 +1694,11 @@ export type Database = {
           position: number
           post_id: string
           product_id: string | null
+          routine_am: boolean
+          routine_order: number | null
+          routine_pm: boolean
           shade: string | null
+          similar_to_position: number | null
           slot: string | null
           verdict: string | null
         }
@@ -1711,7 +1715,11 @@ export type Database = {
           position: number
           post_id: string
           product_id?: string | null
+          routine_am?: boolean
+          routine_order?: number | null
+          routine_pm?: boolean
           shade?: string | null
+          similar_to_position?: number | null
           slot?: string | null
           verdict?: string | null
         }
@@ -1727,7 +1735,11 @@ export type Database = {
           position?: number
           post_id?: string
           product_id?: string | null
+          routine_am?: boolean
+          routine_order?: number | null
+          routine_pm?: boolean
           shade?: string | null
+          similar_to_position?: number | null
           slot?: string | null
           verdict?: string | null
         }

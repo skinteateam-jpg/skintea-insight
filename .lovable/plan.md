@@ -42,35 +42,38 @@
 
 ## Migration `shared_post_form_2a` (idempotent)
 ```sql
-ALTER TABLE public.product_posts ADD COLUMN IF NOT EXISTS link_url text;
-ALTER TABLE public.product_posts ADD COLUMN IF NOT EXISTS link_platform text;
-ALTER TABLE public.product_posts ADD COLUMN IF NOT EXISTS link_owner text;
-ALTER TABLE public.product_posts ADD COLUMN IF NOT EXISTS is_tip boolean NOT NULL DEFAULT false;
-ALTER TABLE public.product_posts ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE public.product_posts
+  ADD COLUMN IF NOT EXISTS link_url text,
+  ADD COLUMN IF NOT EXISTS link_platform text,
+  ADD COLUMN IF NOT EXISTS link_owner text,
+  ADD COLUMN IF NOT EXISTS is_tip boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS kind text;
 
-ALTER TABLE public.product_posts DROP CONSTRAINT IF EXISTS product_posts_link_platform_check;
-ALTER TABLE public.product_posts ADD CONSTRAINT product_posts_link_platform_check
-  CHECK (link_platform IS NULL OR link_platform IN ('instagram','tiktok','youtube','x','threads'));
-ALTER TABLE public.product_posts DROP CONSTRAINT IF EXISTS product_posts_link_owner_check;
-ALTER TABLE public.product_posts ADD CONSTRAINT product_posts_link_owner_check
-  CHECK (link_owner IS NULL OR link_owner IN ('mine','other'));
-ALTER TABLE public.product_posts DROP CONSTRAINT IF EXISTS product_posts_kind_check;
-ALTER TABLE public.product_posts ADD CONSTRAINT product_posts_kind_check
-  CHECK (kind IS NULL OR kind IN ('quote','B1','C1','C2','C5','D1','D2'));
-ALTER TABLE public.product_posts DROP CONSTRAINT IF EXISTS product_posts_link_complete_check;
-ALTER TABLE public.product_posts ADD CONSTRAINT product_posts_link_complete_check
-  CHECK ((link_url IS NULL AND link_platform IS NULL AND link_owner IS NULL)
-      OR (link_url ~ '^https://' AND char_length(link_url) <= 2000
-          AND link_platform IS NOT NULL AND link_owner IS NOT NULL));
-ALTER TABLE public.product_posts DROP CONSTRAINT IF EXISTS product_posts_link_other_platform_check;
-ALTER TABLE public.product_posts ADD CONSTRAINT product_posts_link_other_platform_check
-  CHECK (NOT (link_owner = 'other' AND link_platform IN ('x','threads')));
-ALTER TABLE public.product_posts DROP CONSTRAINT IF EXISTS product_posts_kind_quote_check;
-ALTER TABLE public.product_posts ADD CONSTRAINT product_posts_kind_quote_check
-  CHECK (kind IS NULL OR ((kind = 'quote') = (link_owner IS NOT DISTINCT FROM 'other')));
-ALTER TABLE public.product_posts DROP CONSTRAINT IF EXISTS product_posts_tip_check;
-ALTER TABLE public.product_posts ADD CONSTRAINT product_posts_tip_check
-  CHECK (NOT is_tip OR link_owner IS DISTINCT FROM 'other');
+ALTER TABLE public.product_posts
+  DROP CONSTRAINT IF EXISTS product_posts_link_platform_check,
+  DROP CONSTRAINT IF EXISTS product_posts_link_owner_check,
+  DROP CONSTRAINT IF EXISTS product_posts_kind_check,
+  DROP CONSTRAINT IF EXISTS product_posts_link_complete_check,
+  DROP CONSTRAINT IF EXISTS product_posts_link_other_platform_check,
+  DROP CONSTRAINT IF EXISTS product_posts_kind_quote_check,
+  DROP CONSTRAINT IF EXISTS product_posts_tip_check;
+ALTER TABLE public.product_posts
+  ADD CONSTRAINT product_posts_link_platform_check
+    CHECK (link_platform IS NULL OR link_platform IN ('instagram','tiktok','youtube','x','threads')),
+  ADD CONSTRAINT product_posts_link_owner_check
+    CHECK (link_owner IS NULL OR link_owner IN ('mine','other')),
+  ADD CONSTRAINT product_posts_kind_check
+    CHECK (kind IS NULL OR kind IN ('quote','B1','C1','C2','C5','D1','D2')),
+  ADD CONSTRAINT product_posts_link_complete_check
+    CHECK ((link_url IS NULL AND link_platform IS NULL AND link_owner IS NULL)
+        OR (link_url ~ '^https://' AND char_length(link_url) <= 2000
+            AND link_platform IS NOT NULL AND link_owner IS NOT NULL)),
+  ADD CONSTRAINT product_posts_link_other_platform_check
+    CHECK (NOT (link_owner = 'other' AND link_platform IN ('x','threads'))),
+  ADD CONSTRAINT product_posts_kind_quote_check
+    CHECK (kind IS NULL OR ((kind = 'quote') = (link_owner IS NOT DISTINCT FROM 'other'))),
+  ADD CONSTRAINT product_posts_tip_check
+    CHECK (NOT is_tip OR link_owner IS DISTINCT FROM 'other');
 
 ALTER TABLE public.product_post_items ALTER COLUMN verdict DROP NOT NULL;
 

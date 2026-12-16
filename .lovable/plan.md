@@ -3,7 +3,7 @@
 ## What was confirmed by reading the code and data
 - `product_post_items.verdict` is NOT NULL today; its CHECK lists the five ratings and already lets null through once NOT NULL is dropped.
 - `product_posts` has no UPDATE policy, so a post's link owner cannot be changed after posting.
-- `profiles.skin_type` has no constraint; the stored values are lowercase `oily, dry, combination, sensitive, normal` (`SKIN_TYPES` in `src/lib/opinionAggregate.ts`, written by the quiz).
+- `profiles.skin_type` values are lowercase `oily, dry, combination, sensitive, normal` (`SKIN_TYPES` in `src/lib/opinionAggregate.ts`).
 - Backfill result for the 4 existing rows (all own posts, no link):
 
 | Post | Products | Kind |
@@ -20,10 +20,10 @@
 4. Form order: skin type line (only when the profile has none), quote preview, "Replying to", photos, link field + "This is mine / Someone else's", title, caption, "This is a tip" chip, products, hashtags.
 5. Rating step: optional ratings and the line "Only rate what you've used yourself." for someone else's link.
 6. Card and detail page: "Original on TikTok ›" under the title, opening in a new tab; unrated products show no rating.
-7. Checks: `bunx vitest run`, then the form at 390px with every write blocked (no post is created).
+7. Checks: `bunx vitest run`, then the form at 390px with every write blocked (no post created).
 
 ## Files
-- `src/routes/tea-products.tsx`: `ComposeSheet` rewrite as above; delete `TagPicker`, `VerdictPicker`, `StepBuilder`, Loved / Watch out / When to use / How much fields, product hot-pick search and other helpers once nothing else uses them; `ProductPostCard` untouched. Reads the link columns, writes the five new columns. Sheet title "Spill the tea", button "Post".
+- `src/routes/tea-products.tsx`: `ComposeSheet` rewrite as above; delete `TagPicker`, `VerdictPicker`, `StepBuilder`, the Loved / Watch out / When to use / How much fields and helpers nothing else uses; `ProductPostCard` untouched. Reads the link columns, writes the five new columns. Sheet title "Spill the tea", button "Post".
 - `src/components/LookComposerParts.tsx`: rating step and picked list accept "ratings optional"; an unrated product on someone else's link shows "Not rated" instead of the red "Pick a verdict"; helper text no longer says a product is required.
 - `src/components/LookTeaCard.tsx`: link line; `verdict` becomes nullable, rating shown only when set.
 - `src/routes/tea-products.$postId.tsx`: post read gains the link columns.
@@ -38,7 +38,7 @@
 - Link: host must be instagram.com, tiktok.com, vm.tiktok.com, youtube.com, youtu.be, x.com, twitter.com, threads.net or threads.com (`www.`, `m.`, `mobile.` prefixes accepted), with a path. Stored as `https://`, no fragment, all query parameters removed except YouTube's `v`. Anything else: "This link isn't supported yet".
 - Tip chip shows only for: no link owner "other", zero products, and neither trimmed title nor caption ends in "?". `is_tip` is saved true only when the chip is visible and on.
 - Skin type line: five chips; a tap saves to the profile, the line disappears and the new post carries that skin type.
-- Shelf: only rated products are passed on; "Just got it" handling unchanged.
+- Shelf: only rated products are passed on.
 
 ## Migration `shared_post_form_2a` (idempotent)
 ```sql
@@ -111,17 +111,17 @@ Input: `{ linkOwner, products: [{ category, slot, verdict }], title, caption, is
 - own, 1 Skincare → C1; 1 Suncare → C1; 2 Skincare → C2; Skincare + Suncare → C2; "?" title with 1 Skincare → C1
 - typed product under the Skincare slot → C1; typed product under another slot → B1
 - no products: title "…?" → D1; caption "…?  " (trailing spaces) → D1; "?" in the middle only → D2; "?" + tip on → D1; tip on → C5; nothing → D2
-- every result is one of the 7 allowed values; ratings (incl. null, "Just got it") never change the result today
+- ratings (incl. null, "Just got it") never change the result today
 
 Link tests: every accepted host incl. `vm.tiktok.com`, `youtu.be`, `/shorts/`, `www.`/`m.`; tracking parameters removed, YouTube `v` kept; rejected: other hosts, look-alikes (`instagram.com.evil.com`, `notx.com`), bare homepage, non-URLs; someone else's X or Threads blocked, own allowed.
 
 ## Unclear or conflicting, with what I will do unless you say otherwise
 1. Two meanings of "quote": the existing Quote tea (quoting a Skintea post) stays as is; kind `quote` means only someone else's link. A post can be both.
-2. Typed products have no category. I will count one under the Skincare slot as skincare and any other as makeup. Literal reading of your rule would make every typed product makeup.
+2. Typed products have no category. One under the Skincare slot counts as skincare, any other as makeup; read literally, your rule makes every typed product makeup.
 3. Body, Fragrance, Hair and Tools count as makeup (B1) under your rule. Kept literally.
 4. "Last time" in Add products reads the newest post; once posts can have no products that tab would go empty. I will make it read the newest post that has products. This is the only touch to Add products.
 5. The product page has its own review form that also creates posts (no type, no kind). Not touched in 2a.
-6. The feed's tag chips filter on a tag the shared form no longer sets, so new posts show only under "All" (already true for Look Tea).
+6. The feed's tag chips filter on a tag the shared form does not set, so new posts show only under "All" (as Look Tea does today).
 7. A full-width "？" at the end is treated like "?".
 
 ## Optional ideas (not built unless asked)

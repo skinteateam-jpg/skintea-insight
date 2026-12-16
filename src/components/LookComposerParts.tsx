@@ -9,16 +9,16 @@ import {
   BORDER, CAPTION, CARD_BORDER, CARD_WHITE, CRIMSON, DISABLED, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE,
 } from "@/components/TalkPostCard";
 import {
-  LOOK_SLOTS, brandsByProductCount, draftItemName, emptyLookSteps, familyCountLabel, filterLookPicks, groupItemsBySlot, groupPicksByStep, groupProductFamilies, isLookCatalogProduct, isLookSlot,
-  lookPickKey, lookRatingMissing, slotFilter, slotForProduct, slotLabel, slotMatchesProduct, variantLabel, withHashtag,
+  LOOK_SLOTS, brandsByProductCount, draftItemName, lookReminderSteps, familyCountLabel, filterLookPicks, groupItemsBySlot, groupPicksByStep, groupProductFamilies, isLookCatalogProduct, isLookSlot,
+  lookPickKey, lookRatingMissing, slotFilter, slotForLookPick, slotLabel, slotMatchesProduct, variantLabel, withHashtag,
   type CatalogRow, type LookDraftItem, type LookProduct, type LookSlotKey, type ProductFamily,
 } from "@/lib/lookSlots";
 import { buildSearchIndex, mostUsed, queryWords, searchCatalog, textMatchesQuery, type SearchHit } from "@/lib/lookSearch";
 
-export const LOOK_VERDICTS = ["Repurchased", "Would buy again", "On the fence", "Wouldn't repurchase"] as const;
+import { LOOK_VERDICTS, LOOK_HOW_LONG, toggleLookHowLong } from "@/lib/lookVerdicts";
 /** One-tap labels for the rating step; the stored verdict stays the full wording. */
 const SHORT_VERDICT: Record<(typeof LOOK_VERDICTS)[number], string> = {
-  "Repurchased": "Repurchased", "Would buy again": "Buy again", "On the fence": "On the fence", "Wouldn't repurchase": "Wouldn't",
+  "Repurchased": "Repurchased", "Would buy again": "Buy again", "On the fence": "On the fence", "Wouldn't repurchase": "Wouldn't", "Just got it": "Just got it",
 };
 
 export const LOOK_INPUT: React.CSSProperties = {
@@ -107,7 +107,7 @@ function candidate(product: LookProduct | null, freeName: string | null, shade: 
   return {
     key: lookPickKey({ product, freeName, shade: cleanShade }),
     product, freeName, shade: cleanShade, isPr,
-    slot: isLookSlot(slot) ? slot : product ? slotForProduct(product.category, product.subcategory) : "other",
+    slot: slotForLookPick(product?.category, product?.subcategory, slot),
   };
 }
 
@@ -284,7 +284,7 @@ export function LookPickedList({
   const groups = groupItemsBySlot(items);
   const empty = items.length === 0;
   // A reminder only, never a requirement: the makeup steps that still have nothing in them.
-  const forgot = !empty ? emptyLookSteps(items) : [];
+  const forgot = lookReminderSteps(items);
   const firstForgot = forgot[0];
   return (
     <section id="look-products" aria-label="What did you use?" style={{ marginBottom: 18 }}>
@@ -318,7 +318,7 @@ export function LookPickedList({
                           {shade && <span style={{ display: "block", fontSize: 13, color: CAPTION, lineHeight: 1.3, overflowWrap: "anywhere" }}>{shade}</span>}
                           <span style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
                             <span style={{ fontSize: 12, fontWeight: 500, padding: "2px 8px", borderRadius: 999, background: item.verdict ? (bad ? CRIMSON : ESPRESSO) : CARD_WHITE, color: item.verdict ? WARM_WHITE : CRIMSON, border: `1px solid ${item.verdict ? (bad ? CRIMSON : ESPRESSO) : CRIMSON}` }}>
-                              {item.verdict ?? "Pick a verdict"}
+                              {item.verdict ?? "Pick a verdict"}{item.howLong ? ` · ${item.howLong}` : ""}
                             </span>
                             {item.isPr && <span style={PR_MARK}>PR</span>}
                           </span>
@@ -1153,6 +1153,7 @@ export function LookRateProducts({
   onBack: () => void;
   onDone: () => void;
 }) {
+  const [howLongOpen, setHowLongOpen] = React.useState<ReadonlySet<string>>(() => new Set());
   const missing = lookRatingMissing(items.map((item) => ({ name: draftItemName(item), verdict: item.verdict })));
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", fontFamily: SANS }}>
@@ -1187,6 +1188,12 @@ export function LookRateProducts({
                       PR
                     </button>
                   </LookVerdictChips>
+                  <button type="button" aria-expanded={howLongOpen.has(item.id)} aria-label={`How long for ${name}`} onClick={() => setHowLongOpen((old) => { const next = new Set(old); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })} style={{ display: "block", minHeight: 44, border: "none", background: "transparent", padding: "0 2px", color: CAPTION, fontSize: 12, cursor: "pointer", fontFamily: SANS }}>
+                    {item.howLong ? `How long · ${item.howLong}` : "+ How long"}
+                  </button>
+                  {howLongOpen.has(item.id) && <div role="group" aria-label={`How long for ${name}`} style={{ display: "flex", gap: 4, width: "100%" }}>
+                    {LOOK_HOW_LONG.map((choice) => <button key={choice} type="button" aria-pressed={item.howLong === choice} onClick={() => onChange(item.id, { howLong: toggleLookHowLong(item.howLong, choice) })} style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "4px 2px", fontSize: 11, borderRadius: 999, border: `1px solid ${BORDER}`, background: item.howLong === choice ? ESPRESSO : CARD_WHITE, color: item.howLong === choice ? WARM_WHITE : CAPTION, cursor: "pointer", fontFamily: SANS }}>{choice}</button>)}
+                  </div>}
                 </section>
               );
             })}

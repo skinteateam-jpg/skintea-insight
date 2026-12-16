@@ -1420,3 +1420,9 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Why: a category or subcategory value must exist before catalog rows use it (CATALOG PURPOSE, skintea-pipeline
   CLAUDE.md, owner 2026-12-13).
 - Deleted session_ids: none. No rows deleted or modified.
+
+### 2026-12-16 — Look Tea fifth verdict and optional per-product duration
+- Founder approved stage 1; applied through the migration tool.
+- `product_post_items_verdict_check` widened with `Just got it`; added nullable `how_long` with five allowed values (First try, 2 weeks, 1 month, 3+ months, Used it up).
+- Existing rows and slots unchanged; no backfill or test posts. Access rules unchanged.
+- Migration: `drizzle/migrations/0007_look_tea_just_got_it_how_long.sql`.

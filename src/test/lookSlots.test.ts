@@ -43,8 +43,8 @@ describe("look slots", () => {
   it("maps real catalog categories to slots", () => {
     expect(slotMatchesProduct("cheeks", "Cheek & Contour", "Blush")).toBe(true);
     expect(slotMatchesProduct("lips", "Lip", "Lip Tint")).toBe(true);
-    expect(slotMatchesProduct("skin_prep", "Base Makeup", "Primer")).toBe(true);
-    expect(slotMatchesProduct("base", "Base Makeup", "Primer")).toBe(false);
+    expect(slotMatchesProduct("skin_prep", "Base Makeup", "Primer")).toBe(false);
+    expect(slotMatchesProduct("base", "Base Makeup", "Primer")).toBe(true);
     expect(slotMatchesProduct("setting", "Base Makeup", "Setting Spray")).toBe(true);
     expect(slotMatchesProduct("tools", "Goods", "Bag")).toBe(false);
     expect(slotMatchesProduct("other", "Goods", "Bag")).toBe(false);
@@ -83,7 +83,8 @@ describe("look slots", () => {
   it("names the missing requirement", () => {
     const ok = { photoCount: 1, uploading: false, title: "Date night", items: [{ name: "Pocket Blush", verdict: "Repurchased" }] };
     expect(lookMissingRequirement(ok)).toBeNull();
-    expect(lookMissingRequirement({ ...ok, photoCount: 0 })).toBe("Add a photo");
+    expect(lookMissingRequirement({ ...ok, photoCount: 0 })).toBeNull();
+    expect(lookMissingRequirement({ ...ok, photoCount: 0, uploading: true })).toBe("Wait for your photo to finish uploading");
     expect(lookMissingRequirement({ ...ok, title: " " })).toBe("Add a title");
     expect(lookMissingRequirement({ ...ok, items: [] })).toBe("Add at least one product");
     expect(lookMissingRequirement({ ...ok, items: [{ name: "Pocket Blush", verdict: null }] })).toBe("Pick a verdict for Pocket Blush");
@@ -122,7 +123,7 @@ describe("look slots", () => {
 
   it("places a product in its slot from the catalog category, and anything else in Other", () => {
     expect(slotForProduct("Cheek & Contour", "Blush")).toBe("cheeks");
-    expect(slotForProduct("Base Makeup", "Primer")).toBe("skin_prep");
+    expect(slotForProduct("Base Makeup", "Primer")).toBe("base");
     expect(slotForProduct("Base Makeup", "Foundation")).toBe("base");
     expect(slotForProduct("Base Makeup", "Setting Powder")).toBe("setting");
     expect(slotForProduct("Hair", null)).toBe("other");
@@ -155,14 +156,14 @@ describe("Add products in makeup order", () => {
     const last: Pick[] = [{ key: "lip-a", slot: "lips" }, { key: "blush", slot: "cheeks" }];
     const shelf: Pick[] = [{ key: "lip-b", slot: "lips" }, { key: "blush", slot: "other" }, { key: "serum", slot: "skin_prep" }];
     const steps = groupPicksByStep(last, shelf);
-    expect(steps.map((step) => step.label)).toEqual(["Skin prep", "Base", "Cheeks", "Eyes", "Brows", "Lips", "Setting", "Tools", "Other"]);
+    expect(steps.map((step) => step.label)).toEqual(["Skincare", "Base", "Cheeks", "Eyes", "Brows", "Lips", "Setting", "Tools", "Other"]);
     expect(steps.find((step) => step.key === "lips")?.picks.map((pick) => pick.key)).toEqual(["lip-a", "lip-b"]);
     expect(steps.find((step) => step.key === "cheeks")?.picks.map((pick) => pick.key)).toEqual(["blush"]);
     expect(steps.find((step) => step.key === "other")?.picks).toEqual([]);
     expect(steps.find((step) => step.key === "base")?.picks).toEqual([]);
   });
 
-  it("reminds only about empty steps from Skin prep to Setting, never Tools or Other", () => {
+  it("reminds only about empty steps from Skincare to Setting, never Tools or Other", () => {
     const steps = emptyLookSteps([{ slot: "skin_prep" }, { slot: "base" }, { slot: "cheeks" }, { slot: "lips" }]);
     expect(steps.map((step) => step.label)).toEqual(["Eyes", "Brows", "Setting"]);
     const all = ["skin_prep", "base", "cheeks", "eyes", "brows", "lips", "setting"].map((slot) => ({ slot }));
@@ -191,4 +192,40 @@ describe("Add products: browse and picked items", () => {
     expect(steps.find((step) => step.key === "lips")?.picks.map((pick) => pick.key)).toEqual(["lip-a", "lip-b", "lip-c"]);
     expect(steps.find((step) => step.key === "setting")?.picks.map((pick) => pick.key)).toEqual(["powder"]);
   });
+});
+
+import { SKINCARE_STEP_ORDER, sortSkincareSteps, lookReminderSteps } from "@/lib/lookSlots";
+describe("Skincare step order", () => {
+  const known = [...SKINCARE_STEP_ORDER].reverse().map((subcategory) => ({ id: subcategory, slot: "skin_prep" as const, product: { subcategory } }));
+  const unknown = [{ id: "unknown", slot: "skin_prep" as const, product: { subcategory: "Body Sunscreen" } }, { id: "null", slot: "skin_prep" as const, product: { subcategory: null } }, { id: "typed", slot: "skin_prep" as const, product: null }];
+  const items = [unknown[0]!, ...known, unknown[1]!, unknown[2]!];
+  const expected = [...SKINCARE_STEP_ORDER, "unknown", "null", "typed"];
+  it("sorts all 13 steps and keeps unknown/null/typed items last in incoming order", () => {
+    expect(sortSkincareSteps(items, (item) => item.product?.subcategory).map((item) => item.id)).toEqual(expected);
+    expect(items[0]?.id).toBe("unknown");
+  });
+  it("applies only to Skincare in rating, All and card/detail lists", () => {
+    const base = [{ id: "base1", slot: "base" as const, product: { subcategory: "Serum" } }, { id: "base2", slot: "base" as const, product: { subcategory: "Cleanser" } }];
+    expect(orderBySlot([...base, ...items]).map((item) => item.id)).toEqual([...expected, "base1", "base2"]);
+    expect(groupItemsBySlot(items)[0]?.items.map((item) => item.id)).toEqual(expected);
+    expect(groupPicksByStep(items.map((item) => ({ ...item, key: item.id })), [])[0]?.picks.map((item) => item.id)).toEqual(expected);
+  });
+});
+describe("optional reminder threshold", () => {
+  it("never reminds for zero or one product", () => {
+    expect(lookReminderSteps([])).toEqual([]);
+    expect(lookReminderSteps([{ slot: "lips" }])).toEqual([]);
+  });
+  it("reminds for 2 or more, omitting filled, Tools and Other steps", () => {
+    const result = lookReminderSteps([{ slot: "base" }, { slot: "lips" }]);
+    expect(result.map((step) => step.key)).toEqual(["skin_prep", "cheeks", "eyes", "brows", "setting"]);
+    expect(lookReminderSteps(["skin_prep", "base", "cheeks", "eyes", "brows", "lips", "setting"].map((slot) => ({ slot })))).toEqual([]);
+  });
+});
+
+import { slotForLookPick } from "@/lib/lookSlots";
+it("moves legacy primer reuse picks to Base without moving other stored slots", () => {
+  expect(slotForLookPick("Base Makeup", "Primer", "skin_prep")).toBe("base");
+  expect(slotForLookPick("Skincare", "Toner", "skin_prep")).toBe("skin_prep");
+  expect(slotForLookPick(null, null, "brows")).toBe("brows");
 });

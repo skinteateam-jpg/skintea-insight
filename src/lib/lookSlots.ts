@@ -7,8 +7,8 @@ export type LookSlotKey = "skin_prep" | "base" | "cheeks" | "eyes" | "brows" | "
 type SlotCategory = { category: string; subcategories?: readonly string[] };
 
 export const LOOK_SLOTS: readonly { key: LookSlotKey; label: string; categories: readonly SlotCategory[] }[] = [
-  { key: "skin_prep", label: "Skin prep", categories: [{ category: "Skincare" }, { category: "Suncare" }, { category: "Base Makeup", subcategories: ["Primer"] }] },
-  { key: "base", label: "Base", categories: [{ category: "Base Makeup", subcategories: ["Foundation", "Concealer"] }] },
+  { key: "skin_prep", label: "Skincare", categories: [{ category: "Skincare" }, { category: "Suncare" }] },
+  { key: "base", label: "Base", categories: [{ category: "Base Makeup", subcategories: ["Primer", "Foundation", "Concealer"] }] },
   { key: "cheeks", label: "Cheeks", categories: [{ category: "Cheek & Contour" }] },
   { key: "eyes", label: "Eyes", categories: [{ category: "Eye Makeup" }] },
   { key: "brows", label: "Brows", categories: [] },
@@ -139,6 +139,12 @@ export function slotForProduct(category: string | null | undefined, subcategory:
   return LOOK_SLOTS.find((slot) => slotMatchesProduct(slot.key, category, subcategory))?.key ?? "other";
 }
 
+/** Reusing a legacy Primer pick follows the current catalog mapping, without changing its old post. */
+export function slotForLookPick(category: string | null | undefined, subcategory: string | null | undefined, stored: string | null | undefined): LookSlotKey {
+  const mapped = slotForProduct(category, subcategory);
+  return isLookSlot(stored) && !(stored === "skin_prep" && mapped === "base") ? stored : mapped;
+}
+
 export function variantLabel(row: Pick<CatalogRow, "name" | "shade_name" | "size_variant">): string {
   return row.shade_name?.trim() || row.size_variant?.trim() || row.name;
 }
@@ -150,17 +156,30 @@ export function familyCountLabel(family: Pick<ProductFamily, "variants" | "allSh
   return `${count} ${family.allShades ? "shades" : "options"}`;
 }
 
-/** Items in slot order (Skin prep first), keeping the order they were added inside a slot. Pure. */
-export function orderBySlot<T extends { slot: string | null }>(items: T[]): T[] {
+/** Skincare subcategory order; unrecognised steps retain their incoming (added) order. */
+export const SKINCARE_STEP_ORDER = ["Makeup Remover", "Cleanser", "Exfoliator", "Toner", "Mist", "Essence", "Serum", "Spot Treatment", "Eye Care", "Mask", "Face Oil", "Moisturizer", "Face Sunscreen"] as const;
+const skincareRank = (subcategory: string | null | undefined) => {
+  const index = SKINCARE_STEP_ORDER.findIndex((step) => step === subcategory);
+  return index < 0 ? SKINCARE_STEP_ORDER.length : index;
+};
+type SlottedProduct = { slot: string | null; product?: { subcategory?: string | null } | null; products?: { subcategory?: string | null } | null };
+const itemSubcategory = (item: SlottedProduct) => item.product?.subcategory ?? item.products?.subcategory;
+export function sortSkincareSteps<T>(items: T[], subcategoryOf: (item: T) => string | null | undefined): T[] {
+  return items.map((item, index) => ({ item, index })).sort((a, b) => skincareRank(subcategoryOf(a.item)) - skincareRank(subcategoryOf(b.item)) || a.index - b.index).map(({ item }) => item);
+}
+
+/** Items in slot order (Skincare first), keeping the order they were added inside a slot. Pure. */
+export function orderBySlot<T extends SlottedProduct>(items: T[]): T[] {
   const rank = (item: T) => SLOT_ORDER.get(item.slot ?? "") ?? LOOK_SLOTS.length;
-  return items.map((item, index) => ({ item, index })).sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index).map((entry) => entry.item);
+  return items.map((item, index) => ({ item, index })).sort((a, b) => rank(a.item) - rank(b.item) || (a.item.slot === "skin_prep" && b.item.slot === "skin_prep" ? skincareRank(itemSubcategory(a.item)) - skincareRank(itemSubcategory(b.item)) : 0) || a.index - b.index).map((entry) => entry.item);
 }
 
 /** Items grouped by slot for display. Items without a slot (older posts) come last under a null label. Pure. */
-export function groupItemsBySlot<T extends { slot: string | null }>(items: T[]): { key: string; label: string | null; items: T[] }[] {
+export function groupItemsBySlot<T extends SlottedProduct>(items: T[]): { key: string; label: string | null; items: T[] }[] {
   const groups: { key: string; label: string | null; items: T[] }[] = [];
   for (const slot of LOOK_SLOTS) {
-    const inSlot = items.filter((item) => item.slot === slot.key);
+    const raw = items.filter((item) => item.slot === slot.key);
+    const inSlot = slot.key === "skin_prep" ? sortSkincareSteps(raw, itemSubcategory) : raw;
     if (inSlot.length) groups.push({ key: slot.key, label: slot.label, items: inSlot });
   }
   const rest = items.filter((item) => !isLookSlot(item.slot));
@@ -176,7 +195,6 @@ export function lookMissingRequirement(input: {
   items: { name: string; verdict: string | null }[];
 }): string | null {
   if (input.uploading) return "Wait for your photo to finish uploading";
-  if (input.photoCount === 0) return "Add a photo";
   if (!input.title.trim()) return "Add a title";
   if (input.items.length === 0) return "Add at least one product";
   const noVerdict = input.items.find((item) => !item.verdict);
@@ -228,6 +246,7 @@ export type LookDraftItem = {
   freeName: string | null;
   shade: string;
   verdict: string | null;
+  howLong: import("./lookVerdicts").LookHowLong | null;
   isPr: boolean;
   pinX: number | null;
   pinY: number | null;
@@ -267,13 +286,13 @@ const REMINDER_SLOTS: readonly LookSlotKey[] = ["skin_prep", "base", "cheeks", "
  * last-look copy wins, so it keeps the slot it was posted under). Products picked from search or browse that are in
  * neither list follow under their step, so everything picked shows in makeup order. Slots with nothing stay, empty. Pure.
  */
-export function groupPicksByStep<T extends { key: string; slot: LookSlotKey }>(lastUsed: T[], shelf: T[], picked: T[] = []): { key: LookSlotKey; label: string; picks: T[] }[] {
+export function groupPicksByStep<T extends SlottedProduct & { key: string; slot: LookSlotKey }>(lastUsed: T[], shelf: T[], picked: T[] = []): { key: LookSlotKey; label: string; picks: T[] }[] {
   const seen = new Set<string>();
   const unique = [...lastUsed, ...shelf, ...picked].filter((pick) => (seen.has(pick.key) ? false : (seen.add(pick.key), true)));
-  return LOOK_SLOTS.map((slot) => ({ key: slot.key, label: slot.label, picks: unique.filter((pick) => pick.slot === slot.key) }));
+  return LOOK_SLOTS.map((slot) => ({ key: slot.key, label: slot.label, picks: slot.key === "skin_prep" ? sortSkincareSteps(unique.filter((pick) => pick.slot === slot.key), itemSubcategory) : unique.filter((pick) => pick.slot === slot.key) }));
 }
 
-/** The makeup steps (Skin prep to Setting) that have no product yet, in makeup order. Never a posting requirement. Pure. */
+/** The makeup steps (Skincare to Setting) that have no product yet, in makeup order. Never a posting requirement. Pure. */
 export function emptyLookSteps(items: { slot: string | null }[]): { key: LookSlotKey; label: string }[] {
   const used = new Set(items.map((item) => item.slot));
   return LOOK_SLOTS.filter((slot) => REMINDER_SLOTS.includes(slot.key) && !used.has(slot.key)).map((slot) => ({ key: slot.key, label: slot.label }));
@@ -289,4 +308,9 @@ export function brandsByProductCount(rows: CatalogRow[]): { brand: string; count
     if (family.brand) counts.set(family.brand, (counts.get(family.brand) ?? 0) + 1);
   }
   return [...counts.entries()].map(([brand, count]) => ({ brand, count })).sort((x, y) => y.count - x.count || x.brand.localeCompare(y.brand));
+}
+
+/** Single-product posts never get the optional reminder. */
+export function lookReminderSteps(items: { slot: string | null }[]): { key: LookSlotKey; label: string }[] {
+  return items.length < 2 ? [] : emptyLookSteps(items);
 }

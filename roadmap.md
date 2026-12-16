@@ -8,3 +8,8 @@
 - [x] Use UTC calendar-week story counts and honest zero-count Tea Layer copy.
 - [x] Remove skin-card emoji and show the selector signed-in without profile writes.
 - [x] Validate Home data, signed-out and signed-in interaction, mobile layout, and unchanged detail pages.
+
+## Look Tea stage 1
+- [x] Add optional how long and fifth verdict schema.
+- [x] Implement slots, ordering, optional photo, layout and rating controls.
+- [x] Finish phone checks without writes, package update, final validation and commit.

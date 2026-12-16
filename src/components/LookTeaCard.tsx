@@ -17,20 +17,17 @@ import {
   normalizeSkin,
   shortAgo,
 } from "@/components/TalkPostCard";
-import { captionFirstLine, groupItemsBySlot } from "@/lib/lookSlots";
+import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots";
 import { reboughtPositions } from "@/lib/shelfFromPost";
 import { supabase } from "@/integrations/supabase/client";
 
 export const LOOK_ITEM_COLS =
-  "position, slot, product_id, free_name, shade, verdict, is_pr, pin_x, pin_y, pin_photo, products(id, name, brand, image_url, shade_name, product_url, price)";
+  "position, slot, product_id, free_name, shade, verdict, how_long, is_pr, pin_x, pin_y, pin_photo, products(id, name, brand, image_url, shade_name, category, subcategory, product_url, price)";
 
 export type LookTeaVariant = "feed" | "full";
 
-export type LookTeaVerdict =
-  | "Repurchased"
-  | "Would buy again"
-  | "On the fence"
-  | "Wouldn't repurchase";
+import type { LookTeaVerdict, LookHowLong } from "@/lib/lookVerdicts";
+export type { LookTeaVerdict } from "@/lib/lookVerdicts";
 
 export type LookTeaPost = {
   id: string;
@@ -56,6 +53,8 @@ export type LookTeaProduct = {
   shade_name: string | null;
   product_url: string | null;
   price: number | null;
+  category: string | null;
+  subcategory: string | null;
 };
 
 export type LookTeaItem = {
@@ -64,6 +63,7 @@ export type LookTeaItem = {
   free_name: string | null;
   shade: string | null;
   verdict: LookTeaVerdict;
+  how_long: LookHowLong | null;
   is_pr: boolean;
   pin_x: number | null;
   pin_y: number | null;
@@ -86,6 +86,7 @@ export function mapLookTeaItem(row: LookTeaItemRow): LookTeaItem {
     free_name: row.free_name,
     shade: row.shade,
     verdict: row.verdict,
+    how_long: row.how_long ?? null,
     is_pr: row.is_pr,
     pin_x: row.pin_x,
     pin_y: row.pin_y,
@@ -399,7 +400,7 @@ function FeedProductStrip({ items }: { items: LookTeaItem[] }) {
               textAlign: "center",
             }}
           >
-            {item.verdict}
+            {item.verdict}{item.how_long ? ` · ${item.how_long}` : ""}
           </span>
         );
         const content = (
@@ -527,7 +528,7 @@ function ProductsDropdown({
                       <div style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
                       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, marginTop: 3, color: CAPTION, fontSize: 12 }}>
                         {shade && <><span>{shade}</span><span aria-hidden="true">·</span></>}
-                        <span style={{ border: `1px solid ${verdictColor(item.verdict)}`, borderRadius: 999, padding: "1px 6px", color: verdictColor(item.verdict), fontSize: 11, fontWeight: 500, lineHeight: 1.4 }}>{item.verdict}</span>
+                        <span style={{ border: `1px solid ${verdictColor(item.verdict)}`, borderRadius: 999, padding: "1px 6px", color: verdictColor(item.verdict), fontSize: 11, fontWeight: 500, lineHeight: 1.4 }}>{item.verdict}{item.how_long ? ` · ${item.how_long}` : ""}</span>
                         {item.is_pr && <span style={PR_CHIP}>{rebought.has(item.position) ? "PR → Bought it again" : "PR"}</span>}
                       </div>
                     </div>
@@ -575,7 +576,7 @@ export default function LookTeaCard({
   // The detail page keeps the photo clean: product numbers appear when the photo is tapped.
   const [pinsShown, setPinsShown] = React.useState(false);
   const orderedItems = React.useMemo(
-    () => [...items].sort((a, b) => a.position - b.position),
+    () => orderBySlot([...items].sort((a, b) => a.position - b.position)),
     [items],
   );
   const hasPin = (item: LookTeaItem) =>
@@ -737,6 +738,8 @@ export default function LookTeaCard({
           {!social && <SaveIconButton saved={saved} onSave={onSave} />}
         </div>
 
+        {photos.length > 0 && title && <h2 style={{ margin: 0, padding: "0 14px 12px", color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: full ? 20 : 18, fontWeight: 500, lineHeight: 1.35, overflowWrap: "anywhere" }}>{title}</h2>}
+        {photos.length === 0 && <div style={{ background: WARM_WHITE, border: `1px solid ${BORDER}`, aspectRatio: "4 / 5", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}><h2 style={{ margin: 0, color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: full ? 24 : 22, fontWeight: 500, textAlign: "center", lineHeight: 1.4, overflowWrap: "anywhere" }}>{title}</h2></div>}
         {photos.length > 0 && (
           <PhotoCarousel
             photos={photos}
@@ -797,11 +800,6 @@ export default function LookTeaCard({
         {social && <SocialRow social={social} saved={saved} onSave={onSave} />}
 
         <div style={{ padding: full ? "6px 14px 14px" : 14 }}>
-          {title && (
-            <h2 style={{ margin: 0, color: ESPRESSO, fontSize: full ? 16 : 15, fontWeight: full ? 700 : 500, lineHeight: 1.35 }}>
-              {title}
-            </h2>
-          )}
 
           {/* Feed: the caption's first line, two lines at most. */}
           {!full && captionLine && (

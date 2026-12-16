@@ -11,7 +11,7 @@ const item = (over: Partial<Parameters<typeof planShelfRows>[0][number]> = {}) =
 describe("Look Tea items on My Shelf", () => {
   it("puts Wouldn't repurchase in Tried, not for me and every other verdict in Using", () => {
     expect(shelfStatusForVerdict("Wouldn't repurchase")).toBe("tossed");
-    for (const verdict of ["Repurchased", "Would buy again", "On the fence"]) expect(shelfStatusForVerdict(verdict)).toBeNull();
+    for (const verdict of ["Repurchased", "Would buy again", "On the fence", "Just got it"]) expect(shelfStatusForVerdict(verdict)).toBeNull();
     expect(shelfSectionOf("tossed")).toBe("tried");
     expect(shelfSectionOf(null)).toBe("using");
     expect(shelfSectionOf("testing")).toBe("using");
@@ -57,4 +57,9 @@ describe("PR items the author bought again", () => {
   it("marks nothing when the author has no bought-again rows", () => {
     expect(reboughtPositions([item(1, "blush", "Piggy", true)], []).size).toBe(0);
   });
+});
+
+it("adds Just got it to Using without making it a top pick", () => {
+  expect(planShelfRows([item({ verdict: "Just got it" })], [])[0]?.status).toBeNull();
+  expect(shelfSectionOf(shelfStatusForVerdict("Just got it"))).toBe("using");
 });

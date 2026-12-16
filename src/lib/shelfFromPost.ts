@@ -1,6 +1,6 @@
 // My Shelf rows created from a user's own Look Tea post (2026-12-13).
 // Rules (owner decision): verdict "Wouldn't repurchase" goes to "Tried, not for me" (status 'tossed'), every other
-// verdict to "Using" (status null); a row the user already has for the same product (or the same typed name when the
+// verdict (including "Just got it") to "Using" (status null); a row the user already has for the same product (or the same typed name when the
 // product is not in the catalog) AND the same shade is skipped; a different shade is a separate row; is_top_pick is
 // never set here. Nothing is invented: a catalog product whose name cannot be read is skipped, not guessed.
 import { supabase } from "@/integrations/supabase/client";

@@ -1685,6 +1685,7 @@ export type Database = {
         Row: {
           created_at: string
           free_name: string | null
+          how_long: string | null
           id: string
           is_pr: boolean
           pin_photo: number
@@ -1701,6 +1702,7 @@ export type Database = {
         Insert: {
           created_at?: string
           free_name?: string | null
+          how_long?: string | null
           id?: string
           is_pr?: boolean
           pin_photo?: number
@@ -1716,6 +1718,7 @@ export type Database = {
         Update: {
           created_at?: string
           free_name?: string | null
+          how_long?: string | null
           id?: string
           is_pr?: boolean
           pin_photo?: number

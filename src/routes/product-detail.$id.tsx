@@ -1,3 +1,4 @@
+import { PRODUCT_VERDICTS } from "@/lib/lookVerdicts";
 import { createFileRoute, useNavigate, useSearch, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, ComponentType } from "react";
@@ -1409,7 +1410,7 @@ function TeaTab({
     oily: "Oily skin", dry: "Dry skin", combination: "Combination skin",
     normal: "Normal skin", sensitive: "Sensitive skin",
   };
-  const VERDICTS = ["Repurchased", "Would buy again", "On the fence", "Wouldn't repurchase"];
+  const VERDICTS = PRODUCT_VERDICTS;
   const skinTypes = ["oily", "sensitive", "combination", "normal", "dry"];
   const filtered = filter === "all" ? posts : posts.filter((p) => p.skin_type === filter);
 

@@ -9,115 +9,45 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TreatmentTalkRouteImport } from './routes/treatment-talk'
-import { Route as TeaProductsRouteImport } from './routes/tea-products'
-import { Route as TeaRouteImport } from './routes/tea'
-import { Route as SurgeryTalkRouteImport } from './routes/surgery-talk'
-import { Route as SkinProfileRouteImport } from './routes/skin-profile'
-import { Route as SignupRouteImport } from './routes/signup'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as QuizResultRouteImport } from './routes/quiz-result'
-import { Route as QuizRouteImport } from './routes/quiz'
-import { Route as ProductsRouteImport } from './routes/products'
-import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as ForClinicsRouteImport } from './routes/for-clinics'
-import { Route as DisclosureRouteImport } from './routes/disclosure'
-import { Route as BrowseRouteImport } from './routes/browse'
-import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as TreatmentsIndexRouteImport } from './routes/treatments.index'
-import { Route as ClinicsIndexRouteImport } from './routes/clinics.index'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as BrowseRouteImport } from './routes/browse'
+import { Route as DisclosureRouteImport } from './routes/disclosure'
+import { Route as ForClinicsRouteImport } from './routes/for-clinics'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ProductsRouteImport } from './routes/products'
+import { Route as QuizRouteImport } from './routes/quiz'
+import { Route as QuizResultRouteImport } from './routes/quiz-result'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SkinProfileRouteImport } from './routes/skin-profile'
+import { Route as SurgeryTalkRouteImport } from './routes/surgery-talk'
+import { Route as TeaRouteImport } from './routes/tea'
+import { Route as TeaProductsRouteImport } from './routes/tea-products'
+import { Route as TreatmentTalkRouteImport } from './routes/treatment-talk'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
-import { Route as TreatmentsSlugRouteImport } from './routes/treatments.$slug'
-import { Route as TreatmentTalkPostIdRouteImport } from './routes/treatment-talk_.$postId'
-import { Route as TeaProductsPostIdRouteImport } from './routes/tea-products.$postId'
-import { Route as SurgeryTalkPostIdRouteImport } from './routes/surgery-talk_.$postId'
-import { Route as ProfileUsernameRouteImport } from './routes/profile.$username'
-import { Route as ProductDetailIdRouteImport } from './routes/product-detail.$id'
-import { Route as ConcernsSlugRouteImport } from './routes/concerns.$slug'
-import { Route as ClinicsIdRouteImport } from './routes/clinics/$id'
-import { Route as CategorySlugRouteImport } from './routes/category.$slug'
-import { Route as AdminTreatmentsRouteImport } from './routes/admin.treatments'
-import { Route as AdminRetailersRouteImport } from './routes/admin.retailers'
 import { Route as AdminClinicIntentsRouteImport } from './routes/admin.clinic-intents'
-import { Route as ApiPublicConsultationClickRouteImport } from './routes/api/public/consultation-click'
-import { Route as ApiPublicCacheSocialThumbnailRouteImport } from './routes/api/public/cache-social-thumbnail'
+import { Route as AdminRetailersRouteImport } from './routes/admin.retailers'
+import { Route as AdminTreatmentsRouteImport } from './routes/admin.treatments'
+import { Route as CategorySlugRouteImport } from './routes/category.$slug'
+import { Route as ClinicsIndexRouteImport } from './routes/clinics.index'
+import { Route as ClinicsIdRouteImport } from './routes/clinics/$id'
+import { Route as ConcernsSlugRouteImport } from './routes/concerns.$slug'
+import { Route as ProductDetailIdRouteImport } from './routes/product-detail.$id'
+import { Route as ProfileUsernameRouteImport } from './routes/profile.$username'
+import { Route as SurgeryTalkPostIdRouteImport } from './routes/surgery-talk_.$postId'
+import { Route as TeaProductsPostIdRouteImport } from './routes/tea-products.$postId'
+import { Route as TreatmentTalkPostIdRouteImport } from './routes/treatment-talk_.$postId'
+import { Route as TreatmentsIndexRouteImport } from './routes/treatments.index'
+import { Route as TreatmentsSlugRouteImport } from './routes/treatments.$slug'
 import { Route as ApiPublicCacheClinicVideoThumbnailRouteImport } from './routes/api/public/cache-clinic-video-thumbnail'
+import { Route as ApiPublicCacheSocialThumbnailRouteImport } from './routes/api/public/cache-social-thumbnail'
+import { Route as ApiPublicConsultationClickRouteImport } from './routes/api/public/consultation-click'
 
-const TreatmentTalkRoute = TreatmentTalkRouteImport.update({
-  id: '/treatment-talk',
-  path: '/treatment-talk',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TeaProductsRoute = TeaProductsRouteImport.update({
-  id: '/tea-products',
-  path: '/tea-products',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TeaRoute = TeaRouteImport.update({
-  id: '/tea',
-  path: '/tea',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SurgeryTalkRoute = SurgeryTalkRouteImport.update({
-  id: '/surgery-talk',
-  path: '/surgery-talk',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SkinProfileRoute = SkinProfileRouteImport.update({
-  id: '/skin-profile',
-  path: '/skin-profile',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SignupRoute = SignupRouteImport.update({
-  id: '/signup',
-  path: '/signup',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const QuizResultRoute = QuizResultRouteImport.update({
-  id: '/quiz-result',
-  path: '/quiz-result',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const QuizRoute = QuizRouteImport.update({
-  id: '/quiz',
-  path: '/quiz',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProductsRoute = ProductsRouteImport.update({
-  id: '/products',
-  path: '/products',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyRoute = PrivacyRouteImport.update({
-  id: '/privacy',
-  path: '/privacy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ForClinicsRoute = ForClinicsRouteImport.update({
-  id: '/for-clinics',
-  path: '/for-clinics',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DisclosureRoute = DisclosureRouteImport.update({
-  id: '/disclosure',
-  path: '/disclosure',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BrowseRoute = BrowseRouteImport.update({
-  id: '/browse',
-  path: '/browse',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AboutRoute = AboutRouteImport.update({
@@ -125,19 +55,79 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const BrowseRoute = BrowseRouteImport.update({
+  id: '/browse',
+  path: '/browse',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TreatmentsIndexRoute = TreatmentsIndexRouteImport.update({
-  id: '/treatments/',
-  path: '/treatments/',
+const DisclosureRoute = DisclosureRouteImport.update({
+  id: '/disclosure',
+  path: '/disclosure',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ClinicsIndexRoute = ClinicsIndexRouteImport.update({
-  id: '/clinics/',
-  path: '/clinics/',
+const ForClinicsRoute = ForClinicsRouteImport.update({
+  id: '/for-clinics',
+  path: '/for-clinics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductsRoute = ProductsRouteImport.update({
+  id: '/products',
+  path: '/products',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuizRoute = QuizRouteImport.update({
+  id: '/quiz',
+  path: '/quiz',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuizResultRoute = QuizResultRouteImport.update({
+  id: '/quiz-result',
+  path: '/quiz-result',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SkinProfileRoute = SkinProfileRouteImport.update({
+  id: '/skin-profile',
+  path: '/skin-profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SurgeryTalkRoute = SurgeryTalkRouteImport.update({
+  id: '/surgery-talk',
+  path: '/surgery-talk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeaRoute = TeaRouteImport.update({
+  id: '/tea',
+  path: '/tea',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeaProductsRoute = TeaProductsRouteImport.update({
+  id: '/tea-products',
+  path: '/tea-products',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TreatmentTalkRoute = TreatmentTalkRouteImport.update({
+  id: '/treatment-talk',
+  path: '/treatment-talk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -145,54 +135,9 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/admin/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TreatmentsSlugRoute = TreatmentsSlugRouteImport.update({
-  id: '/treatments/$slug',
-  path: '/treatments/$slug',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TreatmentTalkPostIdRoute = TreatmentTalkPostIdRouteImport.update({
-  id: '/treatment-talk_/$postId',
-  path: '/treatment-talk/$postId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TeaProductsPostIdRoute = TeaProductsPostIdRouteImport.update({
-  id: '/$postId',
-  path: '/$postId',
-  getParentRoute: () => TeaProductsRoute,
-} as any)
-const SurgeryTalkPostIdRoute = SurgeryTalkPostIdRouteImport.update({
-  id: '/surgery-talk_/$postId',
-  path: '/surgery-talk/$postId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProfileUsernameRoute = ProfileUsernameRouteImport.update({
-  id: '/profile/$username',
-  path: '/profile/$username',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProductDetailIdRoute = ProductDetailIdRouteImport.update({
-  id: '/product-detail/$id',
-  path: '/product-detail/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ConcernsSlugRoute = ConcernsSlugRouteImport.update({
-  id: '/concerns/$slug',
-  path: '/concerns/$slug',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ClinicsIdRoute = ClinicsIdRouteImport.update({
-  id: '/clinics/$id',
-  path: '/clinics/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CategorySlugRoute = CategorySlugRouteImport.update({
-  id: '/category/$slug',
-  path: '/category/$slug',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminTreatmentsRoute = AdminTreatmentsRouteImport.update({
-  id: '/admin/treatments',
-  path: '/admin/treatments',
+const AdminClinicIntentsRoute = AdminClinicIntentsRouteImport.update({
+  id: '/admin/clinic-intents',
+  path: '/admin/clinic-intents',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRetailersRoute = AdminRetailersRouteImport.update({
@@ -200,15 +145,70 @@ const AdminRetailersRoute = AdminRetailersRouteImport.update({
   path: '/admin/retailers',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminClinicIntentsRoute = AdminClinicIntentsRouteImport.update({
-  id: '/admin/clinic-intents',
-  path: '/admin/clinic-intents',
+const AdminTreatmentsRoute = AdminTreatmentsRouteImport.update({
+  id: '/admin/treatments',
+  path: '/admin/treatments',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicConsultationClickRoute =
-  ApiPublicConsultationClickRouteImport.update({
-    id: '/api/public/consultation-click',
-    path: '/api/public/consultation-click',
+const CategorySlugRoute = CategorySlugRouteImport.update({
+  id: '/category/$slug',
+  path: '/category/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClinicsIndexRoute = ClinicsIndexRouteImport.update({
+  id: '/clinics/',
+  path: '/clinics/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClinicsIdRoute = ClinicsIdRouteImport.update({
+  id: '/clinics/$id',
+  path: '/clinics/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConcernsSlugRoute = ConcernsSlugRouteImport.update({
+  id: '/concerns/$slug',
+  path: '/concerns/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductDetailIdRoute = ProductDetailIdRouteImport.update({
+  id: '/product-detail/$id',
+  path: '/product-detail/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileUsernameRoute = ProfileUsernameRouteImport.update({
+  id: '/profile/$username',
+  path: '/profile/$username',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SurgeryTalkPostIdRoute = SurgeryTalkPostIdRouteImport.update({
+  id: '/surgery-talk_/$postId',
+  path: '/surgery-talk/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeaProductsPostIdRoute = TeaProductsPostIdRouteImport.update({
+  id: '/$postId',
+  path: '/$postId',
+  getParentRoute: () => TeaProductsRoute,
+} as any)
+const TreatmentTalkPostIdRoute = TreatmentTalkPostIdRouteImport.update({
+  id: '/treatment-talk_/$postId',
+  path: '/treatment-talk/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TreatmentsIndexRoute = TreatmentsIndexRouteImport.update({
+  id: '/treatments/',
+  path: '/treatments/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TreatmentsSlugRoute = TreatmentsSlugRouteImport.update({
+  id: '/treatments/$slug',
+  path: '/treatments/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicCacheClinicVideoThumbnailRoute =
+  ApiPublicCacheClinicVideoThumbnailRouteImport.update({
+    id: '/api/public/cache-clinic-video-thumbnail',
+    path: '/api/public/cache-clinic-video-thumbnail',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicCacheSocialThumbnailRoute =
@@ -217,10 +217,10 @@ const ApiPublicCacheSocialThumbnailRoute =
     path: '/api/public/cache-social-thumbnail',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicCacheClinicVideoThumbnailRoute =
-  ApiPublicCacheClinicVideoThumbnailRouteImport.update({
-    id: '/api/public/cache-clinic-video-thumbnail',
-    path: '/api/public/cache-clinic-video-thumbnail',
+const ApiPublicConsultationClickRoute =
+  ApiPublicConsultationClickRouteImport.update({
+    id: '/api/public/consultation-click',
+    path: '/api/public/consultation-click',
     getParentRoute: () => rootRouteImport,
   } as any)
 
@@ -489,109 +489,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/treatment-talk': {
-      id: '/treatment-talk'
-      path: '/treatment-talk'
-      fullPath: '/treatment-talk'
-      preLoaderRoute: typeof TreatmentTalkRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tea-products': {
-      id: '/tea-products'
-      path: '/tea-products'
-      fullPath: '/tea-products'
-      preLoaderRoute: typeof TeaProductsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tea': {
-      id: '/tea'
-      path: '/tea'
-      fullPath: '/tea'
-      preLoaderRoute: typeof TeaRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/surgery-talk': {
-      id: '/surgery-talk'
-      path: '/surgery-talk'
-      fullPath: '/surgery-talk'
-      preLoaderRoute: typeof SurgeryTalkRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/skin-profile': {
-      id: '/skin-profile'
-      path: '/skin-profile'
-      fullPath: '/skin-profile'
-      preLoaderRoute: typeof SkinProfileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/signup': {
-      id: '/signup'
-      path: '/signup'
-      fullPath: '/signup'
-      preLoaderRoute: typeof SignupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/quiz-result': {
-      id: '/quiz-result'
-      path: '/quiz-result'
-      fullPath: '/quiz-result'
-      preLoaderRoute: typeof QuizResultRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/quiz': {
-      id: '/quiz'
-      path: '/quiz'
-      fullPath: '/quiz'
-      preLoaderRoute: typeof QuizRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/products': {
-      id: '/products'
-      path: '/products'
-      fullPath: '/products'
-      preLoaderRoute: typeof ProductsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy': {
-      id: '/privacy'
-      path: '/privacy'
-      fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/for-clinics': {
-      id: '/for-clinics'
-      path: '/for-clinics'
-      fullPath: '/for-clinics'
-      preLoaderRoute: typeof ForClinicsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/disclosure': {
-      id: '/disclosure'
-      path: '/disclosure'
-      fullPath: '/disclosure'
-      preLoaderRoute: typeof DisclosureRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/browse': {
-      id: '/browse'
-      path: '/browse'
-      fullPath: '/browse'
-      preLoaderRoute: typeof BrowseRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/about': {
@@ -601,25 +503,109 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/browse': {
+      id: '/browse'
+      path: '/browse'
+      fullPath: '/browse'
+      preLoaderRoute: typeof BrowseRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/treatments/': {
-      id: '/treatments/'
-      path: '/treatments'
-      fullPath: '/treatments/'
-      preLoaderRoute: typeof TreatmentsIndexRouteImport
+    '/disclosure': {
+      id: '/disclosure'
+      path: '/disclosure'
+      fullPath: '/disclosure'
+      preLoaderRoute: typeof DisclosureRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/clinics/': {
-      id: '/clinics/'
-      path: '/clinics'
-      fullPath: '/clinics/'
-      preLoaderRoute: typeof ClinicsIndexRouteImport
+    '/for-clinics': {
+      id: '/for-clinics'
+      path: '/for-clinics'
+      fullPath: '/for-clinics'
+      preLoaderRoute: typeof ForClinicsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/products': {
+      id: '/products'
+      path: '/products'
+      fullPath: '/products'
+      preLoaderRoute: typeof ProductsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quiz': {
+      id: '/quiz'
+      path: '/quiz'
+      fullPath: '/quiz'
+      preLoaderRoute: typeof QuizRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quiz-result': {
+      id: '/quiz-result'
+      path: '/quiz-result'
+      fullPath: '/quiz-result'
+      preLoaderRoute: typeof QuizResultRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/skin-profile': {
+      id: '/skin-profile'
+      path: '/skin-profile'
+      fullPath: '/skin-profile'
+      preLoaderRoute: typeof SkinProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/surgery-talk': {
+      id: '/surgery-talk'
+      path: '/surgery-talk'
+      fullPath: '/surgery-talk'
+      preLoaderRoute: typeof SurgeryTalkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tea': {
+      id: '/tea'
+      path: '/tea'
+      fullPath: '/tea'
+      preLoaderRoute: typeof TeaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tea-products': {
+      id: '/tea-products'
+      path: '/tea-products'
+      fullPath: '/tea-products'
+      preLoaderRoute: typeof TeaProductsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/treatment-talk': {
+      id: '/treatment-talk'
+      path: '/treatment-talk'
+      fullPath: '/treatment-talk'
+      preLoaderRoute: typeof TreatmentTalkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -629,74 +615,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/treatments/$slug': {
-      id: '/treatments/$slug'
-      path: '/treatments/$slug'
-      fullPath: '/treatments/$slug'
-      preLoaderRoute: typeof TreatmentsSlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/treatment-talk_/$postId': {
-      id: '/treatment-talk_/$postId'
-      path: '/treatment-talk/$postId'
-      fullPath: '/treatment-talk/$postId'
-      preLoaderRoute: typeof TreatmentTalkPostIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tea-products/$postId': {
-      id: '/tea-products/$postId'
-      path: '/$postId'
-      fullPath: '/tea-products/$postId'
-      preLoaderRoute: typeof TeaProductsPostIdRouteImport
-      parentRoute: typeof TeaProductsRoute
-    }
-    '/surgery-talk_/$postId': {
-      id: '/surgery-talk_/$postId'
-      path: '/surgery-talk/$postId'
-      fullPath: '/surgery-talk/$postId'
-      preLoaderRoute: typeof SurgeryTalkPostIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/profile/$username': {
-      id: '/profile/$username'
-      path: '/profile/$username'
-      fullPath: '/profile/$username'
-      preLoaderRoute: typeof ProfileUsernameRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/product-detail/$id': {
-      id: '/product-detail/$id'
-      path: '/product-detail/$id'
-      fullPath: '/product-detail/$id'
-      preLoaderRoute: typeof ProductDetailIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/concerns/$slug': {
-      id: '/concerns/$slug'
-      path: '/concerns/$slug'
-      fullPath: '/concerns/$slug'
-      preLoaderRoute: typeof ConcernsSlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/clinics/$id': {
-      id: '/clinics/$id'
-      path: '/clinics/$id'
-      fullPath: '/clinics/$id'
-      preLoaderRoute: typeof ClinicsIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/category/$slug': {
-      id: '/category/$slug'
-      path: '/category/$slug'
-      fullPath: '/category/$slug'
-      preLoaderRoute: typeof CategorySlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin/treatments': {
-      id: '/admin/treatments'
-      path: '/admin/treatments'
-      fullPath: '/admin/treatments'
-      preLoaderRoute: typeof AdminTreatmentsRouteImport
+    '/admin/clinic-intents': {
+      id: '/admin/clinic-intents'
+      path: '/admin/clinic-intents'
+      fullPath: '/admin/clinic-intents'
+      preLoaderRoute: typeof AdminClinicIntentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/retailers': {
@@ -706,18 +629,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRetailersRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/admin/clinic-intents': {
-      id: '/admin/clinic-intents'
-      path: '/admin/clinic-intents'
-      fullPath: '/admin/clinic-intents'
-      preLoaderRoute: typeof AdminClinicIntentsRouteImport
+    '/admin/treatments': {
+      id: '/admin/treatments'
+      path: '/admin/treatments'
+      fullPath: '/admin/treatments'
+      preLoaderRoute: typeof AdminTreatmentsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/consultation-click': {
-      id: '/api/public/consultation-click'
-      path: '/api/public/consultation-click'
-      fullPath: '/api/public/consultation-click'
-      preLoaderRoute: typeof ApiPublicConsultationClickRouteImport
+    '/category/$slug': {
+      id: '/category/$slug'
+      path: '/category/$slug'
+      fullPath: '/category/$slug'
+      preLoaderRoute: typeof CategorySlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clinics/': {
+      id: '/clinics/'
+      path: '/clinics'
+      fullPath: '/clinics/'
+      preLoaderRoute: typeof ClinicsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clinics/$id': {
+      id: '/clinics/$id'
+      path: '/clinics/$id'
+      fullPath: '/clinics/$id'
+      preLoaderRoute: typeof ClinicsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/concerns/$slug': {
+      id: '/concerns/$slug'
+      path: '/concerns/$slug'
+      fullPath: '/concerns/$slug'
+      preLoaderRoute: typeof ConcernsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/product-detail/$id': {
+      id: '/product-detail/$id'
+      path: '/product-detail/$id'
+      fullPath: '/product-detail/$id'
+      preLoaderRoute: typeof ProductDetailIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile/$username': {
+      id: '/profile/$username'
+      path: '/profile/$username'
+      fullPath: '/profile/$username'
+      preLoaderRoute: typeof ProfileUsernameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/surgery-talk_/$postId': {
+      id: '/surgery-talk_/$postId'
+      path: '/surgery-talk/$postId'
+      fullPath: '/surgery-talk/$postId'
+      preLoaderRoute: typeof SurgeryTalkPostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tea-products/$postId': {
+      id: '/tea-products/$postId'
+      path: '/$postId'
+      fullPath: '/tea-products/$postId'
+      preLoaderRoute: typeof TeaProductsPostIdRouteImport
+      parentRoute: typeof TeaProductsRoute
+    }
+    '/treatment-talk_/$postId': {
+      id: '/treatment-talk_/$postId'
+      path: '/treatment-talk/$postId'
+      fullPath: '/treatment-talk/$postId'
+      preLoaderRoute: typeof TreatmentTalkPostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/treatments/': {
+      id: '/treatments/'
+      path: '/treatments'
+      fullPath: '/treatments/'
+      preLoaderRoute: typeof TreatmentsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/treatments/$slug': {
+      id: '/treatments/$slug'
+      path: '/treatments/$slug'
+      fullPath: '/treatments/$slug'
+      preLoaderRoute: typeof TreatmentsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/cache-clinic-video-thumbnail': {
+      id: '/api/public/cache-clinic-video-thumbnail'
+      path: '/api/public/cache-clinic-video-thumbnail'
+      fullPath: '/api/public/cache-clinic-video-thumbnail'
+      preLoaderRoute: typeof ApiPublicCacheClinicVideoThumbnailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/cache-social-thumbnail': {
@@ -727,11 +727,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCacheSocialThumbnailRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/cache-clinic-video-thumbnail': {
-      id: '/api/public/cache-clinic-video-thumbnail'
-      path: '/api/public/cache-clinic-video-thumbnail'
-      fullPath: '/api/public/cache-clinic-video-thumbnail'
-      preLoaderRoute: typeof ApiPublicCacheClinicVideoThumbnailRouteImport
+    '/api/public/consultation-click': {
+      id: '/api/public/consultation-click'
+      path: '/api/public/consultation-click'
+      fullPath: '/api/public/consultation-click'
+      preLoaderRoute: typeof ApiPublicConsultationClickRouteImport
       parentRoute: typeof rootRouteImport
     }
   }

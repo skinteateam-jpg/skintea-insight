@@ -50,6 +50,13 @@
       "when": 1797127996163,
       "tag": "0006_look_tea_no_product_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797446800113,
+      "tag": "0007_look_tea_just_got_it_how_long",
+      "breakpoints": true
     }
   ]
 }

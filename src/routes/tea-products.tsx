@@ -85,12 +85,11 @@ const POST_TYPE_LABEL: Record<PostType, string> = {
 
 /* The same four verdicts the product page's Post tea form offers, so one vocabulary fills
    product_posts.verdict wherever a post is written. "Wouldn't repurchase" is the negative one. */
-export const PRODUCT_VERDICTS = ["Repurchased", "Would buy again", "On the fence", "Wouldn't repurchase"] as const;
-const NEGATIVE_VERDICTS = new Set<string>(["Wouldn't repurchase"]);
+import { PRODUCT_VERDICTS, NEGATIVE_VERDICTS, isCountedVerdict } from "@/lib/lookVerdicts";
 
 export function verdictStamp(verdict: string | null | undefined): { label: string; tone: "positive" | "negative" } | null {
   const v = (verdict ?? "").trim();
-  if (!v) return null;
+  if (!isCountedVerdict(v)) return null;
   return { label: v, tone: NEGATIVE_VERDICTS.has(v) ? "negative" : "positive" };
 }
 
@@ -1343,7 +1342,7 @@ function ComposeSheet({
   const [activeLookPhoto, setActiveLookPhoto] = React.useState(0);
   // Set when the "Add products" steps hand back to the form, so it returns to the product list instead of the top.
   const returnToProducts = React.useRef(false);
-  // Slot order (Skin prep first); a product's number on the photos is its place in this list.
+  // Slot order (Skincare first); a product's number on the photos is its place in this list.
   const orderedLookItems = React.useMemo(() => orderBySlot(lookItems), [lookItems]);
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
@@ -1472,7 +1471,7 @@ function ComposeSheet({
   const toggleLookPick = (pick: LookCandidate) => {
     setLookItems((prev) => {
       if (prev.some((item) => lookPickKey(item) === pick.key)) return prev.filter((item) => lookPickKey(item) !== pick.key);
-      return [...prev, { id: crypto.randomUUID(), slot: pick.slot, product: pick.product, freeName: pick.freeName, shade: pick.shade, verdict: null, isPr: pick.isPr, pinX: null, pinY: null, pinPhoto: 0 }];
+      return [...prev, { id: crypto.randomUUID(), slot: pick.slot, product: pick.product, freeName: pick.freeName, shade: pick.shade, verdict: null, howLong: null, isPr: pick.isPr, pinX: null, pinY: null, pinPhoto: 0 }];
     });
   };
 
@@ -1595,6 +1594,7 @@ function ComposeSheet({
           free_name: item.product ? null : item.freeName,
           shade: item.shade.trim() || null,
           verdict: item.verdict,
+          how_long: item.howLong,
           is_pr: item.isPr,
           pin_x: item.pinX,
           pin_y: item.pinY,
@@ -1871,7 +1871,6 @@ function ComposeSheet({
         {quotePreview}
         <PhotoUploadField
           label="Photos (up to 4, the first is the cover)"
-          required
           photos={photos}
           max={4}
           uploading={uploading}

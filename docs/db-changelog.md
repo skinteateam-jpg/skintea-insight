@@ -1486,3 +1486,16 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   database types refreshed; columns, constraints, indexes, triggers and access rules verified by reads only.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0011_shared_post_form_3b_pages.sql`.
+
+### 2026-12-17 00:08 UTC — Stage 3b follow-up: A2/B3 kinds and link-page uniqueness
+- Who: Lovable session, applying the owner's approved SQL unchanged through the migration tool.
+- What: `product_posts_kind_check` now also accepts A2 (guessing a look's products) and B3 (recreating a look),
+  retaining all previously allowed kinds and nullable kind. Recreated `post_pages_kind_name_key_idx` as a
+  unique `(kind, name_key)` index only WHERE `source_url IS NULL`.
+- Why: pages created by name stay unique by normalized name; different linked videos may share a title.
+  The existing unique `(kind, source_url)` index for non-NULL links remains unchanged.
+- Verified the expanded kind CHECK, both uniqueness indexes, and that `post_pages` remains empty.
+  Existing stored values and access rules unchanged; no test data, backfill, or app code changes.
+  Database types regenerated; output unchanged because these CHECK/index changes do not alter type shapes.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0012_shared_post_form_3b_kinds_and_link_pages.sql`.

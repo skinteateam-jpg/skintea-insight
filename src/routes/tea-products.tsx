@@ -21,6 +21,7 @@ import { classifyPost, productDepartment, showTipChip, type LinkOwner } from "@/
 import { cleanSimilar, syncRoutineOrder } from "@/lib/postRoutine";
 import { autoPageKindForQuote, canCreatePageName, cleanPageName, connectionIsTip, connectionLine, pageNameKey, type ConnectionLine, type LookIntent, type TriedResult, parseConnectRequest } from "@/lib/postPages";
 import PostConnectPicker, { type DraftConnection } from "@/components/PostConnectPicker";
+import { insteadOfOptions, type InsteadOfOption } from "@/lib/postInsteadOf";
 import { linkProblem, parsePostLink, LINK_OTHER_X_THREADS, LINK_UNSUPPORTED, PLATFORM_LABEL } from "@/lib/postLink";
 import { SKIN_TYPES } from "@/lib/opinionAggregate";
 import { useServerFn } from "@tanstack/react-start";
@@ -1316,6 +1317,8 @@ function ComposeSheet({
           routine_order: step >= 0 ? step + 1 : null,
           routine_am: step >= 0 && !!item.routineAm,
           routine_pm: step >= 0 && !!item.routinePm,
+          // Stage 3c: only a recreation (B3) keeps "Instead of"; never the item's own product.
+          instead_of_product_id: postKind === "B3" && item.insteadOf && item.insteadOf.id !== item.product?.id ? item.insteadOf.id : null,
         };
       })(),
     }));
@@ -1414,6 +1417,24 @@ function ComposeSheet({
   // Someone else's link joins its page automatically, so a manual connection only counts on an own post.
   const activeConnection = postLinkOwner === "other" ? null : connection;
   const connectedTip = !!activeConnection && activeConnection.type !== "new-look" && connectionIsTip(activeConnection);
+  // Stage 3c: on a recreation of an existing look page, the products of its breakdowns are the "Instead of" choices.
+  const recreatingPageId = activeConnection?.type === "page" && activeConnection.kind === "look" && lookIntent === "tried" ? activeConnection.pageId : null;
+  const [insteadChoices, setInsteadChoices] = React.useState<InsteadOfOption[]>([]);
+  React.useEffect(() => {
+    let alive = true;
+    if (!recreatingPageId) { setInsteadChoices([]); return; }
+    void (async () => {
+      const { data } = await (supabase as any).from("product_post_items")
+        .select("product_id, products!product_id(id, name, brand, price), product_posts!inner(page_id, kind)")
+        .eq("product_posts.page_id", recreatingPageId).eq("product_posts.kind", "quote").not("product_id", "is", null).limit(500);
+      if (!alive) return;
+      const rows = ((data ?? []) as { products: { id: string; name: string | null; brand: string | null; price: number | null } | { id: string; name: string | null; brand: string | null; price: number | null }[] | null }[])
+        .map((row) => (Array.isArray(row.products) ? row.products[0] : row.products) ?? null)
+        .filter((product): product is { id: string; name: string | null; brand: string | null; price: number | null } => !!product);
+      setInsteadChoices(insteadOfOptions(rows));
+    })();
+    return () => { alive = false; };
+  }, [recreatingPageId]);
   const postKind = classifyPost({
     linkOwner: postLinkOwner,
     products: orderedLookItems.map((item) => ({
@@ -1711,6 +1732,7 @@ function ComposeSheet({
         routineOrder={routineOrder}
         routineEligibleIds={routineEligibleIds}
         onRoutineOrderChange={setRoutineOrder}
+        insteadOfOptions={insteadChoices}
       />
     </div>
   );

@@ -263,6 +263,8 @@ export type LookDraftItem = {
   /** "In this order" times; only read while the item is in the post's routine (postRoutine.ts). */
   routineAm?: boolean;
   routinePm?: boolean;
+  /** "Instead of" on a recreation (B3): the catalog product of the original look this one replaces (postInsteadOf.ts). */
+  insteadOf?: { id: string; name: string } | null;
 };
 
 export function draftItemName(item: Pick<LookDraftItem, "product" | "freeName">): string {

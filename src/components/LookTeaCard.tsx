@@ -22,12 +22,13 @@ import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots
 import { reboughtPositions } from "@/lib/shelfFromPost";
 import { productBoxSections } from "@/lib/postRoutine";
 import type { ConnectionLine } from "@/lib/postPages";
+import { cheaperLabel } from "@/lib/postInsteadOf";
 import { coverUrl, postMediaLayout } from "@/lib/postMedia";
 import { LookLinkVideo, LookQuoteBox, LookSourceLink } from "@/components/LookLinkMedia";
 import { supabase } from "@/integrations/supabase/client";
 
 export const LOOK_ITEM_COLS =
-  "position, slot, product_id, free_name, shade, verdict, how_long, is_pr, pin_x, pin_y, pin_photo, routine_order, routine_am, routine_pm, similar_to_position, products!product_id(id, name, brand, image_url, shade_name, category, subcategory, product_url, price)";
+  "position, slot, product_id, free_name, shade, verdict, how_long, is_pr, pin_x, pin_y, pin_photo, routine_order, routine_am, routine_pm, similar_to_position, instead_of_product_id, products!product_id(id, name, brand, image_url, shade_name, category, subcategory, product_url, price)";
 
 export type LookTeaVariant = "feed" | "full";
 
@@ -95,11 +96,14 @@ export type LookTeaItem = {
   routine_pm: boolean;
   /** Stage 3a: the position of the item this one is "Similar to", or null. */
   similar_to_position: number | null;
+  /** Stage 3c: on a recreation (B3), the catalog product of the original look this one replaces. */
+  instead_of_product_id: string | null;
   products: LookTeaProduct | null;
 };
 
 /** The shape returned by LOOK_ITEM_COLS. Some client versions wrap joined rows in an array. */
-export type LookTeaItemRow = Omit<LookTeaItem, "products" | "routine_order" | "routine_am" | "routine_pm" | "similar_to_position"> & {
+export type LookTeaItemRow = Omit<LookTeaItem, "products" | "routine_order" | "routine_am" | "routine_pm" | "similar_to_position" | "instead_of_product_id"> & {
+  instead_of_product_id?: string | null;
   routine_order?: number | null;
   routine_am?: boolean | null;
   routine_pm?: boolean | null;
@@ -124,6 +128,7 @@ export function mapLookTeaItem(row: LookTeaItemRow): LookTeaItem {
     routine_am: !!row.routine_am,
     routine_pm: !!row.routine_pm,
     similar_to_position: row.similar_to_position ?? null,
+    instead_of_product_id: row.instead_of_product_id ?? null,
     products: Array.isArray(row.products) ? (row.products[0] ?? null) : row.products,
   };
 }
@@ -510,7 +515,10 @@ function ProductsDropdown({
   highlighted,
   rebought,
   heading = null,
+  insteadOf,
 }: {
+  /** Stage 3c: the replaced original products by id (name and price), loaded by the card. */
+  insteadOf?: ReadonlyMap<string, { name: string | null; price: number | null }>;
   /** "In this video" on someone else's link; null keeps the product count alone. */
   heading?: string | null;
   open: boolean;
@@ -582,6 +590,11 @@ function ProductsDropdown({
                     <ProductImage item={item} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       {similarTo && <div style={{ color: CAPTION, fontSize: 12 }}>Similar to {clean(similarTo.products?.name) ?? clean(similarTo.free_name)}</div>}
+                      {item.instead_of_product_id && insteadOf?.get(item.instead_of_product_id) && (() => {
+                        const original = insteadOf.get(item.instead_of_product_id)!;
+                        const cheaper = cheaperLabel(item.products?.price ?? null, original.price);
+                        return <div style={{ color: CAPTION, fontSize: 12 }}>Instead of {clean(original.name) ?? "the original"}{cheaper ? <span style={{ color: CRIMSON }}>{` · ${cheaper}`}</span> : null}</div>;
+                      })()}
                       <div style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
                       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4, marginTop: 3, color: CAPTION, fontSize: 12 }}>
                         {shade && <><span>{shade}</span>{(item.verdict || item.how_long || item.is_pr) && <span aria-hidden="true">·</span>}</>}
@@ -666,6 +679,19 @@ export default function LookTeaCard({
     })();
     return () => { active = false; };
   }, [authorId, orderedItems]);
+  // Stage 3c: names and prices of the original products this recreation replaces (only on the full card).
+  const insteadIds = React.useMemo(() => [...new Set(orderedItems.map((item) => item.instead_of_product_id).filter((id): id is string => !!id))].sort().join(","), [orderedItems]);
+  const [insteadOf, setInsteadOf] = React.useState<ReadonlyMap<string, { name: string | null; price: number | null }>>(() => new Map());
+  React.useEffect(() => {
+    let active = true;
+    if (variant !== "full" || !insteadIds) { setInsteadOf(new Map()); return; }
+    void (async () => {
+      const { data, error } = await supabase.from("products").select("id, name, price").in("id", insteadIds.split(","));
+      if (!active || error) return;
+      setInsteadOf(new Map(((data ?? []) as { id: string; name: string | null; price: number | null }[]).map((row) => [row.id, { name: row.name, price: row.price }])));
+    })();
+    return () => { active = false; };
+  }, [variant, insteadIds]);
   const full = variant === "full";
   const skin = normalizeSkin(post.skin_type);
   const handle = clean(post.username);
@@ -935,6 +961,7 @@ export default function LookTeaCard({
               items={orderedItems}
               highlighted={pinTarget?.position ?? null}
               rebought={rebought}
+              insteadOf={insteadOf}
             />
           )}
 

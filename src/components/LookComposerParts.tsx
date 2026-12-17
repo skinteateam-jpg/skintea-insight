@@ -17,6 +17,7 @@ import { buildSearchIndex, mostUsed, queryWords, searchCatalog, textMatchesQuery
 
 import { LOOK_VERDICTS, LOOK_HOW_LONG, toggleLookHowLong } from "@/lib/lookVerdicts";
 import { canUseInThisOrder, moveRoutineItem, similarTargets } from "@/lib/postRoutine";
+import { insteadOfChoices, type InsteadOfOption } from "@/lib/postInsteadOf";
 /** One-tap labels for the rating step; the stored verdict stays the full wording. */
 const SHORT_VERDICT: Record<(typeof LOOK_VERDICTS)[number], string> = {
   "Repurchased": "Repurchased", "Would buy again": "Buy again", "On the fence": "On the fence", "Wouldn't repurchase": "Wouldn't", "Just got it": "Just got it",
@@ -1150,13 +1151,15 @@ export function LookAddProducts({
 
 export function LookRateProducts({
   items, onChange, onRemove, onBack, onDone, ratingsOptional = false,
-  routineOrder = null, routineEligibleIds = [], onRoutineOrderChange,
+  routineOrder = null, routineEligibleIds = [], onRoutineOrderChange, insteadOfOptions = [],
 }: {
   /** "In this order" (stage 3a): the routine's item ids in order, null when off. */
   routineOrder?: string[] | null;
   /** The Skincare-department items, in list order; the routine is offered when there are 2 or more. */
   routineEligibleIds?: string[];
   onRoutineOrderChange?: (order: string[] | null) => void;
+  /** Recreation of a look (B3): the original look's catalog products, offered as "Instead of" per product. */
+  insteadOfOptions?: InsteadOfOption[];
   /** In slot order. */
   items: LookDraftItem[];
   onChange: (id: string, patch: Partial<LookDraftItem>) => void;
@@ -1168,6 +1171,7 @@ export function LookRateProducts({
 }) {
   const [howLongOpen, setHowLongOpen] = React.useState<ReadonlySet<string>>(() => new Set());
   const [similarOpen, setSimilarOpen] = React.useState<ReadonlySet<string>>(() => new Set());
+  const [insteadOpen, setInsteadOpen] = React.useState<ReadonlySet<string>>(() => new Set());
   const similarDrafts = items.map((item) => ({ id: item.id, similarTo: item.similarTo ?? null }));
   const byId = new Map(items.map((item) => [item.id, item]));
   const toggleOpen = (set: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>, id: string) =>
@@ -1228,6 +1232,25 @@ export function LookRateProducts({
                             const target = byId.get(targetId)!;
                             const on = item.similarTo === targetId;
                             return <button key={targetId} type="button" aria-pressed={on} onClick={() => onChange(item.id, { similarTo: on ? null : targetId })} style={{ maxWidth: "100%", minHeight: 44, padding: "4px 12px", fontSize: 12, borderRadius: 999, border: `1px solid ${BORDER}`, background: on ? ESPRESSO : CARD_WHITE, color: on ? WARM_WHITE : CAPTION, cursor: "pointer", fontFamily: SANS, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{draftItemName(target)}</button>;
+                          })}
+                        </div>}
+                      </>
+                    );
+                  })()}
+                  {insteadOfOptions.length > 0 && (() => {
+                    // Stage 3c "Instead of": which product of the original look this one replaces.
+                    const choices = insteadOfChoices(insteadOfOptions, item.product?.id ?? null);
+                    if (!choices.length && !item.insteadOf) return null;
+                    return (
+                      <>
+                        <button type="button" aria-expanded={insteadOpen.has(item.id)} aria-label={`Instead of, for ${name}`} onClick={() => toggleOpen(setInsteadOpen, item.id)} style={{ display: "block", minHeight: 44, border: "none", background: "transparent", padding: "0 2px", color: CAPTION, fontSize: 12, cursor: "pointer", fontFamily: SANS, textAlign: "left" }}>
+                          {item.insteadOf ? `Instead of · ${item.insteadOf.name}` : "+ Instead of"}
+                        </button>
+                        {insteadOpen.has(item.id) && <div role="group" aria-label={`${name} is instead of`} style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                          {choices.map((choice) => {
+                            const on = item.insteadOf?.id === choice.id;
+                            const label = choice.brand ? `${choice.brand} ${choice.name}` : choice.name;
+                            return <button key={choice.id} type="button" aria-pressed={on} onClick={() => onChange(item.id, { insteadOf: on ? null : { id: choice.id, name: label } })} style={{ maxWidth: "100%", minHeight: 44, padding: "4px 12px", fontSize: 12, borderRadius: 999, border: `1px solid ${BORDER}`, background: on ? ESPRESSO : CARD_WHITE, color: on ? WARM_WHITE : CAPTION, cursor: "pointer", fontFamily: SANS, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</button>;
                           })}
                         </div>}
                       </>

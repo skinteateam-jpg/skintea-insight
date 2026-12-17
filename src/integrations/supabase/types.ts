@@ -1779,13 +1779,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "product_post_items_instead_of_product_id_fkey"
-            columns: ["instead_of_product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "product_post_items_post_id_fkey"
             columns: ["post_id"]
             isOneToOne: false

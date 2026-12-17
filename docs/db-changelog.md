@@ -1513,3 +1513,19 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   Generated database types refreshed.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0013_shared_post_form_3c_instead_of.sql`.
+
+### 2026-12-17 00:54 UTC — Stage 3c correction: Instead of without a foreign key
+- Who: Lovable session, applying the owner's approved correction SQL unchanged through the migration tool.
+- What: removed `product_post_items_instead_of_product_id_fkey`, retained nullable `instead_of_product_id`
+  and its self-product CHECK, and added `product_post_items_check_instead_of()` with a BEFORE INSERT OR
+  UPDATE OF `instead_of_product_id` trigger. The trigger requires a non-NULL reference to name a catalog
+  product. Notified the data service to reload its schema cache.
+- Why: an item on a recreation of a look (kind B3) may name the original catalog product it replaces
+  ("Instead of"). Validation uses a trigger rather than a second foreign key, keeping existing
+  `products(...)` embeds unambiguous. This supersedes the foreign key added by migration 0013.
+- Verified the extra foreign key is absent and the CHECK, function, and trigger exist. Read-only request
+  `product_post_items?select=position,products(id,name)&limit=1` returned HTTP 200 with a product row and
+  no PGRST201 error.
+- Existing stored values and access rules unchanged; no test data, backfill, or app code changes.
+  Generated database types refreshed. Deleted session_ids: none.
+- Migration: `drizzle/migrations/0014_shared_post_form_3c_instead_of_no_fk.sql`.

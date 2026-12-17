@@ -28,7 +28,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { fetchPostLinkDetails } from "@/lib/postLinks.functions";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
 import { LOOK_INPUT, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
-import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, type LookDraftItem, type LookSlotKey } from "@/lib/lookSlots";
+import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, slotForProduct, type LookDraftItem, type LookProduct, type LookSlotKey } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
   head: () => ({
@@ -332,6 +332,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   const { viewer, loaded: viewerLoaded, setViewerSkinType } = useViewerProfile();
   // Stage 3b: "I tried this" / "Guess the products" on a look or tip page opens the sheet already linked.
   const [composeConnection, setComposeConnection] = React.useState<{ connection: DraftConnection; intent: LookIntent } | null>(null);
+  const [composeProduct, setComposeProduct] = React.useState<LookProduct | null>(null);
   const navigate = useNavigate();
   const [composeOpen, setComposeOpen] = React.useState(false);
   const [composePrompt, setComposePrompt] = React.useState<string | undefined>();
@@ -419,6 +420,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
     setComposePrompt(prompt);
     setQuoteTarget(null);
     setComposeConnection(null);
+    setComposeProduct(null);
     setComposeOpen(true);
   };
 
@@ -428,6 +430,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
     setComposePrompt(undefined);
     setQuoteTarget(postId);
     setComposeConnection(null);
+    setComposeProduct(null);
     setComposeOpen(true);
   };
 
@@ -666,7 +669,8 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
       <ConnectFromUrl
         ready={viewerLoaded}
         signedIn={!!viewer}
-        onOpen={(preset) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(preset); setComposeOpen(true); }}
+        onOpen={(preset) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(preset); setComposeProduct(null); setComposeOpen(true); }}
+        onReview={(product) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(null); setComposeProduct(product); setComposeOpen(true); }}
       />
       {/* Compose sheet */}
       {viewer && (
@@ -678,8 +682,9 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
           viewer={viewer}
           onSkinTypeSaved={setViewerSkinType}
           onLinkDetails={() => { void reload(); }}
-          onPosted={() => { setComposeOpen(false); setComposeConnection(null); void reload(); setActiveTag("all"); }}
+          onPosted={() => { setComposeOpen(false); setComposeConnection(null); setComposeProduct(null); void reload(); setActiveTag("all"); }}
           initialConnection={composeConnection}
+          initialProduct={composeProduct}
         />
       )}
       {!embedded && <Footer navSpacer />}
@@ -689,10 +694,12 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
 }
 
 /** Reads ?connect=…&intent=… once, looks up the page or tip post name, opens the sheet and clears the address. */
-function ConnectFromUrl({ ready, signedIn, onOpen }: {
+function ConnectFromUrl({ ready, signedIn, onOpen, onReview }: {
   ready: boolean;
   signedIn: boolean;
   onOpen: (preset: { connection: DraftConnection; intent: LookIntent }) => void;
+  /** Stage 4: ?review=<product id> from a product page's "Review this". */
+  onReview: (product: LookProduct) => void;
 }) {
   const navigate = useNavigate();
   const done = React.useRef(false);
@@ -700,14 +707,24 @@ function ConnectFromUrl({ ready, signedIn, onOpen }: {
     if (!ready || done.current || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const request = parseConnectRequest(params.get("connect"), params.get("intent"));
-    if (!request) return;
+    const reviewId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.get("review") ?? "") ? params.get("review") : null;
+    if (!request && !reviewId) return;
     done.current = true;
     if (!signedIn) { void navigate({ to: "/login" }); return; }
     params.delete("connect");
     params.delete("intent");
+    params.delete("review");
     const rest = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
     void (async () => {
+      if (!request && reviewId) {
+        const { data } = await supabase.from("products")
+          .select("id, name, brand, image_url, shade_name, product_family_name, category, subcategory").eq("id", reviewId).maybeSingle();
+        const row = data as { id: string; name: string; brand: string | null; image_url: string | null; shade_name: string | null; product_family_name: string | null; category: string | null; subcategory: string | null } | null;
+        if (row) onReview({ id: row.id, name: row.name, brand: row.brand ?? "", image: row.image_url, shadeName: row.shade_name, familyName: row.product_family_name, category: row.category, subcategory: row.subcategory });
+        return;
+      }
+      if (!request) return;
       if (request.target === "tippost") {
         const { data } = await (supabase as any).from("product_posts").select("id, title").eq("id", request.id).eq("kind", "C5").maybeSingle();
         if (data) onOpen({ connection: { type: "tip-post", postId: data.id, name: data.title?.trim() || "Untitled tip" }, intent: "tried" });
@@ -716,7 +733,7 @@ function ConnectFromUrl({ ready, signedIn, onOpen }: {
       const { data } = await (supabase as any).from("post_pages").select("id, kind, name").eq("id", request.id).eq("kind", request.target).maybeSingle();
       if (data) onOpen({ connection: { type: "page", pageId: data.id, kind: data.kind, name: data.name }, intent: request.intent });
     })();
-  }, [ready, signedIn, navigate, onOpen]);
+  }, [ready, signedIn, navigate, onOpen, onReview]);
   return null;
 }
 
@@ -971,10 +988,12 @@ function UsernamePrompt({ warnDraft = false }: { warnDraft?: boolean }) {
 }
 
 function ComposeSheet({
-  open, onOpenChange, promptContext, quotedPostId = null, viewer, onSkinTypeSaved, onPosted, onLinkDetails, initialConnection = null,
+  open, onOpenChange, promptContext, quotedPostId = null, viewer, onSkinTypeSaved, onPosted, onLinkDetails, initialConnection = null, initialProduct = null,
 }: {
   /** Stage 3b: the page or tip the sheet opens connected to ("I tried this" on a page), or null. */
   initialConnection?: { connection: DraftConnection; intent: LookIntent } | null;
+  /** Stage 4: "Review this" on a product page opens the sheet with that product already picked. */
+  initialProduct?: LookProduct | null;
   open: boolean;
   onOpenChange: (b: boolean) => void;
   promptContext?: string;
@@ -1074,7 +1093,11 @@ function ComposeSheet({
     setUploading(false);
     setUploadError(null);
     setLookTitle("");
-    setLookItems([]);
+    setLookItems(initialProduct ? [{
+      id: crypto.randomUUID(), slot: slotForProduct(initialProduct.category, initialProduct.subcategory), product: initialProduct,
+      freeName: null, shade: initialProduct.shadeName ?? "", verdict: null, howLong: null, isPr: false, pinX: null, pinY: null, pinPhoto: 0,
+      similarTo: null, routineAm: false, routinePm: false, insteadOf: null,
+    }] : []);
     setRoutineOrder(null);
     setSelectedLookItemId(null);
     setActiveLookPhoto(0);
@@ -1656,7 +1679,7 @@ function ComposeSheet({
           value={text}
           maxLength={2200}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Write a caption…"
+          placeholder={initialProduct ? "How did it work on your skin?" : "Write a caption…"}
           aria-label="Caption"
           style={{ ...LOOK_INPUT, minHeight: 104, resize: "vertical", lineHeight: 1.5, marginBottom: tipOffered ? 8 : 18 }}
         />

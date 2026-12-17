@@ -1,10 +1,9 @@
 import LookTextTile from "@/components/LookTextTile";
 import { lookThumbnail } from "@/lib/lookThumbnails";
-import { PRODUCT_VERDICTS } from "@/lib/lookVerdicts";
 import { createFileRoute, useNavigate, useSearch, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, ComponentType } from "react";
-import { Play, ExternalLink, ArrowLeft, Gift, Bookmark, Layers, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { Play, ExternalLink, ArrowLeft, Gift, Bookmark, Layers, ChevronDown, ChevronUp } from "lucide-react";
 import AppFrame from "@/components/AppFrame";
 import { supabase } from "@/integrations/supabase/client";
 import { hasIngredientData, readSkinType } from "@/lib/ingredientFlags";
@@ -13,8 +12,8 @@ import { MIN_TAGGED, isOpinionRow, opinionShares, aggregate } from "@/lib/opinio
 import { excerptStart, excerptTerms } from "@/lib/quoteExcerpt";
 import { buildShopButtons, fetchShopData, logOutboundClick } from "@/lib/retailerShop";
 import type { ShopButton } from "@/lib/retailerShop";
-import { LOOK_ITEM_COLS, mapLookTeaItem } from "@/components/LookTeaCard";
 import type { LookTeaItem } from "@/components/LookTeaCard";
+import { similarProducts, sortReviews, type ReviewRow } from "@/lib/productReviews";
 
 const DISCLOSURE_LABELS: Record<string, string> = {
   ad: "#ad",
@@ -183,12 +182,22 @@ function formatViewCount(value: number | null | undefined): string | null {
   return `${value}`;
 }
 
+// Stage 4: every rated item of this product, in any post, is one review (productReviews.ts). Looks keep their grid.
 async function loadProductTea(productId: string) {
-  const [postResult, linkedResult] = await Promise.all([
-    (supabase as any).from("product_posts").select("*").eq("product_id", productId).order("agree_count", { ascending: false }),
+  const [reviewResult, linkedResult] = await Promise.all([
+    (supabase as any).from("product_post_items")
+      .select("post_id, position, verdict, how_long, is_pr, product_posts!inner(id, user_id, title, body, username, avatar_url, skin_type, created_at, kind)")
+      .eq("product_id", productId).not("verdict", "is", null).limit(500),
     supabase.from("product_post_items").select("post_id").eq("product_id", productId),
   ]);
-  const posts: any[] = postResult.error ? [] : postResult.data ?? [];
+  const posts: any[] = reviewResult.error ? [] : ((reviewResult.data ?? []) as any[]).map((row) => {
+    const post = Array.isArray(row.product_posts) ? row.product_posts[0] : row.product_posts;
+    return {
+      postId: row.post_id as string, verdict: row.verdict as string | null, howLong: row.how_long as string | null, isPr: !!row.is_pr,
+      skinType: post?.skin_type ?? null, createdAt: post?.created_at ?? "", userId: post?.user_id ?? null, title: post?.title ?? null,
+      body: post?.body ?? "", username: post?.username ?? null, avatarUrl: post?.avatar_url ?? null,
+    };
+  });
   const linkedIds = [...new Set((linkedResult.data ?? []).map((row) => row.post_id))];
   let looks: any[] = [];
   let looksError = linkedResult.error ? "Couldn't load looks with this product." : null;
@@ -200,17 +209,7 @@ async function loadProductTea(productId: string) {
     else looks = result.data ?? [];
   }
   const items: Record<string, LookTeaItem[]> = {};
-  const postIds = [...new Set([...posts, ...looks].map((post) => post.id as string))];
-  if (postIds.length) {
-    const result = await supabase.from("product_post_items").select(LOOK_ITEM_COLS + ", post_id")
-      .in("post_id", postIds).order("position");
-    if (!result.error) {
-      for (const row of (result.data ?? []) as any[]) {
-        (items[row.post_id] ??= []).push(mapLookTeaItem(row));
-      }
-    }
-  }
-  return { posts, looks, items, looksError, postsError: postResult.error ? "Couldn't load posts about this product." : null };
+  return { posts, looks, items, looksError, postsError: reviewResult.error ? "Couldn't load reviews of this product." : null };
 }
 
 function ProductPage() {
@@ -1364,7 +1363,7 @@ function ActionBtn({ Icon, label, onClick, active, disabled }: { Icon: Component
 }
 
 function TeaTab({
-  posts, looks, items, loading, looksError, postsError, filter, setFilter, userSkinType, userId, productId, onPostAdded, navigate,
+  posts, looks, loading, looksError, postsError, filter, setFilter, userSkinType, userId, productId, navigate,
 }: {
   posts: any[];
   looks: any[];
@@ -1380,27 +1379,6 @@ function TeaTab({
   onPostAdded: () => void;
   navigate: any;
 }) {
-  const [showForm, setShowForm] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  // Only the author can delete (RLS "Users can delete their own posts": auth.uid() = user_id).
-  async function deletePost(postId: string) {
-    if (!userId) return;
-    if (!window.confirm("Delete this post? It is removed for everyone and cannot be undone.")) return;
-    setDeleteError(null);
-    const { error, count } = await (supabase as any).from("product_posts").delete({ count: "exact" }).eq("id", postId).eq("user_id", userId);
-    if (error || count === 0) { setDeleteError(error ? `Couldn't delete: ${error.message}` : "Couldn't delete this post."); return; }
-    onPostAdded();
-  }
-  const [formHeadline, setFormHeadline] = useState("");
-  const [formBody, setFormBody] = useState("");
-  const [formVerdict, setFormVerdict] = useState("");
-  const [formDuration, setFormDuration] = useState("");
-  const [formLoved, setFormLoved] = useState("");
-  const [formWatchOut, setFormWatchOut] = useState("");
-  const [formIsPr, setFormIsPr] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-
   const CHARS: Record<string, { name: string }> = {
     oily: { name: "The Butter Girl" },
     dry: { name: "The Peach" },
@@ -1412,9 +1390,10 @@ function TeaTab({
     oily: "Oily skin", dry: "Dry skin", combination: "Combination skin",
     normal: "Normal skin", sensitive: "Sensitive skin",
   };
-  const VERDICTS = PRODUCT_VERDICTS;
   const skinTypes = ["oily", "sensitive", "combination", "normal", "dry"];
-  const filtered = filter === "all" ? posts : posts.filter((p) => p.skin_type === filter);
+  // Stage 4: the viewer's skin type first, then the longest use, then the newest; Just got it is not a review.
+  const reviews = sortReviews(posts as (ReviewRow & Record<string, any>)[], userSkinType);
+  const filtered = filter === "all" ? reviews : reviews.filter((p) => (p.skinType ?? "").toLowerCase() === filter);
 
   function formatDate(iso: string) {
     const d = new Date(iso);
@@ -1425,55 +1404,6 @@ function TeaTab({
     if (diff < 604800) return `${Math.floor(diff / 86400)} days ago`;
     if (diff < 2592000) return `${Math.floor(diff / 604800)} weeks ago`;
     return `${Math.floor(diff / 2592000)} months ago`;
-  }
-
-  async function handleSubmit() {
-    if (!userId) { navigate({ to: "/login" }); return; }
-    if (!formBody.trim() || submitting) return;
-    setSubmitting(true);
-    setSubmitError(null);
-    const { data: profile } = await (supabase as any)
-      .from("profiles")
-      .select("username, avatar_url, skin_type")
-      .eq("user_id", userId)
-      .maybeSingle();
-    const { data: insertedPost, error } = await (supabase as any).from("product_posts").insert({
-      product_id: productId,
-      user_id: userId,
-      username: profile?.username ?? null,
-      avatar_url: profile?.avatar_url ?? null,
-      skin_type: profile?.skin_type ?? userSkinType ?? null,
-      headline: formHeadline.trim() || null,
-      body: formBody.trim(),
-      verdict: formVerdict || null,
-      usage_duration: formDuration.trim() || null,
-      loved: formLoved.trim() || null,
-      watch_out: formWatchOut.trim() || null,
-      photo_urls: [],
-      agree_count: 0,
-    }).select("id").single();
-    // The form stays open with what was typed when the insert fails; it only closes on a real write.
-    if (error || !insertedPost?.id) {
-      setSubmitting(false);
-      setSubmitError(`Couldn't post: ${error?.message ?? "the post could not be created"}`);
-      return;
-    }
-    if (formVerdict) {
-      const { error: itemsError } = await supabase.from("product_post_items").insert({
-        post_id: insertedPost.id, position: 1, product_id: productId, verdict: formVerdict, is_pr: formIsPr,
-      });
-      if (itemsError) {
-        await (supabase as any).from("product_posts").delete().eq("id", insertedPost.id).eq("user_id", userId);
-        setSubmitting(false);
-        setSubmitError(`Couldn't post: ${itemsError.message}`);
-        return;
-      }
-    }
-    setSubmitting(false);
-    setShowForm(false);
-    setFormHeadline(""); setFormBody(""); setFormVerdict(""); setFormDuration("");
-    setFormLoved(""); setFormWatchOut(""); setFormIsPr(false);
-    onPostAdded();
   }
 
   return (
@@ -1495,14 +1425,18 @@ function TeaTab({
             })}
           </div>}
       </section>
+
+      <SimilarSection productId={productId} />
+
       <div className="px-4 py-3 border-b border-brand-border flex items-center justify-between">
-        <span className="text-xs text-brand-muted">{posts.length} posts about this product</span>
-        <button
-          onClick={() => (userId ? setShowForm(true) : navigate({ to: "/login" }))}
-          className="bg-brand-espresso text-brand-cream border-none rounded-[20px] px-3.5 py-[7px] min-h-[44px] text-[13px] font-semibold cursor-pointer font-[inherit] flex items-center gap-1"
+        <span className="text-xs text-brand-muted">{reviews.length} {reviews.length === 1 ? "review" : "reviews"} on Skintea</span>
+        <a
+          href={`/tea-products?review=${productId}`}
+          onClick={(event) => { if (!userId) { event.preventDefault(); navigate({ to: "/login" }); } }}
+          className="bg-brand-espresso text-brand-cream rounded-[20px] px-3.5 py-[7px] min-h-[44px] text-[13px] font-semibold flex items-center gap-1 no-underline"
         >
-          Post tea
-        </button>
+          Review this
+        </a>
       </div>
 
       <div className="flex gap-1.5 px-4 py-2.5 border-b border-brand-border overflow-x-auto">
@@ -1513,7 +1447,7 @@ function TeaTab({
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`flex-none rounded-[20px] px-3 py-1.5 text-[11px] cursor-pointer font-[inherit] border ${
+              className={`flex-none rounded-[20px] px-3 min-h-[44px] text-[11px] cursor-pointer font-[inherit] border ${
                 active
                   ? "bg-brand-espresso text-brand-cream border-brand-espresso font-semibold"
                   : "bg-transparent text-brand-espresso border-brand-border font-normal"
@@ -1525,147 +1459,116 @@ function TeaTab({
         })}
       </div>
 
-      {showForm && (
-        <div className="p-4 border-b border-brand-border bg-brand-cream">
-          <div className={`${SECTION_LABEL_CLS} mb-3`}>Post your tea</div>
-          <input placeholder="Headline (optional)" value={formHeadline} onChange={(e) => setFormHeadline(e.target.value)}
-            className="w-full px-3 py-[9px] border border-brand-border rounded-lg text-[13px] font-[inherit] mb-2 box-border bg-card text-brand-espresso" />
-          <textarea placeholder="What's the tea? Be honest — the good and the bad." value={formBody} onChange={(e) => setFormBody(e.target.value)} rows={4}
-            className="w-full px-3 py-[9px] border border-brand-border rounded-lg text-[13px] font-[inherit] mb-2 box-border resize-none bg-card text-brand-espresso" />
-          <input placeholder="How long have you used it? (e.g. 3 months)" value={formDuration} onChange={(e) => setFormDuration(e.target.value)}
-            className="w-full px-3 py-[9px] border border-brand-border rounded-lg text-[13px] font-[inherit] mb-2 box-border bg-card text-brand-espresso" />
-          <label className="block text-[13px] font-medium text-brand-espresso mb-2">
-            Loved <span className="font-normal text-brand-muted">(optional)</span>
-            <textarea placeholder="What actually worked" maxLength={280} value={formLoved} onChange={(e) => setFormLoved(e.target.value)} rows={2}
-              className="mt-1 w-full px-3 py-[9px] border border-brand-border rounded-lg text-[13px] font-normal font-[inherit] box-border resize-none bg-card text-brand-espresso" />
-          </label>
-          <label className="block text-[13px] font-medium text-brand-crimson mb-2">
-            Watch out <span className="font-normal text-brand-muted">(optional)</span>
-            <textarea placeholder="What didn't, or who it won't suit" maxLength={280} value={formWatchOut} onChange={(e) => setFormWatchOut(e.target.value)} rows={2}
-              className="mt-1 w-full px-3 py-[9px] border border-brand-border rounded-lg text-[13px] font-normal font-[inherit] box-border resize-none bg-card text-brand-espresso" />
-          </label>
-          <button type="button" aria-pressed={formIsPr} onClick={() => setFormIsPr((value) => !value)}
-            className={`min-h-[44px] rounded-[20px] px-3 text-[13px] cursor-pointer font-[inherit] border mb-3 ${formIsPr ? "bg-brand-crimson/10 text-brand-crimson border-brand-crimson" : "bg-transparent text-brand-espresso border-brand-border"}`}>
-            PR / gifted{formIsPr ? " · On" : " · Off"}
-          </button>
-          <div className="flex gap-1.5 flex-wrap mb-3">
-            {VERDICTS.map((v) => (
-              <button
-                key={v}
-                onClick={() => setFormVerdict(v === formVerdict ? "" : v)}
-                className={`rounded-[20px] min-h-[44px] px-[11px] py-[5px] text-[13px] cursor-pointer font-[inherit] border ${
-                  formVerdict === v
-                    ? "bg-brand-crimson/10 text-brand-crimson border-brand-crimson font-semibold"
-                    : "bg-transparent text-brand-espresso border-brand-border font-normal"
-                }`}
-              >{v}</button>
-            ))}
-          </div>
-          {submitError && (
-            <div role="alert" className="text-xs text-brand-crimson mb-2">{submitError}</div>
-          )}
-          <div className="flex gap-2">
-            <button onClick={() => { setShowForm(false); setSubmitError(null); }} className="flex-1 p-2.5 bg-transparent border border-brand-border rounded-[10px] text-[13px] cursor-pointer font-[inherit] text-brand-muted">Cancel</button>
-            <button onClick={handleSubmit} disabled={!formBody.trim() || submitting} className={`flex-[2] p-2.5 bg-brand-crimson text-brand-cream border-none rounded-[10px] text-[13px] font-semibold cursor-pointer font-[inherit] ${!formBody.trim() ? "opacity-50" : ""}`}>
-              {submitting ? "Posting…" : "Post tea"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {loading ? <div role="status" className="p-4 text-[13px] text-brand-muted">Loading posts…</div>
+      {loading ? <div role="status" className="p-4 text-[13px] text-brand-muted">Loading reviews…</div>
         : postsError ? <div role="alert" className="p-4 text-[13px] text-brand-crimson">{postsError}</div>
         : filtered.length === 0 ? (
         <div className="px-4 py-10 text-center">
-          <div className="text-[13px] text-brand-muted">No posts yet{filter !== "all" ? " for this skin type" : ""}.</div>
-          <div className="text-xs text-brand-muted mt-1">Be the first to post your tea.</div>
+          <div className="text-[13px] text-brand-muted">No reviews yet{filter !== "all" ? " from this skin type" : ""}.</div>
+          <div className="text-xs text-brand-muted mt-1">Used it? Review it.</div>
         </div>
       ) : (
-        <div className="flex flex-col">
-          {deleteError && <div className="px-4 pt-3 text-[12px] font-semibold text-brand-crimson">{deleteError}</div>}
-          {filtered.map((post) => {
-            const ch = post.skin_type ? CHARS[post.skin_type] : null;
-            const isUserType = userSkinType && post.skin_type === userSkinType;
-            const initials = (post.username ?? "U").replace("@", "").slice(0, 2).toUpperCase();
+        <ul className="flex flex-col list-none m-0 p-0">
+          {filtered.map((review) => {
+            const skin = (review.skinType ?? "").toLowerCase();
+            const ch = skin ? CHARS[skin] : null;
+            const isUserType = !!userSkinType && skin === userSkinType.toLowerCase();
+            const initials = (review.username ?? "U").replace("@", "").slice(0, 2).toUpperCase();
+            const snippet = (review.body ?? "").trim();
             return (
-              <div key={post.id} className="px-4 py-3.5 border-b border-brand-border">
-                <div className="flex items-center gap-2.5 mb-2.5">
-                  {post.avatar_url ? (
-                    <img src={post.avatar_url} alt="" className="w-[38px] h-[38px] rounded-full object-cover shrink-0" />
-                  ) : (
-                    <div className="w-[38px] h-[38px] rounded-full bg-brand-border flex items-center justify-center text-[13px] font-semibold text-brand-muted shrink-0">{initials}</div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[13px] font-semibold text-brand-espresso">
-                        {post.username ? `@${post.username}` : "Anonymous"}
-                      </span>
-                      {ch && (
-                        <span className={`inline-flex items-center gap-[3px] text-[10px] font-semibold px-[7px] py-0.5 rounded-[20px] ${
-                          isUserType ? "bg-brand-crimson/10 text-brand-crimson" : "bg-brand-border text-brand-espresso"
-                        }`}>
-                          {ch.name}
-                        </span>
-                      )}
-                      {post.skin_type && (
-                        <span className="text-[9px] text-brand-muted font-normal">
-                          {TYPE_LABEL[post.skin_type]}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[10px] text-brand-muted mt-[3px]">
-                      {formatDate(post.created_at)}{post.usage_duration ? ` · ${post.usage_duration}` : ""}
-                    </div>
-                  </div>
-                  <div className={`flex items-center gap-[3px] text-[11px] shrink-0 ${post.agree_count > 10 ? "text-brand-crimson font-medium" : "text-brand-muted"}`}>
-                    {post.agree_count} agree
-                  </div>
-                  {userId && post.user_id === userId && (
-                    <button onClick={() => void deletePost(post.id)} className="flex items-center gap-1 text-[11px] text-brand-crimson bg-transparent border-none cursor-pointer shrink-0" aria-label="Delete your post">
-                      <Trash2 size={13} /> Delete
-                    </button>
-                  )}
-                </div>
-                {post.photo_urls && post.photo_urls.length > 0 && (
-                  <div
-                    className="grid gap-[3px] mb-2.5 rounded-lg overflow-hidden"
-                    style={{ gridTemplateColumns: post.photo_urls.length === 1 ? "1fr" : "repeat(3, minmax(0, 1fr))" }}
-                  >
-                    {post.photo_urls.slice(0, 3).map((url: string, i: number) => (
-                      <div key={i} className="relative aspect-square overflow-hidden">
-                        <img src={url} alt="" className="w-full h-full object-cover block" />
-                        {i === 2 && post.photo_urls.length > 3 && (
-                          <div className="absolute inset-0 bg-brand-espresso/45 flex items-center justify-center">
-                            <span className="text-brand-cream text-[13px] font-semibold">+{post.photo_urls.length - 3}</span>
-                          </div>
+              <li key={review.postId} className="border-b border-brand-border">
+                <Link to="/tea-products/$postId" params={{ postId: review.postId }} className="block px-4 py-3.5 no-underline text-inherit">
+                  <div className="flex items-center gap-2.5 mb-2">
+                    {review.avatarUrl ? (
+                      <img src={review.avatarUrl} alt="" className="w-[38px] h-[38px] rounded-full object-cover shrink-0" />
+                    ) : (
+                      <div className="w-[38px] h-[38px] rounded-full bg-brand-border flex items-center justify-center text-[13px] font-semibold text-brand-muted shrink-0">{initials}</div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[13px] font-semibold text-brand-espresso">{review.username ? `@${review.username}` : "Anonymous"}</span>
+                        {ch && (
+                          <span className={`inline-flex items-center text-[10px] font-semibold px-[7px] py-0.5 rounded-[20px] ${isUserType ? "bg-brand-crimson/10 text-brand-crimson" : "bg-brand-border text-brand-espresso"}`}>{ch.name}</span>
                         )}
+                        {skin && TYPE_LABEL[skin] && <span className="text-[11px] text-brand-muted">{TYPE_LABEL[skin]}</span>}
                       </div>
-                    ))}
+                      <div className="text-[11px] text-brand-muted mt-[3px]">{formatDate(review.createdAt)}</div>
+                    </div>
                   </div>
-                )}
-                {post.headline && (
-                  <div className="text-[13px] font-semibold text-brand-espresso mb-1 leading-[1.3]">{post.headline}</div>
-                )}
-                <div className="text-xs text-brand-espresso leading-[1.6]">{post.body}</div>
-                {(post.loved?.trim() || post.watch_out?.trim()) && (
-                  <div className="mt-3 space-y-1 text-[13px] text-brand-espresso whitespace-pre-line">
-                    {post.loved?.trim() && <div><span className="font-medium">Loved:</span> {post.loved}</div>}
-                    {post.watch_out?.trim() && <div><span className="font-medium text-brand-crimson">Watch out:</span> {post.watch_out}</div>}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[12px] bg-brand-crimson/10 text-brand-crimson px-[9px] py-[3px] rounded-[20px] font-medium">{review.verdict}</span>
+                    {review.howLong && <span className="text-[12px] text-brand-muted">{review.howLong}</span>}
+                    {review.isPr && <span className="text-[11px] font-semibold text-brand-espresso border border-brand-border rounded px-1">PR</span>}
                   </div>
-                )}
-                {(items[post.id] ?? []).some((item) => item.product_id === productId && item.is_pr) && (
-                  <div className="mt-2 text-[13px] font-medium text-brand-muted">PR</div>
-                )}
-                {post.verdict && (
-                  <div className="mt-2">
-                    <span className="text-[10px] bg-brand-crimson/10 text-brand-crimson px-[9px] py-[3px] rounded-[20px] font-medium">{post.verdict}</span>
-                  </div>
-                )}
-              </div>
+                  {review.title && <div className="mt-2 text-[13px] font-semibold text-brand-espresso leading-[1.3]">From: {review.title}</div>}
+                  {snippet && <div className="mt-1 text-xs text-brand-espresso leading-[1.6] line-clamp-3">{snippet}</div>}
+                </Link>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </div>
+  );
+}
+
+/** Stage 4: "People say similar · N". Products posts marked similar, counted by post; Skintea never says "same". */
+function SimilarSection({ productId }: { productId: string }) {
+  const [rows, setRows] = useState<{ productId: string; name: string; brand: string | null; postIds: string[] }[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [openProduct, setOpenProduct] = useState<string | null>(null);
+  const [titles, setTitles] = useState<Map<string, string | null>>(new Map());
+  useEffect(() => {
+    let alive = true;
+    setRows(null);
+    void (async () => {
+      const mine = await supabase.from("product_post_items").select("post_id").eq("product_id", productId).limit(1000);
+      const postIds = [...new Set((mine.data ?? []).map((row: { post_id: string }) => row.post_id))];
+      if (!postIds.length || mine.error) { if (alive) setRows([]); return; }
+      const all = await (supabase as any).from("product_post_items").select("post_id, position, product_id, similar_to_position").in("post_id", postIds).limit(5000);
+      if (!alive || all.error) { if (alive) setRows([]); return; }
+      const pairs = similarProducts(productId, ((all.data ?? []) as any[]).map((row) => ({ postId: row.post_id, position: row.position, productId: row.product_id, similarToPosition: row.similar_to_position })));
+      if (!pairs.length) { setRows([]); return; }
+      const names = await supabase.from("products").select("id, name, brand").in("id", pairs.map((pair) => pair.productId));
+      const byId = new Map(((names.data ?? []) as { id: string; name: string | null; brand: string | null }[]).map((row) => [row.id, row]));
+      const postTitles = await (supabase as any).from("product_posts").select("id, title").in("id", [...new Set(pairs.flatMap((pair) => pair.postIds))]);
+      if (!alive) return;
+      setTitles(new Map(((postTitles.data ?? []) as { id: string; title: string | null }[]).map((row) => [row.id, row.title])));
+      setRows(pairs.map((pair) => ({ ...pair, name: byId.get(pair.productId)?.name ?? "Product", brand: byId.get(pair.productId)?.brand ?? null })));
+    })();
+    return () => { alive = false; };
+  }, [productId]);
+  if (!rows || rows.length === 0) return null;
+  const total = rows.reduce((sum, row) => sum + row.postIds.length, 0);
+  return (
+    <section className="px-4 py-3 border-b border-brand-border" aria-label="People say similar">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="w-full min-h-[44px] flex items-center justify-between bg-transparent border-none p-0 cursor-pointer font-[inherit] text-left">
+        <span className="text-[13px] font-semibold text-brand-espresso">People say similar · {total}</span>
+        {open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+      </button>
+      {open && (
+        <ul className="list-none m-0 p-0">
+          {rows.map((row) => (
+            <li key={row.productId} className="border-t border-brand-border">
+              <div className="flex items-center gap-2 min-h-[44px]">
+                <Link to="/product-detail/$id" params={{ id: row.productId }} className="flex-1 min-w-0 text-[13px] text-brand-espresso no-underline truncate">
+                  {row.brand ? `${row.brand} ` : ""}{row.name}
+                </Link>
+                <button type="button" aria-expanded={openProduct === row.productId} onClick={() => setOpenProduct((current) => current === row.productId ? null : row.productId)} className="min-h-[44px] px-2 bg-transparent border-none text-[12px] text-brand-muted cursor-pointer font-[inherit]">
+                  {row.postIds.length} {row.postIds.length === 1 ? "post" : "posts"}
+                </button>
+              </div>
+              {openProduct === row.productId && (
+                <ul className="list-none m-0 pl-3 pb-2">
+                  {row.postIds.map((postId) => (
+                    <li key={postId}><Link to="/tea-products/$postId" params={{ postId }} className="block min-h-[44px] py-2 text-[12px] text-brand-espresso">{titles.get(postId) ?? "A post on Skintea"}</Link></li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-[11px] text-brand-muted mt-1 mb-0">From posts on Skintea that marked these as similar. Not the same product.</p>
+    </section>
   );
 }

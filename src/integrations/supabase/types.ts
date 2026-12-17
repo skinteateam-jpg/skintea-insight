@@ -1642,6 +1642,33 @@ export type Database = {
         }
         Relationships: []
       }
+      product_post_comment_fires: {
+        Row: {
+          comment_id: string
+          created_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment_id: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          comment_id?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_post_comment_fires_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "product_post_comments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_post_comments: {
         Row: {
           content: string
@@ -1649,7 +1676,9 @@ export type Database = {
           id: string
           parent_id: string | null
           post_id: string
+          product_id: string | null
           user_id: string
+          verdict: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1658,7 +1687,9 @@ export type Database = {
           id?: string
           parent_id?: string | null
           post_id: string
+          product_id?: string | null
           user_id: string
+          verdict?: string | null
         }
         Update: {
           content?: string
@@ -1666,7 +1697,9 @@ export type Database = {
           id?: string
           parent_id?: string | null
           post_id?: string
+          product_id?: string | null
           user_id?: string
+          verdict?: string | null
         }
         Relationships: [
           {
@@ -1681,6 +1714,13 @@ export type Database = {
             columns: ["post_id"]
             isOneToOne: false
             referencedRelation: "product_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_post_comments_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
             referencedColumns: ["id"]
           },
         ]
@@ -3477,6 +3517,13 @@ export type Database = {
       }
     }
     Functions: {
+      answer_fire_counts: {
+        Args: { p_comment_ids: string[] }
+        Returns: {
+          comment_id: string
+          fire_count: number
+        }[]
+      }
       browse_facets: {
         Args: {
           p_category?: string

@@ -1529,3 +1529,25 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Existing stored values and access rules unchanged; no test data, backfill, or app code changes.
   Generated database types refreshed. Deleted session_ids: none.
 - Migration: `drizzle/migrations/0014_shared_post_form_3c_instead_of_no_fk.sql`.
+
+### 2026-12-17 01:18 UTC — Shared post form stage 5: rated answers and answer fires
+- Who: Lovable session, applying the owner's exact approved migration through the migration tool.
+- Pre-check: no existing app code embeds `products` from `product_post_comments`, or comments from `products`;
+  the new comment-to-product foreign key therefore does not make an existing embed ambiguous.
+- What: `product_post_comments` gained nullable `product_id` (referencing `products(id)` with ON DELETE SET
+  NULL) and nullable `verdict`, with a partial product index. CHECKs limit ratings to the existing verdict
+  vocabulary and require a product whenever a rating is present. A trigger allows a product only on a
+  top-level answer to a question post (kind D1), never on a reply.
+- Created `product_post_comment_fires` for fires on answers. Signed-in members can read, add and remove only
+  their own fire rows; anonymous visitors have no direct table access. Public per-answer totals come from
+  `answer_fire_counts`, which returns counts only and never identifies who fired. The data service was asked
+  to reload its schema cache.
+- Why: a top-level answer on a question post may carry one catalog product and a rating, making that answer
+  the member's review of the product. Answers never go to My Shelf. App code is developed separately and was
+  not changed here.
+- Existing stored values and access rules on existing tables unchanged; no backfill, test data, or app code
+  changes. Generated database types refreshed. Both requested read-only requests returned HTTP 200:
+  `product_post_items?select=position,products!product_id(id,name)&limit=1` and
+  `product_post_comments?select=id&limit=1`.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0015_shared_post_form_5_answers.sql`.

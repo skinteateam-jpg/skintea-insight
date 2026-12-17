@@ -21,6 +21,8 @@ import { profileHref } from "@/lib/talkAuthors";
 import { getRelatedLooks, type RelatedLook } from "@/lib/looks.functions";
 import LookComments from "@/components/LookComments";
 import { shareLook, useLookSocial } from "@/lib/lookSocial";
+import { countTriedResults } from "@/lib/postPages";
+import { TriedCountsRow } from "@/components/PostPageView";
 
 export const Route = createFileRoute("/tea-products/$postId")({
   component: PostDetailPage,
@@ -284,6 +286,7 @@ function PostDetailPage() {
             link_title: post.linkTitle,
             link_cover_path: post.linkCoverPath,
             link_status: post.linkStatus,
+            connection: post.connection,
           }}
           items={items}
           authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}
@@ -300,6 +303,7 @@ function PostDetailPage() {
           }}
           footer={footer}
         />
+        {post.kind === "C5" && <TipResults postId={post.id} />}
         <LookComments postId={post.id} postOwnerId={post.userId} userId={userId} onCount={onCommentCount} />
         {relatedLooks.length > 0 && (
           <section aria-label="More looks with these products" style={{ marginTop: 28 }}>
@@ -340,5 +344,27 @@ function PostDetailPage() {
       />
       {footer}
     </>
+  );
+}
+
+/** Stage 3b: an own tip post is its own tip page. Plain counts of "tried it" results and the way to add one. */
+function TipResults({ postId }: { postId: string }) {
+  const [results, setResults] = React.useState<(string | null)[] | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const { data, error } = await (supabase as any).from("product_posts").select("tried_result").eq("tried_post_id", postId).limit(1000);
+      if (alive) setResults(error ? null : ((data ?? []) as { tried_result: string | null }[]).map((row) => row.tried_result));
+    })();
+    return () => { alive = false; };
+  }, [postId]);
+  return (
+    <section aria-label="Tried this tip" style={{ margin: "16px 0" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+        <h2 style={{ margin: 0, fontSize: 13, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", color: CAPTION }}>Tried it</h2>
+        <a href={`/tea-products?connect=tippost:${postId}&intent=tried`} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 16px", borderRadius: 999, background: CRIMSON, color: WARM_WHITE, fontSize: 14, fontWeight: 500, textDecoration: "none" }}>I tried this</a>
+      </div>
+      {results && <TriedCountsRow counts={countTriedResults(results)} />}
+    </section>
   );
 }

@@ -1,7 +1,7 @@
 import LookTextTile from "@/components/LookTextTile";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flame, MessageCircle, Share2, Tag } from "lucide-react";
+import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flame, Link2, MessageCircle, Share2, Tag } from "lucide-react";
 import {
   ESPRESSO,
   CRIMSON,
@@ -21,6 +21,7 @@ import {
 import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots";
 import { reboughtPositions } from "@/lib/shelfFromPost";
 import { productBoxSections } from "@/lib/postRoutine";
+import type { ConnectionLine } from "@/lib/postPages";
 import { coverUrl, postMediaLayout } from "@/lib/postMedia";
 import { LookLinkVideo, LookQuoteBox, LookSourceLink } from "@/components/LookLinkMedia";
 import { supabase } from "@/integrations/supabase/client";
@@ -57,6 +58,8 @@ export type LookTeaPost = {
   link_title?: string | null;
   link_cover_path?: string | null;
   link_status?: string | null;
+  /** Stage 3b: the connection line (⑤) to a look page, a tip page or a tip post; worked out by postPages.ts. */
+  connection?: ConnectionLine | null;
 };
 
 export type LookTeaProduct = {
@@ -486,6 +489,15 @@ function FeedProductStrip({ items }: { items: LookTeaItem[] }) {
   );
 }
 
+/** ⑤ The connection line: grey, one line, opens the Skintea page it names. */
+function ConnectionRow({ line }: { line: ConnectionLine }) {
+  const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 6, minHeight: 44, marginTop: 6, color: CAPTION, fontSize: 13, textDecoration: "none", overflow: "hidden" };
+  const content = <><Link2 size={14} aria-hidden="true" style={{ flexShrink: 0 }} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{line.label}</span><ChevronRight size={14} aria-hidden="true" style={{ flexShrink: 0 }} /></>;
+  if (line.to === "post") return <Link to="/tea-products/$postId" params={{ postId: line.id }} onClick={stop} style={style}>{content}</Link>;
+  if (line.to === "tip") return <Link to="/tips/$pageId" params={{ pageId: line.id }} onClick={stop} style={style}>{content}</Link>;
+  return <Link to="/looks/$pageId" params={{ pageId: line.id }} onClick={stop} style={style}>{content}</Link>;
+}
+
 const PR_CHIP: React.CSSProperties = {
   border: CARD_BORDER, borderRadius: 4, color: ESPRESSO, padding: "1px 4px", fontSize: 11, lineHeight: 1.3, fontWeight: 600,
 };
@@ -910,6 +922,8 @@ export default function LookTeaCard({
               {[...(tag ? [tag] : []), ...hashtags.map((hashtag) => `#${hashtag}`)].join("  ")}
             </p>
           )}
+
+          {post.connection && <ConnectionRow line={post.connection} />}
 
           {full && layout.quote && <LookQuoteBox quote={layout.quote} source={layout.source} postId={post.id} onRemoved={markRemoved} />}
 

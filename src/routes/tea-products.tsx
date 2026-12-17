@@ -19,6 +19,8 @@ import { toast } from "sonner";
 import { addLookItemsToShelf, ratedShelfSources, undoShelfAdds } from "@/lib/shelfFromPost";
 import { classifyPost, productDepartment, showTipChip, type LinkOwner } from "@/lib/postKind";
 import { cleanSimilar, syncRoutineOrder } from "@/lib/postRoutine";
+import { autoPageKindForQuote, canCreatePageName, cleanPageName, connectionIsTip, connectionLine, pageNameKey, type ConnectionLine, type LookIntent, type TriedResult, parseConnectRequest } from "@/lib/postPages";
+import PostConnectPicker, { type DraftConnection } from "@/components/PostConnectPicker";
 import { linkProblem, parsePostLink, LINK_OTHER_X_THREADS, LINK_UNSUPPORTED, PLATFORM_LABEL } from "@/lib/postLink";
 import { SKIN_TYPES } from "@/lib/opinionAggregate";
 import { useServerFn } from "@tanstack/react-start";
@@ -127,6 +129,9 @@ export type ProductPost = {
   linkTitle: string | null;
   linkCoverPath: string | null;
   linkStatus: string | null;
+  /** product_posts.kind (classifyPost) and the stage 3b connection line, or null. */
+  kind: string | null;
+  connection: ConnectionLine | null;
   /** The author's own skin type, read from their profile at post time. null when unknown. */
   skinType: string | null;
   headline: string | null;
@@ -148,7 +153,7 @@ export type ProductPost = {
 };
 
 export const PRODUCT_POST_COLS =
-  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, link_owner, link_author, link_title, link_cover_path, link_status, products(id, name, brand, image_url)";
+  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, link_owner, link_author, link_title, link_cover_path, link_status, kind, page_id, tried_post_id, tried_result, page:post_pages!product_posts_page_id_fkey(id, kind, name), tried:product_posts!product_posts_tried_post_id_fkey(id, title), products(id, name, brand, image_url)";
 
 export function mapProductPost(row: any): ProductPost {
   const p = row?.products ?? null;
@@ -167,6 +172,13 @@ export function mapProductPost(row: any): ProductPost {
     linkTitle: row.link_title ?? null,
     linkCoverPath: row.link_cover_path ?? null,
     linkStatus: row.link_status ?? null,
+    kind: row.kind ?? null,
+    connection: connectionLine({
+      kind: row.kind ?? null,
+      page: (Array.isArray(row.page) ? row.page[0] : row.page) ?? null,
+      triedPost: (Array.isArray(row.tried) ? row.tried[0] : row.tried) ?? null,
+      triedResult: row.tried_result ?? null,
+    }),
     skinType: row.skin_type ?? null,
     headline: row.headline ?? null,
     title: row.title ?? null,
@@ -316,7 +328,9 @@ function useProductPosts() {
 export function TeaProductsContent({ embedded = false }: { embedded?: boolean } = {}) {
   const [activeTag, setActiveTag] = React.useState<TagKey | "all">("all");
   const { posts, itemsByPost, loading, failed, reload, setPosts } = useProductPosts();
-  const { viewer, setViewerSkinType } = useViewerProfile();
+  const { viewer, loaded: viewerLoaded, setViewerSkinType } = useViewerProfile();
+  // Stage 3b: "I tried this" / "Guess the products" on a look or tip page opens the sheet already linked.
+  const [composeConnection, setComposeConnection] = React.useState<{ connection: DraftConnection; intent: LookIntent } | null>(null);
   const navigate = useNavigate();
   const [composeOpen, setComposeOpen] = React.useState(false);
   const [composePrompt, setComposePrompt] = React.useState<string | undefined>();
@@ -403,6 +417,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
     if (!viewer) { void navigate({ to: "/login" }); return; }
     setComposePrompt(prompt);
     setQuoteTarget(null);
+    setComposeConnection(null);
     setComposeOpen(true);
   };
 
@@ -411,6 +426,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
     if (!viewer) { void navigate({ to: "/login" }); return; }
     setComposePrompt(undefined);
     setQuoteTarget(postId);
+    setComposeConnection(null);
     setComposeOpen(true);
   };
 
@@ -563,6 +579,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
                         link_title: post.linkTitle,
                         link_cover_path: post.linkCoverPath,
                         link_status: post.linkStatus,
+                        connection: post.connection,
                       }}
                       items={items}
                       authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}
@@ -645,6 +662,11 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
         Spill the tea
       </button>
 
+      <ConnectFromUrl
+        ready={viewerLoaded}
+        signedIn={!!viewer}
+        onOpen={(preset) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(preset); setComposeOpen(true); }}
+      />
       {/* Compose sheet */}
       {viewer && (
         <ComposeSheet
@@ -655,13 +677,46 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
           viewer={viewer}
           onSkinTypeSaved={setViewerSkinType}
           onLinkDetails={() => { void reload(); }}
-          onPosted={() => { setComposeOpen(false); void reload(); setActiveTag("all"); }}
+          onPosted={() => { setComposeOpen(false); setComposeConnection(null); void reload(); setActiveTag("all"); }}
+          initialConnection={composeConnection}
         />
       )}
       {!embedded && <Footer navSpacer />}
         {!embedded && <BottomNav />}
     </div>
   );
+}
+
+/** Reads ?connect=…&intent=… once, looks up the page or tip post name, opens the sheet and clears the address. */
+function ConnectFromUrl({ ready, signedIn, onOpen }: {
+  ready: boolean;
+  signedIn: boolean;
+  onOpen: (preset: { connection: DraftConnection; intent: LookIntent }) => void;
+}) {
+  const navigate = useNavigate();
+  const done = React.useRef(false);
+  React.useEffect(() => {
+    if (!ready || done.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const request = parseConnectRequest(params.get("connect"), params.get("intent"));
+    if (!request) return;
+    done.current = true;
+    if (!signedIn) { void navigate({ to: "/login" }); return; }
+    params.delete("connect");
+    params.delete("intent");
+    const rest = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+    void (async () => {
+      if (request.target === "tippost") {
+        const { data } = await (supabase as any).from("product_posts").select("id, title").eq("id", request.id).eq("kind", "C5").maybeSingle();
+        if (data) onOpen({ connection: { type: "tip-post", postId: data.id, name: data.title?.trim() || "Untitled tip" }, intent: "tried" });
+        return;
+      }
+      const { data } = await (supabase as any).from("post_pages").select("id, kind, name").eq("id", request.id).eq("kind", request.target).maybeSingle();
+      if (data) onOpen({ connection: { type: "page", pageId: data.id, kind: data.kind, name: data.name }, intent: request.intent });
+    })();
+  }, [ready, signedIn, navigate, onOpen]);
+  return null;
 }
 
 function TeaProductsPage() {
@@ -915,8 +970,10 @@ function UsernamePrompt({ warnDraft = false }: { warnDraft?: boolean }) {
 }
 
 function ComposeSheet({
-  open, onOpenChange, promptContext, quotedPostId = null, viewer, onSkinTypeSaved, onPosted, onLinkDetails,
+  open, onOpenChange, promptContext, quotedPostId = null, viewer, onSkinTypeSaved, onPosted, onLinkDetails, initialConnection = null,
 }: {
+  /** Stage 3b: the page or tip the sheet opens connected to ("I tried this" on a page), or null. */
+  initialConnection?: { connection: DraftConnection; intent: LookIntent } | null;
   open: boolean;
   onOpenChange: (b: boolean) => void;
   promptContext?: string;
@@ -945,6 +1002,10 @@ function ComposeSheet({
   const [isTip, setIsTip] = React.useState(false);
   // "In this order" (stage 3a): the routine's draft item ids in order, or null when the poster has not turned it on.
   const [routineOrderRaw, setRoutineOrder] = React.useState<string[] | null>(null);
+  // Stage 3b: what an own post is connected to (a look page, a tip page or an own tip post), and how.
+  const [connection, setConnection] = React.useState<DraftConnection | null>(null);
+  const [lookIntent, setLookIntent] = React.useState<LookIntent>("tried");
+  const [triedResult, setTriedResult] = React.useState<TriedResult | null>(null);
   const fetchLinkDetails = useServerFn(fetchPostLinkDetails);
   const [skinSaving, setSkinSaving] = React.useState(false);
   const [skinError, setSkinError] = React.useState<string | null>(null);
@@ -1003,6 +1064,9 @@ function ComposeSheet({
     setLinkInput("");
     setLinkOwner(null);
     setIsTip(false);
+    setConnection(initialConnection?.connection ?? null);
+    setLookIntent(initialConnection?.intent ?? "tried");
+    setTriedResult(null);
     setSkinSaving(false);
     setSkinError(null);
     setPhotos([]);
@@ -1149,6 +1213,51 @@ function ComposeSheet({
       return;
     }
 
+    // Stage 3b: the page this post joins. Someone else's link joins the page for that link (made if missing);
+    // an own post joins the page or tip the poster linked, and a new look page is made by name here.
+    let pageId: string | null = null;
+    let triedPostId: string | null = null;
+    try {
+      const findOrCreate = async (kind: "look" | "tip", name: string, sourceUrl: string | null): Promise<string> => {
+        const lookup = () => {
+          let q = (supabase as any).from("post_pages").select("id").eq("kind", kind);
+          q = sourceUrl ? q.eq("source_url", sourceUrl) : q.is("source_url", null).eq("name_key", pageNameKey(name));
+          return q.maybeSingle();
+        };
+        const found = await lookup();
+        if (found.error) throw found.error;
+        if (found.data?.id) return found.data.id as string;
+        const made = await (supabase as any).from("post_pages")
+          .insert({ kind, name: cleanPageName(name).slice(0, 120), source_url: sourceUrl, created_by: viewer.userId })
+          .select("id").single();
+        if (!made.error && made.data?.id) return made.data.id as string;
+        // Someone made the same page a moment ago: use theirs.
+        const again = await lookup();
+        if (again.data?.id) return again.data.id as string;
+        throw made.error ?? new Error("the page could not be created");
+      };
+      if (postLinkOwner === "other" && link.status === "ok") {
+        const autoKind = autoPageKindForQuote({
+          linkOwner: postLinkOwner,
+          departments: orderedLookItems.map((item) => productDepartment({ category: item.product?.category ?? null, subcategory: item.product?.subcategory ?? null, slot: item.slot, typed: !item.product })),
+        });
+        const name = cleanPageName(lookTitle);
+        if (autoKind && canCreatePageName(name)) pageId = await findOrCreate(autoKind, name, link.url);
+      } else if (activeConnection?.type === "page") {
+        pageId = activeConnection.pageId;
+      } else if (activeConnection?.type === "tip-post") {
+        triedPostId = activeConnection.postId;
+      } else if (activeConnection?.type === "new-look") {
+        pageId = await findOrCreate("look", activeConnection.name, null);
+      }
+    } catch (pageError) {
+      postingRef.current = false;
+      if (!openRef.current) discardUploadedPhotos();
+      setSubmitting(false);
+      setSubmitError(`Couldn't post: ${pageError instanceof Error ? pageError.message : "the page could not be linked"}`);
+      return;
+    }
+
     const { data: insertedPost, error } = await (supabase as any).from("product_posts").insert({
       product_id: null,
       user_id: viewer.userId,
@@ -1170,6 +1279,9 @@ function ComposeSheet({
       link_owner: postLinkOwner,
       is_tip: tipOn,
       kind: postKind,
+      page_id: pageId,
+      tried_post_id: triedPostId,
+      tried_result: connectedTip ? triedResult : null,
     }).select("id").single();
 
     if (error || !insertedPost?.id) {
@@ -1299,6 +1411,9 @@ function ComposeSheet({
   const ratingsOptional = postLinkOwner === "other";
   const tipOffered = showTipChip({ linkOwner: postLinkOwner, productCount: lookItems.length, title: lookTitle, caption: text });
   const tipOn = tipOffered && isTip;
+  // Someone else's link joins its page automatically, so a manual connection only counts on an own post.
+  const activeConnection = postLinkOwner === "other" ? null : connection;
+  const connectedTip = !!activeConnection && activeConnection.type !== "new-look" && connectionIsTip(activeConnection);
   const postKind = classifyPost({
     linkOwner: postLinkOwner,
     products: orderedLookItems.map((item) => ({
@@ -1313,6 +1428,7 @@ function ComposeSheet({
     isTip: tipOn,
     hasSimilar: similarClean.some((item) => item.similarTo !== null),
     hasRoutine: routineOrder !== null,
+    connection: !activeConnection ? null : connectedTip ? { kind: "tip" } : { kind: "look", intent: lookIntent },
   });
   // What still stops the post, named for the poster; null when it can post.
   const lookMissing = lookMissingRequirement({
@@ -1322,7 +1438,7 @@ function ComposeSheet({
     items: orderedLookItems.map((item) => ({ name: draftItemName(item), verdict: item.verdict })),
     linkProblem: linkIssue,
     ratingsOptional,
-  });
+  }) ?? (connectedTip && !triedResult ? "Pick how the tip worked" : null);
   const lookTeaReady = !lookMissing && !submitting;
 
   // Asked once, only when the profile has no skin type: the tap saves it to the profile and the line goes away.
@@ -1532,6 +1648,16 @@ function ComposeSheet({
           >
             This is a tip
           </button>
+        )}
+        {postLinkOwner !== "other" && (
+          <PostConnectPicker
+            connection={connection}
+            onConnection={setConnection}
+            intent={lookIntent}
+            onIntent={setLookIntent}
+            result={triedResult}
+            onResult={setTriedResult}
+          />
         )}
 
         <LookPickedList

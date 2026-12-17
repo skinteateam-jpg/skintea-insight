@@ -34,10 +34,12 @@ import { Route as CategorySlugRouteImport } from './routes/category.$slug'
 import { Route as ClinicsIndexRouteImport } from './routes/clinics.index'
 import { Route as ClinicsIdRouteImport } from './routes/clinics/$id'
 import { Route as ConcernsSlugRouteImport } from './routes/concerns.$slug'
+import { Route as LooksPageIdRouteImport } from './routes/looks.$pageId'
 import { Route as ProductDetailIdRouteImport } from './routes/product-detail.$id'
 import { Route as ProfileUsernameRouteImport } from './routes/profile.$username'
 import { Route as SurgeryTalkPostIdRouteImport } from './routes/surgery-talk_.$postId'
 import { Route as TeaProductsPostIdRouteImport } from './routes/tea-products.$postId'
+import { Route as TipsPageIdRouteImport } from './routes/tips.$pageId'
 import { Route as TreatmentTalkPostIdRouteImport } from './routes/treatment-talk_.$postId'
 import { Route as TreatmentsIndexRouteImport } from './routes/treatments.index'
 import { Route as TreatmentsSlugRouteImport } from './routes/treatments.$slug'
@@ -171,6 +173,11 @@ const ConcernsSlugRoute = ConcernsSlugRouteImport.update({
   path: '/concerns/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LooksPageIdRoute = LooksPageIdRouteImport.update({
+  id: '/looks/$pageId',
+  path: '/looks/$pageId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProductDetailIdRoute = ProductDetailIdRouteImport.update({
   id: '/product-detail/$id',
   path: '/product-detail/$id',
@@ -190,6 +197,11 @@ const TeaProductsPostIdRoute = TeaProductsPostIdRouteImport.update({
   id: '/$postId',
   path: '/$postId',
   getParentRoute: () => TeaProductsRoute,
+} as any)
+const TipsPageIdRoute = TipsPageIdRouteImport.update({
+  id: '/tips/$pageId',
+  path: '/tips/$pageId',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const TreatmentTalkPostIdRoute = TreatmentTalkPostIdRouteImport.update({
   id: '/treatment-talk_/$postId',
@@ -254,10 +266,12 @@ export interface FileRoutesByFullPath {
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
+  '/looks/$pageId': typeof LooksPageIdRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
   '/surgery-talk/$postId': typeof SurgeryTalkPostIdRoute
   '/tea-products/$postId': typeof TeaProductsPostIdRoute
+  '/tips/$pageId': typeof TipsPageIdRoute
   '/treatment-talk/$postId': typeof TreatmentTalkPostIdRoute
   '/treatments/$slug': typeof TreatmentsSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -292,10 +306,12 @@ export interface FileRoutesByTo {
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
+  '/looks/$pageId': typeof LooksPageIdRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
   '/surgery-talk/$postId': typeof SurgeryTalkPostIdRoute
   '/tea-products/$postId': typeof TeaProductsPostIdRoute
+  '/tips/$pageId': typeof TipsPageIdRoute
   '/treatment-talk/$postId': typeof TreatmentTalkPostIdRoute
   '/treatments/$slug': typeof TreatmentsSlugRoute
   '/admin': typeof AdminIndexRoute
@@ -331,10 +347,12 @@ export interface FileRoutesById {
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
+  '/looks/$pageId': typeof LooksPageIdRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
   '/surgery-talk_/$postId': typeof SurgeryTalkPostIdRoute
   '/tea-products/$postId': typeof TeaProductsPostIdRoute
+  '/tips/$pageId': typeof TipsPageIdRoute
   '/treatment-talk_/$postId': typeof TreatmentTalkPostIdRoute
   '/treatments/$slug': typeof TreatmentsSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -371,10 +389,12 @@ export interface FileRouteTypes {
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
+    | '/looks/$pageId'
     | '/product-detail/$id'
     | '/profile/$username'
     | '/surgery-talk/$postId'
     | '/tea-products/$postId'
+    | '/tips/$pageId'
     | '/treatment-talk/$postId'
     | '/treatments/$slug'
     | '/admin/'
@@ -409,10 +429,12 @@ export interface FileRouteTypes {
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
+    | '/looks/$pageId'
     | '/product-detail/$id'
     | '/profile/$username'
     | '/surgery-talk/$postId'
     | '/tea-products/$postId'
+    | '/tips/$pageId'
     | '/treatment-talk/$postId'
     | '/treatments/$slug'
     | '/admin'
@@ -447,10 +469,12 @@ export interface FileRouteTypes {
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
+    | '/looks/$pageId'
     | '/product-detail/$id'
     | '/profile/$username'
     | '/surgery-talk_/$postId'
     | '/tea-products/$postId'
+    | '/tips/$pageId'
     | '/treatment-talk_/$postId'
     | '/treatments/$slug'
     | '/admin/'
@@ -486,9 +510,11 @@ export interface RootRouteChildren {
   CategorySlugRoute: typeof CategorySlugRoute
   ClinicsIdRoute: typeof ClinicsIdRoute
   ConcernsSlugRoute: typeof ConcernsSlugRoute
+  LooksPageIdRoute: typeof LooksPageIdRoute
   ProductDetailIdRoute: typeof ProductDetailIdRoute
   ProfileUsernameRoute: typeof ProfileUsernameRoute
   SurgeryTalkPostIdRoute: typeof SurgeryTalkPostIdRoute
+  TipsPageIdRoute: typeof TipsPageIdRoute
   TreatmentTalkPostIdRoute: typeof TreatmentTalkPostIdRoute
   TreatmentsSlugRoute: typeof TreatmentsSlugRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -677,6 +703,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConcernsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/looks/$pageId': {
+      id: '/looks/$pageId'
+      path: '/looks/$pageId'
+      fullPath: '/looks/$pageId'
+      preLoaderRoute: typeof LooksPageIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/product-detail/$id': {
       id: '/product-detail/$id'
       path: '/product-detail/$id'
@@ -704,6 +737,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/tea-products/$postId'
       preLoaderRoute: typeof TeaProductsPostIdRouteImport
       parentRoute: typeof TeaProductsRoute
+    }
+    '/tips/$pageId': {
+      id: '/tips/$pageId'
+      path: '/tips/$pageId'
+      fullPath: '/tips/$pageId'
+      preLoaderRoute: typeof TipsPageIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/treatment-talk_/$postId': {
       id: '/treatment-talk_/$postId'
@@ -793,9 +833,11 @@ const rootRouteChildren: RootRouteChildren = {
   CategorySlugRoute: CategorySlugRoute,
   ClinicsIdRoute: ClinicsIdRoute,
   ConcernsSlugRoute: ConcernsSlugRoute,
+  LooksPageIdRoute: LooksPageIdRoute,
   ProductDetailIdRoute: ProductDetailIdRoute,
   ProfileUsernameRoute: ProfileUsernameRoute,
   SurgeryTalkPostIdRoute: SurgeryTalkPostIdRoute,
+  TipsPageIdRoute: TipsPageIdRoute,
   TreatmentTalkPostIdRoute: TreatmentTalkPostIdRoute,
   TreatmentsSlugRoute: TreatmentsSlugRoute,
   AdminIndexRoute: AdminIndexRoute,

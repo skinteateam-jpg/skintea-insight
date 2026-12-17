@@ -61,7 +61,7 @@ describe("classifyPost", () => {
     for (const verdict of [null, "Just got it", "Repurchased", "Wouldn't repurchase"]) {
       expect(classifyPost(post({ products: [{ ...cat("Skincare"), verdict }] }))).toBe("C1");
     }
-    expect([...POST_KINDS].sort()).toEqual(["B1", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "quote"]);
+    expect([...POST_KINDS].sort()).toEqual(["A2", "B1", "B3", "C1", "C2", "C3", "C4", "C5", "C5T", "D1", "D2", "quote"]);
   });
 });
 
@@ -102,5 +102,26 @@ describe("classifyPost stage 3a kinds", () => {
   it("lists C3 and C4 as allowed kinds", () => {
     expect(POST_KINDS).toContain("C3");
     expect(POST_KINDS).toContain("C4");
+  });
+});
+
+describe("classifyPost stage 3b connections", () => {
+  it("is C5T when an own post is connected to a tip", () => {
+    expect(classifyPost(post({ connection: { kind: "tip" } }))).toBe("C5T");
+    expect(classifyPost(post({ connection: { kind: "tip" }, products: [cat("Lip")], title: "Did it work?" }))).toBe("C5T");
+  });
+  it("is B3 for a recreation and A2 for a guess on a look page", () => {
+    expect(classifyPost(post({ connection: { kind: "look", intent: "tried" }, products: [cat("Lip")] }))).toBe("B3");
+    expect(classifyPost(post({ connection: { kind: "look", intent: "guess" }, products: [cat("Lip")] }))).toBe("A2");
+    expect(classifyPost(post({ connection: { kind: "look", intent: "tried" } }))).toBe("B3");
+  });
+  it("keeps someone else's link a quote even when connected", () => {
+    expect(classifyPost(post({ linkOwner: "other", connection: { kind: "tip" } }))).toBe("quote");
+  });
+  it("lets a connection win over pairs and routines", () => {
+    expect(classifyPost(post({ connection: { kind: "look", intent: "tried" }, products: [cat("Lip"), cat("Lip")], hasSimilar: true }))).toBe("B3");
+  });
+  it("ignores a null connection", () => {
+    expect(classifyPost(post({ connection: null, products: [cat("Lip")] }))).toBe("B1");
   });
 });

@@ -1,0 +1,119 @@
+// Skintea's own look pages and tip pages, and how a post connects to them (stage 3b, 2026-12-16). Pure.
+//
+// - A look page is made by name by any signed-in member ("Zendaya Met Gala 2026"), or automatically from someone
+//   else's link that has makeup products. A tip page is made automatically from someone else's tip link (a quote
+//   with no products). An own tip post (kind C5) is its own tip page.
+// - One page per normalized name among name-only pages, and one page per link. The database repeats both rules
+//   (post_pages_set_name_key, unique indexes).
+// - The card's connection line and the tip results are worked out here.
+import type { Department } from "./productDepartments";
+
+export const PAGE_KINDS = ["look", "tip"] as const;
+export type PageKind = (typeof PAGE_KINDS)[number];
+
+export const TRIED_RESULTS = ["Worked", "Kind of", "Didn't work for me"] as const;
+export type TriedResult = (typeof TRIED_RESULTS)[number];
+
+/** What an own post connected to a look page is: a recreation on your own face, or a guess at the products. */
+export type LookIntent = "tried" | "guess";
+
+/** Collapses spaces the way the database stores a name. */
+export function cleanPageName(name: string): string {
+  return name.replace(/\s+/g, " ").trim();
+}
+
+/** The key two names share when they are the same page: lowercase, every non letter/digit run is one space. */
+export function pageNameKey(name: string): string {
+  return cleanPageName(name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** A name a member may create a page with: 2 to 120 characters and at least one letter or digit. */
+export function canCreatePageName(name: string): boolean {
+  const clean = cleanPageName(name);
+  return clean.length >= 2 && clean.length <= 120 && pageNameKey(clean) !== "";
+}
+
+/** The page someone else's link joins automatically, by link: makeup → a look page; no products → a tip page. */
+export function autoPageKindForQuote(input: { linkOwner: string | null; departments: readonly Department[] }): PageKind | null {
+  if (input.linkOwner !== "other") return null;
+  if (input.departments.includes("Makeup")) return "look";
+  if (input.departments.length === 0) return "tip";
+  return null;
+}
+
+export type Connection =
+  | { type: "page"; pageId: string; kind: PageKind; name: string }
+  | { type: "tip-post"; postId: string; name: string };
+
+/** True when the connection is a tip, so the poster picks a result (Worked / Kind of / Didn't work for me). */
+export function connectionIsTip(connection: Connection | null): boolean {
+  return !!connection && (connection.type === "tip-post" || connection.kind === "tip");
+}
+
+export type ConnectionLineInput = {
+  kind: string | null;
+  page: { id: string; kind: string; name: string } | null;
+  triedPost: { id: string; title: string | null } | null;
+  triedResult: string | null;
+};
+export type ConnectionLine = { label: string; to: "look" | "tip" | "post"; id: string };
+
+/** The card's connection line (⑤), or null. Trends add a second line in a later stage. */
+export function connectionLine(input: ConnectionLineInput): ConnectionLine | null {
+  const result = input.triedResult && (TRIED_RESULTS as readonly string[]).includes(input.triedResult) ? ` · ${input.triedResult}` : "";
+  if (input.triedPost) {
+    const name = input.triedPost.title?.trim() || "this tip";
+    return { label: `Tried ${name}${result}`, to: "post", id: input.triedPost.id };
+  }
+  const page = input.page;
+  if (!page) return null;
+  const to = page.kind === "tip" ? "tip" : "look";
+  if (input.kind === "C5T") return { label: `Tried ${page.name}${result}`, to, id: page.id };
+  if (input.kind === "B3") return { label: `Recreating ${page.name}`, to, id: page.id };
+  if (input.kind === "A2") return { label: `Guessing ${page.name}`, to, id: page.id };
+  return { label: `More on ${page.name}`, to, id: page.id };
+}
+
+export type TriedCounts = Record<TriedResult, number> & { total: number };
+
+/** Counts tried results; anything else is ignored. No percentages: those wait until there are enough. */
+export function countTriedResults(results: readonly (string | null)[]): TriedCounts {
+  const counts = { Worked: 0, "Kind of": 0, "Didn't work for me": 0, total: 0 } as TriedCounts;
+  for (const result of results) {
+    if (result && (TRIED_RESULTS as readonly string[]).includes(result)) {
+      counts[result as TriedResult] += 1;
+      counts.total += 1;
+    }
+  }
+  return counts;
+}
+
+export type PagePost = { id: string; kind: string | null; fires: number | null; createdAt: string };
+export type PageSections<T extends PagePost> = { label: string; posts: T[] }[];
+
+/** The order of a page: look → breakdowns (quotes), guesses (most fires first), recreations; tip → shared, tried. */
+export function pageSections<T extends PagePost>(pageKind: PageKind, posts: readonly T[]): PageSections<T> {
+  const newest = (a: T, b: T) => b.createdAt.localeCompare(a.createdAt);
+  const of = (kind: string) => posts.filter((post) => post.kind === kind);
+  const sections = pageKind === "look"
+    ? [
+        { label: "Breakdowns", posts: of("quote").sort(newest) },
+        { label: "Guesses", posts: of("A2").sort((a, b) => (b.fires ?? 0) - (a.fires ?? 0) || newest(a, b)) },
+        { label: "Recreations", posts: of("B3").sort(newest) },
+      ]
+    : [
+        { label: "Shared", posts: of("quote").sort(newest) },
+        { label: "Tried it", posts: of("C5T").sort(newest) },
+      ];
+  return sections.filter((section) => section.posts.length > 0);
+}
+
+export type ConnectRequest = { target: "look" | "tip" | "tippost"; id: string; intent: LookIntent };
+
+/** Reads "?connect=look:<id>&intent=guess" from a page's "I tried this" / "Guess the products" button. */
+export function parseConnectRequest(connect: string | null, intent: string | null): ConnectRequest | null {
+  const match = /^(look|tip|tippost):([0-9a-f-]{36})$/i.exec((connect ?? "").trim());
+  if (!match) return null;
+  const target = match[1].toLowerCase() as ConnectRequest["target"];
+  return { target, id: match[2].toLowerCase(), intent: target === "look" && intent === "guess" ? "guess" : "tried" };
+}

@@ -138,6 +138,14 @@ export default function PostConnectPicker({
       {status === "failed" && <p style={{ margin: "8px 0 0", fontSize: 13, color: CAPTION }}>Couldn't search. Try again.</p>}
       {text.length >= 2 && (
         <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0 }}>
+          {/* First, right under the box, so the fixed Post bar never hides it. */}
+          {canCreate && status !== "loading" && (
+            <li>
+              <button type="button" onClick={() => pick({ type: "new-look", name: text })} style={{ width: "100%", minHeight: 44, padding: "6px 4px", border: "none", borderBottom: CARD_BORDER, background: "transparent", cursor: "pointer", textAlign: "left", fontFamily: SANS, fontSize: 14, color: ESPRESSO, fontWeight: 500 }}>
+                + Create look "{text}"
+              </button>
+            </li>
+          )}
           {pages.map((page) => (
             <li key={page.id}>
               <button type="button" onClick={() => pick({ type: "page", pageId: page.id, kind: page.kind, name: page.name })} style={{ width: "100%", minHeight: 44, display: "flex", alignItems: "center", gap: 8, padding: "6px 4px", border: "none", borderBottom: CARD_BORDER, background: "transparent", cursor: "pointer", textAlign: "left", fontFamily: SANS }}>
@@ -154,13 +162,6 @@ export default function PostConnectPicker({
               </button>
             </li>
           ))}
-          {canCreate && status !== "loading" && (
-            <li>
-              <button type="button" onClick={() => pick({ type: "new-look", name: text })} style={{ width: "100%", minHeight: 44, padding: "6px 4px", border: "none", background: "transparent", cursor: "pointer", textAlign: "left", fontFamily: SANS, fontSize: 14, color: ESPRESSO, fontWeight: 500 }}>
-                + Create look "{text}"
-              </button>
-            </li>
-          )}
           {status === "loading" && <li style={{ padding: "8px 4px", fontSize: 13, color: CAPTION }}>Searching…</li>}
         </ul>
       )}

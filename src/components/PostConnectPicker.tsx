@@ -78,6 +78,12 @@ export default function PostConnectPicker({
   const isTip = !!connection && (connection.type === "tip-post" || (connection.type === "page" && connection.kind === "tip"));
   const isLook = !!connection && !isTip;
 
+  const panelRef = React.useRef<HTMLDivElement | null>(null);
+  // The sheet's Post bar is fixed at the bottom: keep the search and its results in view.
+  React.useEffect(() => {
+    if (open) panelRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [open, pages.length, tips.length]);
+
   const pick = (next: DraftConnection) => { onConnection(next); setOpen(false); setQuery(""); };
 
   if (connection) {
@@ -116,7 +122,7 @@ export default function PostConnectPicker({
   }
 
   return (
-    <div style={{ marginBottom: 14, border: CARD_BORDER, borderRadius: 12, background: "#fff", padding: 10 }}>
+    <div ref={panelRef} style={{ marginBottom: 14, border: CARD_BORDER, borderRadius: 12, background: "#fff", padding: 10, scrollMarginTop: 8 }}>
       <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
         <input
           autoFocus

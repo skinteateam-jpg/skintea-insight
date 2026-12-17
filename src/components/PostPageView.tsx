@@ -34,6 +34,8 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
 
   React.useEffect(() => {
     let alive = true;
+    // Not a page id at all: there is nothing to look up.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pageId)) { setState("missing"); return; }
     setState("loading");
     void (async () => {
       const [pageRes, postRes] = await Promise.all([

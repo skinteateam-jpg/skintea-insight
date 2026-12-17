@@ -22,6 +22,7 @@ import { getRelatedLooks, type RelatedLook } from "@/lib/looks.functions";
 import LookComments from "@/components/LookComments";
 import { shareLook, useLookSocial } from "@/lib/lookSocial";
 import { countTriedResults } from "@/lib/postPages";
+import { isQuestionPost } from "@/lib/postAnswers";
 import { TriedCountsRow } from "@/components/PostPageView";
 
 export const Route = createFileRoute("/tea-products/$postId")({
@@ -304,7 +305,7 @@ function PostDetailPage() {
           footer={footer}
         />
         {post.kind === "C5" && <TipResults postId={post.id} />}
-        <LookComments postId={post.id} postOwnerId={post.userId} userId={userId} onCount={onCommentCount} />
+        <LookComments postId={post.id} postOwnerId={post.userId} userId={userId} onCount={onCommentCount} isQuestion={isQuestionPost(post.kind)} />
         {relatedLooks.length > 0 && (
           <section aria-label="More looks with these products" style={{ marginTop: 28 }}>
             <h2 style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, margin: "0 0 10px" }}>More looks with these products</h2>

@@ -195,9 +195,30 @@ async function loadProductTea(productId: string) {
     return {
       postId: row.post_id as string, verdict: row.verdict as string | null, howLong: row.how_long as string | null, isPr: !!row.is_pr,
       skinType: post?.skin_type ?? null, createdAt: post?.created_at ?? "", userId: post?.user_id ?? null, title: post?.title ?? null,
+      label: post?.title ? `From: ${post.title}` : null,
       body: post?.body ?? "", username: post?.username ?? null, avatarUrl: post?.avatar_url ?? null,
     };
   });
+  // Stage 5: a rated answer on a question is that member's review too, shown in the same list ("Answer to: …").
+  const answerResult = await (supabase as any).from("product_post_comments")
+    .select("id, post_id, user_id, content, verdict, created_at, product_posts!inner(id, title, kind)")
+    .eq("product_id", productId).is("parent_id", null).not("verdict", "is", null).limit(500);
+  const answerRows = (answerResult.error ? [] : answerResult.data ?? []) as any[];
+  if (answerRows.length) {
+    const authorIds = [...new Set(answerRows.map((row) => row.user_id as string))];
+    const authors = await supabase.from("profiles").select("user_id, username, avatar_url, skin_type").in("user_id", authorIds);
+    const byUser = new Map(((authors.data ?? []) as { user_id: string; username: string | null; avatar_url: string | null; skin_type: string | null }[]).map((row) => [row.user_id, row]));
+    for (const row of answerRows) {
+      const question = Array.isArray(row.product_posts) ? row.product_posts[0] : row.product_posts;
+      const author = byUser.get(row.user_id);
+      posts.push({
+        postId: row.post_id, key: `answer:${row.id}`, verdict: row.verdict, howLong: null, isPr: false,
+        skinType: author?.skin_type ?? null, createdAt: row.created_at, userId: row.user_id, title: question?.title ?? null,
+        label: question?.title ? `Answer to: ${question.title}` : "Answer to a question",
+        body: row.content ?? "", username: author?.username ?? null, avatarUrl: author?.avatar_url ?? null,
+      });
+    }
+  }
   const linkedIds = [...new Set((linkedResult.data ?? []).map((row) => row.post_id))];
   let looks: any[] = [];
   let looksError = linkedResult.error ? "Couldn't load looks with this product." : null;
@@ -1476,7 +1497,7 @@ function TeaTab({
             const initials = (review.username ?? "U").replace("@", "").slice(0, 2).toUpperCase();
             const snippet = (review.body ?? "").trim();
             return (
-              <li key={review.postId} className="border-b border-brand-border">
+              <li key={review.key ?? review.postId} className="border-b border-brand-border">
                 <Link to="/tea-products/$postId" params={{ postId: review.postId }} className="block px-4 py-3.5 no-underline text-inherit">
                   <div className="flex items-center gap-2.5 mb-2">
                     {review.avatarUrl ? (
@@ -1500,7 +1521,7 @@ function TeaTab({
                     {review.howLong && <span className="text-[12px] text-brand-muted">{review.howLong}</span>}
                     {review.isPr && <span className="text-[11px] font-semibold text-brand-espresso border border-brand-border rounded px-1">PR</span>}
                   </div>
-                  {review.title && <div className="mt-2 text-[13px] font-semibold text-brand-espresso leading-[1.3]">From: {review.title}</div>}
+                  {review.label && <div className="mt-2 text-[13px] font-semibold text-brand-espresso leading-[1.3]">{review.label}</div>}
                   {snippet && <div className="mt-1 text-xs text-brand-espresso leading-[1.6] line-clamp-3">{snippet}</div>}
                 </Link>
               </li>

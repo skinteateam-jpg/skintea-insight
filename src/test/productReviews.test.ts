@@ -49,3 +49,10 @@ describe("similarProducts", () => {
     expect(similarProducts("X", items)).toEqual([]);
   });
 });
+
+describe("sortReviews with answers", () => {
+  it("keeps several answers on one question apart by key", () => {
+    const rows = [r("q", { key: "answer:1" }), r("q", { key: "answer:2" }), r("q", { key: "answer:2" })];
+    expect(sortReviews(rows, null).map((x) => x.key)).toEqual(["answer:1", "answer:2"]);
+  });
+});

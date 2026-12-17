@@ -9,6 +9,8 @@ import { isCountedVerdict } from "./lookVerdicts";
 
 export type ReviewRow = {
   postId: string;
+  /** Stage 5: what makes a review unique when several come from one post (answers on one question). Defaults to postId. */
+  key?: string;
   verdict: string | null;
   howLong: string | null;
   isPr: boolean;
@@ -26,8 +28,9 @@ export function howLongRank(howLong: string | null | undefined): number {
 export function sortReviews<T extends ReviewRow>(rows: readonly T[], viewerSkinType: string | null): T[] {
   const seen = new Set<string>();
   const reviews = rows.filter((row) => {
-    if (!isCountedVerdict(row.verdict) || seen.has(row.postId)) return false;
-    seen.add(row.postId);
+    const key = row.key ?? row.postId;
+    if (!isCountedVerdict(row.verdict) || seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
   const skin = (viewerSkinType ?? "").toLowerCase();

@@ -14,6 +14,9 @@ export type LookComment = {
   parentId: string | null;
   content: string;
   createdAt: string;
+  /** Stage 5: an answer on a question post may carry one catalog product and a rating. */
+  productId?: string | null;
+  verdict?: string | null;
 };
 
 export type LookCommentThread = { comment: LookComment; replies: LookComment[] };

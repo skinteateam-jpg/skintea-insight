@@ -1467,3 +1467,22 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   test posts, test accounts, seed data, or app code changes. Generated database types refreshed.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0010_shared_post_form_3a_order_similar.sql`.
+
+### 2026-12-17 00:06 UTC — Shared post form stage 3b: look/tip pages and tried-it connections
+- Who: Lovable session, applying the owner's approved SQL unchanged through the migration tool.
+- What: created `post_pages` for Skintea's own look and tip pages, with name normalization, unique
+  `(kind, name_key)` and unique `(kind, source_url)` for non-NULL links. Names require 2–120 characters and
+  letters or digits; optional source URLs require HTTPS and at most 2,000 characters.
+- Access: everyone can view pages; signed-in members can create pages under their own account; only admins
+  can update or delete pages. RLS, the four policies, and effective read/create/update/delete grants verified.
+- `product_posts` gained nullable `page_id`, `tried_post_id`, and `tried_result`, with indexed foreign keys
+  using ON DELETE SET NULL. Allowed results: Worked, Kind of, Didn't work for me. CHECKs require a connection
+  for a result and prohibit a post trying itself; kind now also accepts C5T (tried).
+- The connection trigger requires `tried_post_id` to reference a C5 tip post. When a result has no
+  `tried_post_id`, its `page_id` must reference a tip page, exactly as specified in the approved SQL.
+- Why: `page_id` supports the card's page connection line; `tried_post_id` and `tried_result` connect a
+  tried-it post to a tip. App code is being developed separately and was not changed here.
+- Existing stored values unchanged; no backfill or test data. `post_pages` verified empty. Generated
+  database types refreshed; columns, constraints, indexes, triggers and access rules verified by reads only.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0011_shared_post_form_3b_pages.sql`.

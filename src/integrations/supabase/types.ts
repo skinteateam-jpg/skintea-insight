@@ -1353,6 +1353,37 @@ export type Database = {
           },
         ]
       }
+      post_pages: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          kind: string
+          name: string
+          name_key: string
+          source_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          kind: string
+          name: string
+          name_key: string
+          source_url?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          kind?: string
+          name?: string
+          name_key?: string
+          source_url?: string | null
+        }
+        Relationships: []
+      }
       post_updates: {
         Row: {
           body: string
@@ -1782,6 +1813,7 @@ export type Database = {
           link_title: string | null
           link_url: string | null
           loved: string | null
+          page_id: string | null
           photo_urls: string[] | null
           post_type: string | null
           product_id: string | null
@@ -1791,6 +1823,8 @@ export type Database = {
           steps: Json | null
           tag: string | null
           title: string | null
+          tried_post_id: string | null
+          tried_result: string | null
           updated_at: string
           usage_duration: string | null
           user_id: string
@@ -1821,6 +1855,7 @@ export type Database = {
           link_title?: string | null
           link_url?: string | null
           loved?: string | null
+          page_id?: string | null
           photo_urls?: string[] | null
           post_type?: string | null
           product_id?: string | null
@@ -1830,6 +1865,8 @@ export type Database = {
           steps?: Json | null
           tag?: string | null
           title?: string | null
+          tried_post_id?: string | null
+          tried_result?: string | null
           updated_at?: string
           usage_duration?: string | null
           user_id: string
@@ -1859,6 +1896,7 @@ export type Database = {
           link_title?: string | null
           link_url?: string | null
           loved?: string | null
+          page_id?: string | null
           photo_urls?: string[] | null
           post_type?: string | null
           product_id?: string | null
@@ -1868,6 +1906,8 @@ export type Database = {
           steps?: Json | null
           tag?: string | null
           title?: string | null
+          tried_post_id?: string | null
+          tried_result?: string | null
           updated_at?: string
           usage_duration?: string | null
           user_id?: string
@@ -1877,6 +1917,13 @@ export type Database = {
           when_to_use?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "product_posts_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: false
+            referencedRelation: "post_pages"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "product_posts_product_id_fkey"
             columns: ["product_id"]
@@ -1889,6 +1936,13 @@ export type Database = {
             columns: ["prompt_id"]
             isOneToOne: false
             referencedRelation: "weekly_prompts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_posts_tried_post_id_fkey"
+            columns: ["tried_post_id"]
+            isOneToOne: false
+            referencedRelation: "product_posts"
             referencedColumns: ["id"]
           },
         ]

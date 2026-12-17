@@ -2,7 +2,7 @@ import * as React from "react";
 import { createFileRoute, useNavigate, Outlet, useMatchRoute, Link } from "@tanstack/react-router";
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
 import { X, Plus } from "lucide-react";
 import TalkPostCard, {
@@ -1767,6 +1767,9 @@ function ComposeSheet({
         className={`mx-auto max-w-[480px] overflow-hidden border-0 p-0 ${stage === "look-add" || stage === "look-rate" ? "h-dvh" : "h-[90vh] rounded-t-3xl"}`}
         style={{ background: WARM_WHITE }}
       >
+        {/* Read by screen readers only; the visible headings are inside each step. */}
+        <SheetTitle className="sr-only">{stage === "look-tea" ? "New post" : stage === "look-add" ? "Add products" : "How was each one?"}</SheetTitle>
+        <SheetDescription className="sr-only">Share a post on Skintea.</SheetDescription>
         {stage === "look-tea" && LookTeaStage}
         {stage === "look-add" && AddStage}
         {stage === "look-rate" && RateStage}

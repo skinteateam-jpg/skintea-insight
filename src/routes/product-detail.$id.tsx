@@ -204,9 +204,10 @@ async function loadProductTea(productId: string) {
   if (!linkedResult.error && linkedIds.length) {
     const result = await (supabase as any).from("product_posts").select("*")
       .in("id", linkedIds).eq("post_type", "look-tea")
-      .order("created_at", { ascending: false }).limit(12);
+      .order("created_at", { ascending: false }).limit(24);
     if (result.error) looksError = "Couldn't load looks with this product.";
-    else looks = result.data ?? [];
+    // Only looks: own looks, guesses and recreations, and someone else's look link (a quote that joined a page).
+    else looks = ((result.data ?? []) as any[]).filter((post) => ["B1", "A2", "B3"].includes(post.kind) || (post.kind === "quote" && post.page_id)).slice(0, 12);
   }
   const items: Record<string, LookTeaItem[]> = {};
   return { posts, looks, items, looksError, postsError: reviewResult.error ? "Couldn't load reviews of this product." : null };
@@ -798,7 +799,7 @@ function ProductPage() {
               }`}
             >
               {t === "product" ? "Product" : (
-                <span>Tea {teaPosts.length > 0 && <span className="text-[10px] text-brand-crimson font-semibold ml-[3px]">{teaPosts.length}</span>}</span>
+                <span>Tea {(() => { const count = sortReviews(teaPosts, userSkinType).length; return count > 0 ? <span className="text-[10px] text-brand-crimson font-semibold ml-[3px]">{count}</span> : null; })()}</span>
               )}
             </button>
           ))}

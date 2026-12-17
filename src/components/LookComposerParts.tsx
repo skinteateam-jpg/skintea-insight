@@ -435,7 +435,7 @@ function useLastLookPicks(userId: string): PickList {
       const postId = (posts as { id: string }[] | null)?.[0]?.id;
       if (!postId) { setState({ status: "done", picks: [] }); return; }
       const { data, error } = await supabase.from("product_post_items")
-        .select(`position, slot, free_name, shade, is_pr, products(${CATALOG_COLS})`).eq("post_id", postId).order("position");
+        .select(`position, slot, free_name, shade, is_pr, products!product_id(${CATALOG_COLS})`).eq("post_id", postId).order("position");
       if (cancelled) return;
       if (error) { console.error("last look items read failed", error); setState({ status: "failed", picks: [] }); return; }
       const next: LookCandidate[] = [];
@@ -471,7 +471,7 @@ function useMostUsedPicks(userId: string): PickList {
         const chunk = ids.slice(at, at + 50);
         for (let from = 0; ; from += 1000) {
           const { data, error } = await supabase.from("product_post_items")
-            .select(`post_id, position, slot, free_name, shade, is_pr, products(${CATALOG_COLS})`)
+            .select(`post_id, position, slot, free_name, shade, is_pr, products!product_id(${CATALOG_COLS})`)
             .in("post_id", chunk).order("post_id").order("position").range(from, from + 999);
           if (cancelled) return;
           if (error) { console.error("own look items read failed", error); setState({ status: "failed", picks: [] }); return; }

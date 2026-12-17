@@ -27,7 +27,7 @@ import { LookLinkVideo, LookQuoteBox, LookSourceLink } from "@/components/LookLi
 import { supabase } from "@/integrations/supabase/client";
 
 export const LOOK_ITEM_COLS =
-  "position, slot, product_id, free_name, shade, verdict, how_long, is_pr, pin_x, pin_y, pin_photo, routine_order, routine_am, routine_pm, similar_to_position, products(id, name, brand, image_url, shade_name, category, subcategory, product_url, price)";
+  "position, slot, product_id, free_name, shade, verdict, how_long, is_pr, pin_x, pin_y, pin_photo, routine_order, routine_am, routine_pm, similar_to_position, products!product_id(id, name, brand, image_url, shade_name, category, subcategory, product_url, price)";
 
 export type LookTeaVariant = "feed" | "full";
 

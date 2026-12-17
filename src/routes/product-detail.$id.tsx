@@ -202,7 +202,7 @@ async function loadProductTea(productId: string) {
   // Stage 5: a rated answer on a question is that member's review too, shown in the same list ("Answer to: …").
   const answerResult = await (supabase as any).from("product_post_comments")
     .select("id, post_id, user_id, content, verdict, created_at, product_posts!inner(id, title, kind)")
-    .eq("product_id", productId).is("parent_id", null).not("verdict", "is", null).limit(500);
+    .eq("product_id", productId).is("parent_id", null).not("verdict", "is", null).eq("product_posts.kind", "D1").limit(500);
   const answerRows = (answerResult.error ? [] : answerResult.data ?? []) as any[];
   if (answerRows.length) {
     const authorIds = [...new Set(answerRows.map((row) => row.user_id as string))];

@@ -28,7 +28,8 @@ export function mentionedLabel(row: Mentioned): string {
   return `${row.answers} ${row.answers === 1 ? "answer" : "answers"} · ${row.usedIt} used it`;
 }
 
-/** Text for a product search box: letters, digits and spaces only, so it is safe inside a filter. */
+/** Text for a product search box: letters, digits, spaces, apostrophes, & and hyphens only. This cleaning is what keeps
+ *  the `.or()` filter safe (commas, brackets, dots, quotes, %, * and _ are removed), so keep it. */
 export function cleanProductQuery(text: string): string {
   return text.replace(/[^\p{L}\p{N}\s'&-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
 }

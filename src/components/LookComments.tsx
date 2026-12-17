@@ -47,6 +47,7 @@ export default function LookComments({
   const [answerVerdict, setAnswerVerdict] = React.useState<string | null>(null);
   const [productSearch, setProductSearch] = React.useState<string | null>(null);
   const [productHits, setProductHits] = React.useState<ProductLite[]>([]);
+  const [searchFailed, setSearchFailed] = React.useState(false);
   // Fires on answers: public totals and the reader's own.
   const [fireCounts, setFireCounts] = React.useState<Map<string, number>>(new Map());
   const [myFires, setMyFires] = React.useState<Set<string>>(new Set());
@@ -141,9 +142,11 @@ export default function LookComments({
     let alive = true;
     const timer = window.setTimeout(() => {
       void (async () => {
-        const { data } = await supabase.from("products").select("id, name, brand, image_url")
-          .or(`name.ilike.%${term}%,brand.ilike.%${term}%`).limit(6);
-        if (alive) setProductHits((data ?? []) as ProductLite[]);
+        const { data, error: searchError } = await supabase.from("products").select("id, name, brand, image_url")
+          .eq("is_active", true).or(`name.ilike.%${term}%,brand.ilike.%${term}%`).limit(6);
+        if (!alive) return;
+        setProductHits((data ?? []) as ProductLite[]);
+        setSearchFailed(!!searchError);
       })();
     }, 250);
     return () => { alive = false; window.clearTimeout(timer); };
@@ -164,7 +167,7 @@ export default function LookComments({
       .select(COLS).single();
     setPosting(false);
     if (insertError || !data) {
-      setError(`Couldn't post your comment: ${insertError?.message ?? "nothing was saved"}`);
+      setError(`Couldn't post your ${isQuestion ? "answer" : "comment"}: ${insertError?.message ?? "nothing was saved"}`);
       return;
     }
     const row = mapRow(data as Row);
@@ -180,7 +183,7 @@ export default function LookComments({
   }
 
   async function remove(comment: LookComment) {
-    if (!window.confirm(comment.parentId ? "Delete this reply?" : "Delete this comment and its replies?")) return;
+    if (!window.confirm(comment.parentId ? "Delete this reply?" : isQuestion ? "Delete this answer and its replies?" : "Delete this comment and its replies?")) return;
     setError(null);
     const { error: deleteError, count } = await supabase.from("product_post_comments")
       .delete({ count: "exact" }).eq("id", comment.id);
@@ -267,7 +270,7 @@ export default function LookComments({
             ))}
           </div>
         )}
-        {state === "loading" && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>Loading comments…</p>}
+        {state === "loading" && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>{isQuestion ? "Loading answers…" : "Loading comments…"}</p>}
         {state === "failed" && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>Couldn't load comments. Reload to try again.</p>}
         {state === "ready" && threads.length === 0 && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>{isQuestion ? "No answers yet." : "No comments yet."}</p>}
         {threads.map((thread, index) => (
@@ -302,7 +305,7 @@ export default function LookComments({
                         <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>{productName(answerProduct)}</span>
                         <button type="button" aria-label="Remove the product from your answer" onClick={() => { setAnswerProduct(null); setAnswerVerdict(null); }} style={{ ...TEXT_BUTTON, display: "flex", alignItems: "center", justifyContent: "center" }}><X size={16} color={CAPTION} aria-hidden="true" /></button>
                       </div>
-                      <div role="group" aria-label="Your rating, if you used it" style={{ display: "flex", gap: 4, overflowX: "auto" }}>
+                      <div role="group" aria-label="Your rating, if you used it" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                         {LOOK_VERDICTS.map((verdict) => (
                           <button key={verdict} type="button" aria-pressed={answerVerdict === verdict} onClick={() => setAnswerVerdict((current) => current === verdict ? null : verdict)}
                             style={{ flexShrink: 0, minHeight: 44, padding: "0 10px", borderRadius: 999, fontSize: 12, fontFamily: SANS, cursor: "pointer", border: CARD_BORDER, background: answerVerdict === verdict ? ESPRESSO : CARD_WHITE, color: answerVerdict === verdict ? WARM_WHITE : ESPRESSO }}>
@@ -320,6 +323,7 @@ export default function LookComments({
                           style={{ flex: 1, minWidth: 0, minHeight: 44, border: CARD_BORDER, borderRadius: 10, padding: "0 10px", fontSize: 16, fontFamily: SANS, color: ESPRESSO, background: WARM_WHITE }} />
                         <button type="button" onClick={() => setProductSearch(null)} style={{ ...TEXT_BUTTON, color: CAPTION }}>Cancel</button>
                       </div>
+                      {searchFailed && <p role="alert" style={{ margin: "6px 0 0", fontSize: 13, color: CRIMSON }}>Couldn't search. Try again.</p>}
                       {productHits.map((hit) => (
                         <button key={hit.id} type="button" onClick={() => { setAnswerProduct(hit); setProductSearch(null); }}
                           style={{ display: "block", width: "100%", minHeight: 44, textAlign: "left", border: "none", borderBottom: CARD_BORDER, background: "transparent", fontFamily: SANS, fontSize: 14, color: ESPRESSO, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -348,7 +352,7 @@ export default function LookComments({
                   type="button"
                   onClick={() => void submit()}
                   disabled={!canSend}
-                  aria-label={replyTo ? "Post reply" : "Post comment"}
+                  aria-label={replyTo ? "Post reply" : isQuestion ? "Post answer" : "Post comment"}
                   style={{ flexShrink: 0, minHeight: 44, padding: "0 16px", border: "none", borderRadius: 999, background: "transparent", color: canSend ? CRIMSON : CAPTION, fontFamily: SANS, fontSize: 14, fontWeight: 600, cursor: canSend ? "pointer" : "not-allowed", opacity: canSend ? 1 : 0.6 }}
                 >
                   {posting ? "Posting…" : "Post"}
@@ -357,7 +361,7 @@ export default function LookComments({
             </>
           ) : (
             <Link to="/login" style={{ display: "flex", alignItems: "center", minHeight: 44, color: ESPRESSO, fontSize: 13, fontWeight: 500 }}>
-              Sign in to comment
+              {isQuestion ? "Sign in to answer" : "Sign in to comment"}
             </Link>
           )}
         </div>

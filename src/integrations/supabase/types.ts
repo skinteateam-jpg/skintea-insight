@@ -1718,6 +1718,7 @@ export type Database = {
           free_name: string | null
           how_long: string | null
           id: string
+          instead_of_product_id: string | null
           is_pr: boolean
           pin_photo: number
           pin_x: number | null
@@ -1739,6 +1740,7 @@ export type Database = {
           free_name?: string | null
           how_long?: string | null
           id?: string
+          instead_of_product_id?: string | null
           is_pr?: boolean
           pin_photo?: number
           pin_x?: number | null
@@ -1759,6 +1761,7 @@ export type Database = {
           free_name?: string | null
           how_long?: string | null
           id?: string
+          instead_of_product_id?: string | null
           is_pr?: boolean
           pin_photo?: number
           pin_x?: number | null
@@ -1775,6 +1778,13 @@ export type Database = {
           verdict?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "product_post_items_instead_of_product_id_fkey"
+            columns: ["instead_of_product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "product_post_items_post_id_fkey"
             columns: ["post_id"]

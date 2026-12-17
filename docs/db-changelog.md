@@ -1499,3 +1499,17 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   Database types regenerated; output unchanged because these CHECK/index changes do not alter type shapes.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0012_shared_post_form_3b_kinds_and_link_pages.sql`.
+
+### 2026-12-17 00:52 UTC — Shared post form stage 3c: Instead of catalog product
+- Who: Lovable session, applying the owner's approved SQL unchanged through the migration tool.
+- What: `product_post_items` gained nullable `instead_of_product_id`, referencing `products(id)` with
+  ON DELETE SET NULL. `product_post_items_instead_of_check` requires the reference to be NULL or different
+  from the item's own `product_id`.
+- Why: on a recreation of a look (kind B3), an item may name the original look's catalog product it replaces
+  ("Instead of"). The foreign key requires a catalog product; the CHECK prohibits the item's own product.
+  The B3 meaning is for the separately developed app code, not an additional database restriction.
+- Verified the nullable UUID column, validated foreign key and CHECK, and zero populated new references.
+  Existing stored values and access rules unchanged; no backfill, test data, or app code changes.
+  Generated database types refreshed.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0013_shared_post_form_3c_instead_of.sql`.

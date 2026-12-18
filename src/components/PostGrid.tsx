@@ -2,7 +2,7 @@
  * A post with a picture (its own photo, else the stored cover of its link) is a picture tile; Question is labeled even
  * then. A post without one is a text tile with its label, its own words, and "from X" for an X or Threads link. */
 import { Link } from "@tanstack/react-router";
-import { BORDER, CAPTION, CRIMSON, ESPRESSO, SANS, WARM_WHITE } from "@/components/TalkPostCard";
+import { BORDER, CAPTION, CRIMSON, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE } from "@/components/TalkPostCard";
 import { coverUrl, gridThumbnail } from "@/lib/postMedia";
 import { tileLabel, tileSource, tileText } from "@/lib/teaGrid";
 
@@ -43,7 +43,7 @@ export function PostTile({ post }: { post: GridPost }) {
       style={{ position: "relative", display: "block", aspectRatio: "4 / 5", overflow: "hidden", borderRadius: 6, background: WARM_WHITE, textDecoration: "none", minWidth: 0 }}>
       {picture ? (
         <>
-          <img src={picture} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+          <img src={picture} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", background: NEUTRAL_FILL }} />
           {label && <span style={{ position: "absolute", top: 6, left: 6 }}><LabelChip label={label} onPicture /></span>}
         </>
       ) : (

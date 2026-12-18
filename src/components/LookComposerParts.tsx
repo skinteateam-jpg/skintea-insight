@@ -2,6 +2,8 @@
  * Everything shown comes from the catalog, the poster's own shelf or real hashtag usage; nothing is a stand-in.
  * Inputs use 16px text so phones do not zoom the page when one is focused. */
 import * as React from "react";
+import { useTrendData } from "@/lib/useTrendData";
+import { trendHashtag, trendKey, trendSuggestions } from "@/lib/trends";
 import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -1357,6 +1359,12 @@ export function LookHashtagField({ hashtags, setHashtags }: { hashtags: string[]
 
   const picked = new Set(hashtags.map((tag) => tag.replace(/^#+/, "").toLowerCase()));
   const add = (value: string) => { setHashtags((prev) => withHashtag(prev, value)); setInput(""); };
+  // Stage 7: existing trends first, most used first; picking one adds its hashtag. Trends already joined by a
+  // picked hashtag are not offered again.
+  const trendData = useTrendData();
+  const pickedTrendKeys = new Set(hashtags.map((tag) => trendKey(tag, trendData.seasonKeys)));
+  const shownTrends = trendSuggestions(prefix, trendData.trends, trendData.aliases, trendData.seasonKeys, 5)
+    .filter((trend) => !pickedTrendKeys.has(trendKey(trend.name, trendData.seasonKeys)));
   const shownSuggestions = suggestions.filter((row) => !picked.has(row.hashtag));
   const shownPopular = popular.filter((row) => !picked.has(row.hashtag));
 
@@ -1399,6 +1407,23 @@ export function LookHashtagField({ hashtags, setHashtags }: { hashtags: string[]
           Add
         </button>
       </div>
+      {shownTrends.length > 0 && (
+        <div role="group" aria-label="Trends" style={{ marginTop: 10 }}>
+          <div style={{ fontSize: 13, color: CAPTION, marginBottom: 6 }}>Trends</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {shownTrends.map((trend) => (
+              <button
+                type="button"
+                key={trend.id}
+                onClick={() => add(trendHashtag(trend.name))}
+                style={{ minHeight: 44, padding: "0 14px", border: `1px solid ${ESPRESSO}`, borderRadius: 999, background: CARD_WHITE, color: ESPRESSO, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}
+              >
+                {trend.name}{trend.postCount > 0 ? <span style={{ color: CAPTION, fontWeight: 400 }}> · {trend.postCount}</span> : null}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {shownSuggestions.length > 0 && (
         <div role="group" aria-label="Hashtag suggestions" style={{ marginTop: 6, background: CARD_WHITE, border: CARD_BORDER, borderRadius: 12, overflow: "hidden" }}>
           {shownSuggestions.map((row, index) => (

@@ -27,9 +27,12 @@ import { SKIN_TYPES } from "@/lib/opinionAggregate";
 import { useServerFn } from "@tanstack/react-start";
 import { fetchPostLinkDetails } from "@/lib/postLinks.functions";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
+import { normalizeHashtag } from "@/lib/lookSlots";
 import { LOOK_INPUT, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
 import PostGrid from "@/components/PostGrid";
 import { GRID_CHIPS, chipOf, matchesSearch, type GridChip } from "@/lib/teaGrid";
+import { useTrendData } from "@/lib/useTrendData";
+import { trendForSearch } from "@/lib/trends";
 import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, slotForProduct, type LookDraftItem, type LookProduct, type LookSlotKey } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
@@ -332,11 +335,15 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   // Stage 6: the Tea page is a grid with a search box and the Makeup / Skincare / Spill chips (none picked = everything).
   const [activeChip, setActiveChip] = React.useState<GridChip | null>(null);
   const [search, setSearch] = React.useState("");
+  // Stage 7: a search that names a trend (by name or alias) shows its page first, the same page the card links to.
+  const trendData = useTrendData();
+  const searchedTrend = search.trim() ? trendForSearch(search, trendData.trends, trendData.aliases, trendData.seasonKeys) : null;
   const { posts, itemsByPost, loading, failed, reload, setPosts } = useProductPosts();
   const { viewer, loaded: viewerLoaded, setViewerSkinType } = useViewerProfile();
   // Stage 3b: "I tried this" / "Guess the products" on a look or tip page opens the sheet already linked.
   const [composeConnection, setComposeConnection] = React.useState<{ connection: DraftConnection; intent: LookIntent } | null>(null);
   const [composeProduct, setComposeProduct] = React.useState<LookProduct | null>(null);
+  const [composeTag, setComposeTag] = React.useState<string | null>(null);
   const navigate = useNavigate();
   const [composeOpen, setComposeOpen] = React.useState(false);
   const [composePrompt, setComposePrompt] = React.useState<string | undefined>();
@@ -574,6 +581,16 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
               {posts.length === 0 ? "No product talk yet. Be the first to post." : "No posts match."}
             </div>
           ) : null}
+          {searchedTrend && (
+            <Link to="/trends/$slug" params={{ slug: searchedTrend.slug }}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 52, marginBottom: 10, padding: "0 14px", border: CARD_BORDER, borderRadius: 12, background: "#fff", color: ESPRESSO, textDecoration: "none", fontFamily: SANS }}>
+              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span style={{ fontSize: 11, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: CRIMSON, marginRight: 8 }}>Trend</span>
+                <span style={{ fontFamily: "Georgia, serif", fontSize: 16 }}>{searchedTrend.name}</span>
+              </span>
+              <span style={{ flexShrink: 0, fontSize: 13, color: CAPTION }}>{searchedTrend.postCount} {searchedTrend.postCount === 1 ? "post" : "posts"} ›</span>
+            </Link>
+          )}
           {hasFeed && (
             <PostGrid
               label="Tea posts"
@@ -617,6 +634,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
         signedIn={!!viewer}
         onOpen={(preset) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(preset); setComposeProduct(null); setComposeOpen(true); }}
         onReview={(product) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(null); setComposeProduct(product); setComposeOpen(true); }}
+        onTag={(tag) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(null); setComposeProduct(null); setComposeTag(tag); setComposeOpen(true); }}
       />
       {/* Compose sheet */}
       {viewer && (
@@ -628,9 +646,10 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
           viewer={viewer}
           onSkinTypeSaved={setViewerSkinType}
           onLinkDetails={() => { void reload(); }}
-          onPosted={() => { setComposeOpen(false); setComposeConnection(null); setComposeProduct(null); void reload(); setActiveChip(null); setSearch(""); }}
+          onPosted={() => { setComposeOpen(false); setComposeConnection(null); setComposeProduct(null); setComposeTag(null); void reload(); setActiveChip(null); setSearch(""); }}
           initialConnection={composeConnection}
           initialProduct={composeProduct}
+          initialHashtag={composeTag}
         />
       )}
       {!embedded && <Footer navSpacer />}
@@ -640,7 +659,9 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
 }
 
 /** Reads ?connect=…&intent=… once, looks up the page or tip post name, opens the sheet and clears the address. */
-function ConnectFromUrl({ ready, signedIn, onOpen, onReview }: {
+function ConnectFromUrl({ ready, signedIn, onOpen, onReview, onTag }: {
+  /** Stage 7: ?tag=<hashtag> from a trend page's "I tried this". */
+  onTag: (hashtag: string) => void;
   ready: boolean;
   signedIn: boolean;
   onOpen: (preset: { connection: DraftConnection; intent: LookIntent }) => void;
@@ -654,15 +675,18 @@ function ConnectFromUrl({ ready, signedIn, onOpen, onReview }: {
     const params = new URLSearchParams(window.location.search);
     const request = parseConnectRequest(params.get("connect"), params.get("intent"));
     const reviewId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.get("review") ?? "") ? params.get("review") : null;
-    if (!request && !reviewId) return;
+    const tag = normalizeHashtag(params.get("tag") ?? "");
+    if (!request && !reviewId && !tag) return;
     done.current = true;
     if (!signedIn) { void navigate({ to: "/login" }); return; }
     params.delete("connect");
     params.delete("intent");
     params.delete("review");
+    params.delete("tag");
     const rest = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
     void (async () => {
+      if (!request && !reviewId && tag) { onTag(tag); return; }
       if (!request && reviewId) {
         const { data } = await supabase.from("products")
           .select("id, name, brand, image_url, shade_name, product_family_name, category, subcategory").eq("id", reviewId).maybeSingle();
@@ -679,7 +703,7 @@ function ConnectFromUrl({ ready, signedIn, onOpen, onReview }: {
       const { data } = await (supabase as any).from("post_pages").select("id, kind, name").eq("id", request.id).eq("kind", request.target).maybeSingle();
       if (data) onOpen({ connection: { type: "page", pageId: data.id, kind: data.kind, name: data.name }, intent: request.intent });
     })();
-  }, [ready, signedIn, navigate, onOpen, onReview]);
+  }, [ready, signedIn, navigate, onOpen, onReview, onTag]);
   return null;
 }
 
@@ -934,12 +958,14 @@ function UsernamePrompt({ warnDraft = false }: { warnDraft?: boolean }) {
 }
 
 function ComposeSheet({
-  open, onOpenChange, promptContext, quotedPostId = null, viewer, onSkinTypeSaved, onPosted, onLinkDetails, initialConnection = null, initialProduct = null,
+  open, onOpenChange, promptContext, quotedPostId = null, viewer, onSkinTypeSaved, onPosted, onLinkDetails, initialConnection = null, initialProduct = null, initialHashtag = null,
 }: {
   /** Stage 3b: the page or tip the sheet opens connected to ("I tried this" on a page), or null. */
   initialConnection?: { connection: DraftConnection; intent: LookIntent } | null;
   /** Stage 4: "Review this" on a product page opens the sheet with that product already picked. */
   initialProduct?: LookProduct | null;
+  /** Stage 7: a trend's hashtag, preset when opened from a trend page. */
+  initialHashtag?: string | null;
   open: boolean;
   onOpenChange: (b: boolean) => void;
   promptContext?: string;
@@ -1026,7 +1052,7 @@ function ComposeSheet({
     releasePhotoPreviews();
     setStage("look-tea");
     setText("");
-    setHashtags([]);
+    setHashtags(initialHashtag ? [initialHashtag] : []);
     setLinkInput("");
     setLinkOwner(null);
     setIsTip(false);

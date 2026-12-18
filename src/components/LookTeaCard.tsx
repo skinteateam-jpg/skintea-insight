@@ -22,6 +22,7 @@ import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots
 import { reboughtPositions } from "@/lib/shelfFromPost";
 import { productBoxSections } from "@/lib/postRoutine";
 import { connectionThumbnail, type ConnectionLine } from "@/lib/postPages";
+import { inheritedTrend } from "@/lib/trends";
 import { gridPicture } from "@/components/PostGrid";
 import { cheaperLabel } from "@/lib/postInsteadOf";
 import { coverUrl, postMediaLayout } from "@/lib/postMedia";
@@ -527,6 +528,64 @@ function useConnectionThumb(line: ConnectionLine, postId: string): string | null
   return thumb;
 }
 
+type TrendLine = { id: string; name: string; slug: string; thumb: string | null };
+
+/** Stage 7: the post's trend line (⑤, second line): its own trend from its hashtags, or for a recreation (B3) the
+ *  trend its look page carries most. Thumbnail = the trend's No.1 post by fires with a picture, never this post. */
+function useTrendLine(postId: string, kind: string | null | undefined, line: ConnectionLine | null | undefined): TrendLine | null {
+  const [trend, setTrend] = React.useState<TrendLine | null>(null);
+  const lookPageId = line?.to === "look" ? line.id : null;
+  React.useEffect(() => {
+    let alive = true;
+    setTrend(null);
+    void (async () => {
+      const db = supabase as any;
+      const own = await db.from("product_post_trends").select("trend_id").eq("post_id", postId);
+      if (!alive || own.error) return;
+      let trendId: string | null = (own.data ?? [])[0]?.trend_id ?? null;
+      if (!trendId && kind === "B3" && lookPageId) {
+        const pagePosts = await db.from("product_posts").select("id").eq("page_id", lookPageId).neq("id", postId).limit(100);
+        const ids = ((pagePosts.data ?? []) as { id: string }[]).map((row) => row.id);
+        if (!alive || !ids.length) return;
+        const pageTrends = await db.from("product_post_trends").select("trend_id").in("post_id", ids);
+        if (!alive || pageTrends.error) return;
+        trendId = inheritedTrend(((pageTrends.data ?? []) as { trend_id: string }[]).map((row) => row.trend_id));
+      }
+      if (!trendId) return;
+      const [info, members] = await Promise.all([
+        db.from("trends").select("id, name, slug").eq("id", trendId).maybeSingle(),
+        db.from("product_post_trends").select("product_posts!inner(id, kind, photo_urls, link_cover_path, link_status, created_at)").eq("trend_id", trendId).limit(100),
+      ]);
+      if (!alive || info.error || !info.data) return;
+      const rows = ((members.data ?? []) as any[]).map((row) => Array.isArray(row.product_posts) ? row.product_posts[0] : row.product_posts).filter(Boolean);
+      const counts = rows.length ? await supabase.rpc("look_post_counts", { p_post_ids: rows.map((row: any) => row.id) }) : null;
+      if (!alive) return;
+      const fires = new Map<string, number>(((counts && !counts.error ? counts.data : []) ?? []).map((row: { post_id: string; fire_count: number }) => [row.post_id, row.fire_count] as [string, number]));
+      const ranked = [...rows].sort((a: any, b: any) => (fires.get(b.id) ?? 0) - (fires.get(a.id) ?? 0) || String(b.created_at).localeCompare(String(a.created_at)));
+      const top = ranked.find((row: any) => row.id !== postId && gridPicture({ id: row.id, kind: row.kind, title: null, photoUrls: row.photo_urls, linkCoverPath: row.link_cover_path, linkStatus: row.link_status }));
+      setTrend({
+        id: info.data.id, name: info.data.name, slug: info.data.slug,
+        thumb: top ? gridPicture({ id: top.id, kind: top.kind, title: null, photoUrls: top.photo_urls, linkCoverPath: top.link_cover_path, linkStatus: top.link_status }) : null,
+      });
+    })();
+    return () => { alive = false; };
+  }, [postId, kind, lookPageId]);
+  return trend;
+}
+
+function TrendRow({ trend }: { trend: TrendLine }) {
+  return (
+    <Link to="/trends/$slug" params={{ slug: trend.slug }} onClick={stop}
+      style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, color: CAPTION, fontSize: 13, textDecoration: "none", overflow: "hidden" }}>
+      {trend.thumb
+        ? <img src={trend.thumb} alt="" style={{ width: 28, height: 28, borderRadius: 4, objectFit: "cover", flexShrink: 0, background: "#F5F0EA" }} />
+        : <Link2 size={14} aria-hidden="true" style={{ flexShrink: 0 }} />}
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{trend.name}</span>
+      <ChevronRight size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
+    </Link>
+  );
+}
+
 function ConnectionRow({ line, postId }: { line: ConnectionLine; postId: string }) {
   const thumb = useConnectionThumb(line, postId);
   const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 6, color: CAPTION, fontSize: 13, textDecoration: "none", overflow: "hidden" };
@@ -752,6 +811,7 @@ export default function LookTeaCard({
   }), [photos.join("|"), post.link_url, post.link_platform, post.link_owner, linkStatus, post.link_cover_path, post.link_author, post.link_title]);
   const hasTile = layout.slides.some((slide) => slide.type === "tile");
   const productsHeading = layout.productsHeading ?? (post.kind === "A2" ? "Guessed" : null);
+  const trendLine = useTrendLine(post.id, post.kind, post.connection);
   const videoSlide = layout.slides.find((slide) => slide.type === "video");
   const showCarousel = photos.length > 0 || !!videoSlide;
   const loved = clean(post.loved);
@@ -986,6 +1046,7 @@ export default function LookTeaCard({
           )}
 
           {post.connection && <ConnectionRow line={post.connection} postId={post.id} />}
+          {trendLine && <TrendRow trend={trendLine} />}
 
           {full && layout.quote && <LookQuoteBox quote={layout.quote} source={layout.source} postId={post.id} onRemoved={markRemoved} />}
 

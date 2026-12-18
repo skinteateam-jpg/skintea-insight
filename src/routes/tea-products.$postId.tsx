@@ -141,6 +141,35 @@ function PostDetailPage() {
     return () => { alive = false; };
   }, [lookPageId, postId]);
 
+  // More <trend> looks (stage 7): other posts in this post's trend, most fires first.
+  const [trendMore, setTrendMore] = React.useState<{ name: string; slug: string; posts: GridPost[] } | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    setTrendMore(null);
+    void (async () => {
+      const db = supabase as any;
+      const own = await db.from("product_post_trends").select("trends(id, name, slug)").eq("post_id", postId).limit(1);
+      const trend = own.error ? null : ((own.data ?? [])[0]?.trends ?? null);
+      const t = Array.isArray(trend) ? trend[0] : trend;
+      if (!alive || !t) return;
+      const members = await db.from("product_post_trends")
+        .select("product_posts!inner(id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at)")
+        .eq("trend_id", t.id).neq("post_id", postId).limit(60);
+      if (!alive || members.error) return;
+      const rows = ((members.data ?? []) as any[]).map((row) => Array.isArray(row.product_posts) ? row.product_posts[0] : row.product_posts).filter(Boolean);
+      if (!rows.length) return;
+      const counts = await supabase.rpc("look_post_counts", { p_post_ids: rows.map((row: any) => row.id) });
+      if (!alive) return;
+      const fires = new Map<string, number>(((counts.error ? [] : counts.data) ?? []).map((row: { post_id: string; fire_count: number }) => [row.post_id, row.fire_count] as [string, number]));
+      rows.sort((a: any, b: any) => (fires.get(b.id) ?? 0) - (fires.get(a.id) ?? 0) || String(b.created_at).localeCompare(String(a.created_at)));
+      setTrendMore({ name: t.name, slug: t.slug, posts: rows.slice(0, 9).map((row: any) => ({
+        id: row.id, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
+        linkCoverPath: row.link_cover_path ?? null, linkStatus: row.link_status ?? null, linkPlatform: row.link_platform ?? null,
+      })) });
+    })();
+    return () => { alive = false; };
+  }, [postId]);
+
   async function toggleSave() {
     if (!userId) { void navigate({ to: "/login" }); return; }
     if (saving) return;
@@ -340,6 +369,14 @@ function PostDetailPage() {
               <Link to="/looks/$pageId" params={{ pageId: lookPageId }} style={{ color: ESPRESSO, textDecoration: "none" }}>Other takes on this look ›</Link>
             </h2>
             <PostGrid label="Other takes on this look" posts={otherTakes} />
+          </section>
+        )}
+        {trendMore && (
+          <section aria-label={`More ${trendMore.name} looks`} style={{ marginTop: 28 }}>
+            <h2 style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, margin: "0 0 10px" }}>
+              <Link to="/trends/$slug" params={{ slug: trendMore.slug }} style={{ color: ESPRESSO, textDecoration: "none" }}>More {trendMore.name} looks ›</Link>
+            </h2>
+            <PostGrid label={`More ${trendMore.name} looks`} posts={trendMore.posts} />
           </section>
         )}
         {relatedLooks.length > 0 && (

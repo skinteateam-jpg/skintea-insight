@@ -30,6 +30,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminClinicIntentsRouteImport } from './routes/admin.clinic-intents'
 import { Route as AdminRetailersRouteImport } from './routes/admin.retailers'
 import { Route as AdminTreatmentsRouteImport } from './routes/admin.treatments'
+import { Route as AdminTrendsRouteImport } from './routes/admin.trends'
 import { Route as CategorySlugRouteImport } from './routes/category.$slug'
 import { Route as ClinicsIndexRouteImport } from './routes/clinics.index'
 import { Route as ClinicsIdRouteImport } from './routes/clinics/$id'
@@ -43,6 +44,7 @@ import { Route as TipsPageIdRouteImport } from './routes/tips.$pageId'
 import { Route as TreatmentTalkPostIdRouteImport } from './routes/treatment-talk_.$postId'
 import { Route as TreatmentsIndexRouteImport } from './routes/treatments.index'
 import { Route as TreatmentsSlugRouteImport } from './routes/treatments.$slug'
+import { Route as TrendsSlugRouteImport } from './routes/trends.$slug'
 import { Route as ApiPublicCacheClinicVideoThumbnailRouteImport } from './routes/api/public/cache-clinic-video-thumbnail'
 import { Route as ApiPublicCacheSocialThumbnailRouteImport } from './routes/api/public/cache-social-thumbnail'
 import { Route as ApiPublicCheckPostLinksRouteImport } from './routes/api/public/check-post-links'
@@ -153,6 +155,11 @@ const AdminTreatmentsRoute = AdminTreatmentsRouteImport.update({
   path: '/admin/treatments',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminTrendsRoute = AdminTrendsRouteImport.update({
+  id: '/admin/trends',
+  path: '/admin/trends',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CategorySlugRoute = CategorySlugRouteImport.update({
   id: '/category/$slug',
   path: '/category/$slug',
@@ -218,6 +225,11 @@ const TreatmentsSlugRoute = TreatmentsSlugRouteImport.update({
   path: '/treatments/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TrendsSlugRoute = TrendsSlugRouteImport.update({
+  id: '/trends/$slug',
+  path: '/trends/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicCacheClinicVideoThumbnailRoute =
   ApiPublicCacheClinicVideoThumbnailRouteImport.update({
     id: '/api/public/cache-clinic-video-thumbnail',
@@ -263,6 +275,7 @@ export interface FileRoutesByFullPath {
   '/admin/clinic-intents': typeof AdminClinicIntentsRoute
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
+  '/admin/trends': typeof AdminTrendsRoute
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
@@ -274,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/tips/$pageId': typeof TipsPageIdRoute
   '/treatment-talk/$postId': typeof TreatmentTalkPostIdRoute
   '/treatments/$slug': typeof TreatmentsSlugRoute
+  '/trends/$slug': typeof TrendsSlugRoute
   '/admin/': typeof AdminIndexRoute
   '/clinics/': typeof ClinicsIndexRoute
   '/treatments/': typeof TreatmentsIndexRoute
@@ -303,6 +317,7 @@ export interface FileRoutesByTo {
   '/admin/clinic-intents': typeof AdminClinicIntentsRoute
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
+  '/admin/trends': typeof AdminTrendsRoute
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
@@ -314,6 +329,7 @@ export interface FileRoutesByTo {
   '/tips/$pageId': typeof TipsPageIdRoute
   '/treatment-talk/$postId': typeof TreatmentTalkPostIdRoute
   '/treatments/$slug': typeof TreatmentsSlugRoute
+  '/trends/$slug': typeof TrendsSlugRoute
   '/admin': typeof AdminIndexRoute
   '/clinics': typeof ClinicsIndexRoute
   '/treatments': typeof TreatmentsIndexRoute
@@ -344,6 +360,7 @@ export interface FileRoutesById {
   '/admin/clinic-intents': typeof AdminClinicIntentsRoute
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
+  '/admin/trends': typeof AdminTrendsRoute
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
@@ -355,6 +372,7 @@ export interface FileRoutesById {
   '/tips/$pageId': typeof TipsPageIdRoute
   '/treatment-talk_/$postId': typeof TreatmentTalkPostIdRoute
   '/treatments/$slug': typeof TreatmentsSlugRoute
+  '/trends/$slug': typeof TrendsSlugRoute
   '/admin/': typeof AdminIndexRoute
   '/clinics/': typeof ClinicsIndexRoute
   '/treatments/': typeof TreatmentsIndexRoute
@@ -386,6 +404,7 @@ export interface FileRouteTypes {
     | '/admin/clinic-intents'
     | '/admin/retailers'
     | '/admin/treatments'
+    | '/admin/trends'
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
@@ -397,6 +416,7 @@ export interface FileRouteTypes {
     | '/tips/$pageId'
     | '/treatment-talk/$postId'
     | '/treatments/$slug'
+    | '/trends/$slug'
     | '/admin/'
     | '/clinics/'
     | '/treatments/'
@@ -426,6 +446,7 @@ export interface FileRouteTypes {
     | '/admin/clinic-intents'
     | '/admin/retailers'
     | '/admin/treatments'
+    | '/admin/trends'
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
@@ -437,6 +458,7 @@ export interface FileRouteTypes {
     | '/tips/$pageId'
     | '/treatment-talk/$postId'
     | '/treatments/$slug'
+    | '/trends/$slug'
     | '/admin'
     | '/clinics'
     | '/treatments'
@@ -466,6 +488,7 @@ export interface FileRouteTypes {
     | '/admin/clinic-intents'
     | '/admin/retailers'
     | '/admin/treatments'
+    | '/admin/trends'
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
@@ -477,6 +500,7 @@ export interface FileRouteTypes {
     | '/tips/$pageId'
     | '/treatment-talk_/$postId'
     | '/treatments/$slug'
+    | '/trends/$slug'
     | '/admin/'
     | '/clinics/'
     | '/treatments/'
@@ -507,6 +531,7 @@ export interface RootRouteChildren {
   AdminClinicIntentsRoute: typeof AdminClinicIntentsRoute
   AdminRetailersRoute: typeof AdminRetailersRoute
   AdminTreatmentsRoute: typeof AdminTreatmentsRoute
+  AdminTrendsRoute: typeof AdminTrendsRoute
   CategorySlugRoute: typeof CategorySlugRoute
   ClinicsIdRoute: typeof ClinicsIdRoute
   ConcernsSlugRoute: typeof ConcernsSlugRoute
@@ -517,6 +542,7 @@ export interface RootRouteChildren {
   TipsPageIdRoute: typeof TipsPageIdRoute
   TreatmentTalkPostIdRoute: typeof TreatmentTalkPostIdRoute
   TreatmentsSlugRoute: typeof TreatmentsSlugRoute
+  TrendsSlugRoute: typeof TrendsSlugRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ClinicsIndexRoute: typeof ClinicsIndexRoute
   TreatmentsIndexRoute: typeof TreatmentsIndexRoute
@@ -675,6 +701,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTreatmentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/trends': {
+      id: '/admin/trends'
+      path: '/admin/trends'
+      fullPath: '/admin/trends'
+      preLoaderRoute: typeof AdminTrendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/category/$slug': {
       id: '/category/$slug'
       path: '/category/$slug'
@@ -766,6 +799,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TreatmentsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/trends/$slug': {
+      id: '/trends/$slug'
+      path: '/trends/$slug'
+      fullPath: '/trends/$slug'
+      preLoaderRoute: typeof TrendsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/cache-clinic-video-thumbnail': {
       id: '/api/public/cache-clinic-video-thumbnail'
       path: '/api/public/cache-clinic-video-thumbnail'
@@ -830,6 +870,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminClinicIntentsRoute: AdminClinicIntentsRoute,
   AdminRetailersRoute: AdminRetailersRoute,
   AdminTreatmentsRoute: AdminTreatmentsRoute,
+  AdminTrendsRoute: AdminTrendsRoute,
   CategorySlugRoute: CategorySlugRoute,
   ClinicsIdRoute: ClinicsIdRoute,
   ConcernsSlugRoute: ConcernsSlugRoute,
@@ -840,6 +881,7 @@ const rootRouteChildren: RootRouteChildren = {
   TipsPageIdRoute: TipsPageIdRoute,
   TreatmentTalkPostIdRoute: TreatmentTalkPostIdRoute,
   TreatmentsSlugRoute: TreatmentsSlugRoute,
+  TrendsSlugRoute: TrendsSlugRoute,
   AdminIndexRoute: AdminIndexRoute,
   ClinicsIndexRoute: ClinicsIndexRoute,
   TreatmentsIndexRoute: TreatmentsIndexRoute,

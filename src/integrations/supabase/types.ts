@@ -1834,6 +1834,37 @@ export type Database = {
           },
         ]
       }
+      product_post_trends: {
+        Row: {
+          post_id: string
+          trend_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          post_id: string
+          trend_id: string
+        }
+        Update: {
+          post_id?: string
+          trend_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_post_trends_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "product_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_post_trends_trend_id_fkey"
+            columns: ["trend_id"]
+            isOneToOne: false
+            referencedRelation: "trends"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_posts: {
         Row: {
           agree_count: number | null
@@ -3279,6 +3310,85 @@ export type Database = {
         }
         Relationships: []
       }
+      trend_aliases: {
+        Row: {
+          alias_key: string
+          created_at: string
+          trend_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          alias_key: string
+          created_at?: string
+          trend_id: string
+        }
+        Update: {
+          alias_key?: string
+          created_at?: string
+          trend_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trend_aliases_trend_id_fkey"
+            columns: ["trend_id"]
+            isOneToOne: false
+            referencedRelation: "trends"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trend_season_words: {
+        Row: {
+          created_at: string
+          word: string
+          word_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          word: string
+          word_key: string
+        }
+        Update: {
+          created_at?: string
+          word?: string
+          word_key?: string
+        }
+        Relationships: []
+      }
+      trend_tag_decisions: {
+        Row: {
+          decided_at: string
+          decided_by: string | null
+          decision: string
+          tag_key: string
+          trend_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          decided_at?: string
+          decided_by?: string | null
+          decision: string
+          tag_key: string
+          trend_id?: string | null
+        }
+        Update: {
+          decided_at?: string
+          decided_by?: string | null
+          decision?: string
+          tag_key?: string
+          trend_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trend_tag_decisions_trend_id_fkey"
+            columns: ["trend_id"]
+            isOneToOne: false
+            referencedRelation: "trends"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trending_treatments: {
         Row: {
           created_at: string | null
@@ -3313,6 +3423,34 @@ export type Database = {
           label?: string
           month?: string
           sort_order?: number
+        }
+        Relationships: []
+      }
+      trends: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          name_key: string
+          slug: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          name_key: string
+          slug: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          name_key?: string
+          slug?: string
         }
         Relationships: []
       }
@@ -3933,6 +4071,7 @@ export type Database = {
           video_count: number
         }[]
       }
+      refresh_post_trends: { Args: { p_post_id: string }; Returns: undefined }
       talk_post_authors: {
         Args: { p_post_ids: string[]; p_post_type: string }
         Returns: {
@@ -3949,6 +4088,28 @@ export type Database = {
         Returns: {
           like_count: number
           liked: boolean
+        }[]
+      }
+      trend_basic_key: { Args: { p_tag: string }; Returns: string }
+      trend_candidates: {
+        Args: { p_days?: number; p_min_users?: number }
+        Returns: {
+          post_count: number
+          sample_tag: string
+          tag_key: string
+          user_count: number
+        }[]
+      }
+      trend_key: { Args: { p_tag: string }; Returns: string }
+      trend_summaries: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          id: string
+          last_post_at: string
+          name: string
+          post_count: number
+          slug: string
         }[]
       }
     }

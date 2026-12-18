@@ -1569,3 +1569,46 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   `product_posts?select=id,kind&limit=1`.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0016_shared_post_form_6_guess_ratings_optional.sql`.
+
+### 2026-12-18 19:10 UTC — Shared post form stage 7: trends
+- Who: Lovable session, applying the owner's (Chi) exact approved migration through the migration tool.
+- Pre-checks (all true): none of the tables `trends`, `trend_aliases`, `trend_season_words`,
+  `trend_tag_decisions`, `product_post_trends` and none of the functions `trend_key`, `trend_basic_key`,
+  `refresh_post_trends`, `trend_summaries`, `trend_candidates` existed; no app code embeds trends or
+  `product_post_trends` (the only tables with a foreign key to `product_posts` before were
+  `product_post_items`, `shelf_items`, `product_post_fires`, `product_post_comments` and `product_posts`
+  itself); `profiles.is_admin` exists.
+- What, tables: `trends` (name, slug, name_key, created_by), `trend_aliases` (alias_key -> trend),
+  `trend_season_words` (word_key, word), `trend_tag_decisions` (tag_key, decision alias / trend / hashtag,
+  trend_id, decided_by), `product_post_trends` (post_id, trend_id; both cascade on delete).
+- What, functions: `trend_basic_key(text)` (lowercase, letters and digits only, trailing makeup / look /
+  looks removed); `trend_key(text)` (the basic key with a leading or trailing season word removed; empty for
+  a season word alone or a key shorter than 2); `trend_key_unique_guard()` (a key is a trend name or an
+  alias, never both); `refresh_post_trends(uuid)` (rebuilds one post's trend links; not callable by anon or
+  authenticated); `product_posts_trends_sync()` and `trends_resync_all()` (trigger functions);
+  `trend_summaries()` (public totals: post count and newest post time per trend); `trend_candidates(int,
+  int)` (admin only: tag keys used by 5+ members in 30 days that are not a trend, alias or decided tag).
+- What, triggers: `trends_key_unique_guard`, `trend_aliases_key_unique_guard`; `product_posts_trends_sync`
+  (AFTER INSERT OR UPDATE OF hashtags ON product_posts); `trends_resync`, `trend_aliases_resync`,
+  `trend_season_words_resync` (every post with hashtags is matched again when one of those tables changes).
+- Access: RLS on all five tables. Anyone (anon, authenticated) reads `trends`, `trend_aliases`,
+  `trend_season_words`, `product_post_trends`. Only admins (`profiles.is_admin`) write the first three and
+  read or write `trend_tag_decisions`; anon has no access to decisions. `product_post_trends` has no write
+  policy or grant for app roles: it is written only by the functions.
+- Data: the 13 starting season and occasion words were inserted (fall, autumn, winter, spring, summer,
+  holiday, christmas, halloween, valentines, datenight = "date night", wedding, prom, nye). No trends,
+  aliases, decisions or post links were created; existing posts are unchanged.
+- Why: trends are pages Skintea creates; members only use hashtags, and a hashtag joins a trend only when
+  its key equals the trend's key or an alias. Being similar never joins; the admin decides candidates.
+- Checked after applying (read-only, anon key): `trends?select=id,name&limit=1`,
+  `product_post_trends?select=post_id&limit=1`, `rpc/trend_summaries` (POST {}),
+  `product_posts?select=id,hashtags&limit=1` and
+  `product_post_items?select=position,products!product_id(id,name)&limit=1` all returned HTTP 200;
+  `rpc/trend_candidates` returned 401 permission denied for anon. `trend_key('#ToastyMakeup')`,
+  `trend_key('toasty fall')` and `trend_key('fallToastyLook')` = 'toasty'; `trend_key('Date Night')` and
+  `trend_key('#a')` = ''; `trend_basic_key('Clean Girl Look')` = 'cleangirl'.
+- Noted, not changed: the four admin policies call `auth.uid()` per row (performance advisor warning, no
+  effect on access).
+- Generated database types refreshed. No test data and no app code changes.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0017_shared_post_form_7_trends.sql`.

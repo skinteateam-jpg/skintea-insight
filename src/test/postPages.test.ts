@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  autoPageKindForQuote, canCreatePageName, cleanPageName, connectionIsTip, connectionLine, countTriedResults, pageNameKey, pageSections,
+  autoPageKindForQuote, canCreatePageName, connectionThumbnail, existingPageLine, onlyGuesses, cleanPageName, connectionIsTip, connectionLine, countTriedResults, pageNameKey, pageSections,
 } from "@/lib/postPages";
 
 describe("page names", () => {
@@ -73,9 +73,9 @@ describe("countTriedResults", () => {
 describe("pageSections", () => {
   const p = (id: string, kind: string, fires: number | null, createdAt: string) => ({ id, kind, fires, createdAt });
   it("orders a look page: breakdowns, guesses by fires, recreations", () => {
-    const posts = [p("b3", "B3", 0, "2026-12-03"), p("g1", "A2", 2, "2026-12-01"), p("g2", "A2", 9, "2026-12-02"), p("q", "quote", null, "2026-12-04")];
+    const posts = [p("b3", "B3", 0, "2026-12-03"), p("b3b", "B3", 4, "2026-12-01"), p("g1", "A2", 2, "2026-12-01"), p("g2", "A2", 9, "2026-12-02"), p("q", "quote", null, "2026-12-04")];
     expect(pageSections("look", posts).map((s) => [s.label, s.posts.map((x) => x.id)]))
-      .toEqual([["Breakdowns", ["q"]], ["Guesses", ["g2", "g1"]], ["Recreations", ["b3"]]]);
+      .toEqual([["Breakdowns", ["q"]], ["Guesses", ["g2", "g1"]], ["Recreations", ["b3b", "b3"]]]);
   });
   it("orders a tip page and hides empty sections", () => {
     const posts = [p("t1", "C5T", null, "2026-12-01"), p("t2", "C5T", null, "2026-12-05")];
@@ -96,5 +96,24 @@ describe("parseConnectRequest", () => {
     expect(parseConnectRequest("look:123", null)).toBeNull();
     expect(parseConnectRequest(`page:${id}`, null)).toBeNull();
     expect(parseConnectRequest(null, null)).toBeNull();
+  });
+});
+
+describe("look page helpers", () => {
+  it("knows a guesses-only page", () => {
+    expect(onlyGuesses([{ kind: "A2" }, { kind: "B3" }])).toBe(true);
+    expect(onlyGuesses([{ kind: "A2" }, { kind: "quote" }])).toBe(false);
+    expect(onlyGuesses([{ kind: "B3" }])).toBe(false);
+  });
+  it("picks a connection thumbnail: original first, never the current post", () => {
+    const c = (id: string, kind: string, fires: number, createdAt: string, picture: string | null) => ({ id, kind, fires, createdAt, picture });
+    const posts = [c("a", "B3", 9, "2026-12-05", "a.jpg"), c("q", "quote", 0, "2026-12-01", "q.jpg"), c("n", "B3", 1, "2026-12-06", null)];
+    expect(connectionThumbnail(posts, null)).toBe("q.jpg");
+    expect(connectionThumbnail(posts, "q")).toBe("a.jpg");
+    expect(connectionThumbnail([c("x", "B3", 0, "2026-12-01", null)], null)).toBeNull();
+  });
+  it("words the existing page line", () => {
+    expect(existingPageLine("Sabrina Carpenter · Coachella 2024", "look", 3)).toBe("This look already has a page · Sabrina Carpenter · Coachella 2024 · 3 posts");
+    expect(existingPageLine("Blush hack", "tip", 1)).toBe("This tip already has a page · Blush hack · 1 post");
   });
 });

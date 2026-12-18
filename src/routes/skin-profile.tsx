@@ -8,6 +8,8 @@ import { ClinicImage } from "@/components/ClinicImage";
 import { displayImages, useCategoryImages } from "@/lib/clinicPhotos";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchSavedPosts, fetchUserPosts, USER_POST_LABEL, type UserPost } from "@/lib/userPosts";
+import PostGrid, { type GridPost } from "@/components/PostGrid";
+import { recommendedCounts, recommendedLabel } from "@/lib/profileAnswers";
 import { useNavigate } from "@tanstack/react-router";
 import { shelfSectionOf } from "@/lib/shelfFromPost";
 
@@ -326,7 +328,7 @@ function SkinProfilePage() {
       {/* Signed out: only the sign-in prompt in the header renders. Every private section below belongs to an account. */}
       {userId && (
       <main style={{ maxWidth: 960, margin: "0 auto", padding: "20px 16px 80px" }}>
-        {tab === "tea" && <TeaTab posts={posts} topPicks={topPicks} loadingPosts={loadingPosts} loadingTopPicks={loadingTopPicks} topPicksError={topPicksError} postsError={postsError} />}
+        {tab === "tea" && <TeaTab userId={userId} posts={posts} topPicks={topPicks} loadingPosts={loadingPosts} loadingTopPicks={loadingTopPicks} topPicksError={topPicksError} postsError={postsError} />}
         {tab === "shelf" && <ShelfTab shelfItems={shelfItems} setShelfItems={setShelfItems} loadingShelf={loadingShelf} shelfError={shelfError} userId={userId} onShelfAdded={(it) => setShelfItems(prev => [it, ...prev])} />}
         {tab === "gift" && <GiftMeTab quizResult={quizResult} userId={userId} />}
         {tab === "saved" && <SavedTab userId={userId} />}
@@ -640,12 +642,54 @@ function TopPicksRow({ picks, loading, error, emptyHint }: { picks: PickCard[]; 
   );
 }
 
-function TeaTab({ posts, topPicks, loadingPosts, loadingTopPicks, topPicksError, postsError }: { posts: Post[]; topPicks: TopPick[]; loadingPosts: boolean; loadingTopPicks: boolean; topPicksError: boolean; postsError: boolean }) {
+function TeaTab({ userId, posts, topPicks, loadingPosts, loadingTopPicks, topPicksError, postsError }: { userId: string | null; posts: Post[]; topPicks: TopPick[]; loadingPosts: boolean; loadingTopPicks: boolean; topPicksError: boolean; postsError: boolean }) {
+  // Product posts show as the Tea grid, like the public profile (2026-12-16). Treatment and Surgery Talk posts stay
+  // as rows below: they are anonymous to everyone else and only the owner sees them here.
+  const [gridPosts, setGridPosts] = useState<GridPost[]>([]);
+  const [gridState, setGridState] = useState<"loading" | "ready" | "failed">("loading");
+  useEffect(() => {
+    let alive = true;
+    if (!userId) { setGridPosts([]); setGridState("ready"); return; }
+    setGridState("loading");
+    void (async () => {
+      const { data, error } = await (supabase as any).from("product_posts")
+        .select("id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform")
+        .eq("user_id", userId).order("created_at", { ascending: false }).limit(200);
+      if (!alive) return;
+      if (error) { setGridState("failed"); return; }
+      setGridPosts(((data ?? []) as any[]).map((row) => ({
+        id: row.id, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
+        linkCoverPath: row.link_cover_path ?? null, linkStatus: row.link_status ?? null, linkPlatform: row.link_platform ?? null,
+      })));
+      setGridState("ready");
+    })();
+    return () => { alive = false; };
+  }, [userId]);
+  const talkPosts = posts.filter((p) => p.kind !== "product");
   return (
     <>
       <TopPicksRow picks={topPicks} loading={loadingTopPicks} error={topPicksError} />
 
-      <SectionTitle>Posts {posts.length > 0 && <span style={{ fontWeight: 500, color: C.textLight, textTransform: "none", letterSpacing: 0 }}>({posts.length})</span>}</SectionTitle>
+      <SectionTitle>Posts {gridPosts.length > 0 && <span style={{ fontWeight: 500, color: C.textLight, textTransform: "none", letterSpacing: 0 }}>({gridPosts.length})</span>}</SectionTitle>
+      {gridState === "loading" ? (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 }}>
+          {[0,1,2].map(i => <Skel key={i} h={140} r={6} />)}
+        </div>
+      ) : gridState === "failed" ? (
+        <div style={{ fontSize: 12, color: C.bad, background: C.badBg, borderRadius: 10, padding: "12px 14px", fontWeight: 600 }}>
+          Couldn't load your posts. Reload the page to try again.
+        </div>
+      ) : gridPosts.length === 0 ? (
+        <div style={{ fontSize: 12, color: C.textLight, textAlign: "center", padding: "20px 10px", border: `0.5px dashed ${C.border}`, borderRadius: 10 }}>
+          No posts yet. Tap Spill the tea on the Tea page to post.
+        </div>
+      ) : (
+        <PostGrid label="Your posts" posts={gridPosts} />
+      )}
+
+      {(loadingPosts || postsError || talkPosts.length > 0) && (
+        <SectionTitle>Treatment & Surgery Talk <span style={{ fontWeight: 500, color: C.textLight, textTransform: "none", letterSpacing: 0 }}>(only you see these)</span></SectionTitle>
+      )}
       {loadingPosts ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {[0,1,2].map(i => <Skel key={i} h={64} r={10} />)}
@@ -654,13 +698,9 @@ function TeaTab({ posts, topPicks, loadingPosts, loadingTopPicks, topPicksError,
         <div style={{ fontSize: 12, color: C.bad, background: C.badBg, borderRadius: 10, padding: "12px 14px", fontWeight: 600 }}>
           Couldn't load your posts. Reload the page to try again.
         </div>
-      ) : posts.length === 0 ? (
-        <div style={{ fontSize: 12, color: C.textLight, textAlign: "center", padding: "20px 10px", border: `0.5px dashed ${C.border}`, borderRadius: 10 }}>
-          No posts yet. What you post on a product page, in Treatment Talk or in Surgery Talk appears here.
-        </div>
-      ) : (
-        <UserPostList posts={posts} />
-      )}
+      ) : talkPosts.length > 0 ? (
+        <UserPostList posts={talkPosts} />
+      ) : null}
     </>
   );
 }
@@ -729,6 +769,24 @@ function ShelfTab({ shelfItems, setShelfItems, loadingShelf, shelfError, userId,
     { label: "Other", items: ["Perfume", "Body Care", "Device"] },
   ];
   const [addOpen, setAddOpen] = useState<{ category?: string } | null>(null);
+
+  // "Recommended in N answers" (2026-12-13 design): their answers on questions that name a shelf product with
+  // Repurchased or Would buy again. Same rule as the public profile.
+  const [recommended, setRecommended] = useState<Map<string, number>>(new Map());
+  useEffect(() => {
+    let alive = true;
+    if (!userId) { setRecommended(new Map()); return; }
+    void (async () => {
+      const { data, error } = await (supabase as any).from("product_post_comments")
+        .select("id, product_id, verdict, created_at, product_posts!inner(kind)")
+        .eq("user_id", userId).is("parent_id", null).not("product_id", "is", null).eq("product_posts.kind", "D1").limit(500);
+      if (!alive || error) return;
+      setRecommended(recommendedCounts(((data ?? []) as any[]).map((row) => ({
+        id: row.id, productId: row.product_id ?? null, verdict: row.verdict ?? null, category: null, createdAt: row.created_at,
+      }))));
+    })();
+    return () => { alive = false; };
+  }, [userId]);
 
   const toggleTopPick = async (itemId: string, current: boolean) => {
     setShelfItems(prev => prev.map(i => i.id === itemId ? { ...i, is_top_pick: !current } : i));
@@ -817,6 +875,9 @@ function ShelfTab({ shelfItems, setShelfItems, loadingShelf, shelfError, userId,
                           <div style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.2, minHeight: 26 }}>{p.product_name}</div>
                           {p.brand && <div style={{ fontSize: 10, color: C.textLight, margin: "2px 0 0" }}>{p.brand}</div>}
                           {p.shade && <div style={{ fontSize: 10, color: C.textMid, margin: "2px 0 0" }}>Shade: {p.shade}</div>}
+                          {p.product_id && recommendedLabel(recommended.get(p.product_id)) && (
+                            <div style={{ fontSize: 10, color: C.bad, margin: "4px 0 0", fontWeight: 700 }}>{recommendedLabel(recommended.get(p.product_id))}</div>
+                          )}
                           {isMatch(p.match) && <div style={{ marginTop: 6 }}><MatchPill match={p.match} /></div>}
                         </div>
                       </>

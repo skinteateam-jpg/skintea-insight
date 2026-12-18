@@ -99,13 +99,34 @@ export function pageSections<T extends PagePost>(pageKind: PageKind, posts: read
     ? [
         { label: "Breakdowns", posts: of("quote").sort(newest) },
         { label: "Guesses", posts: of("A2").sort((a, b) => (b.fires ?? 0) - (a.fires ?? 0) || newest(a, b)) },
-        { label: "Recreations", posts: of("B3").sort(newest) },
+        // Recreations by popularity (fires), like guesses (2026-12-12 design: "再現を人気順").
+        { label: "Recreations", posts: of("B3").sort((a, b) => (b.fires ?? 0) - (a.fires ?? 0) || newest(a, b)) },
       ]
     : [
         { label: "Shared", posts: of("quote").sort(newest) },
         { label: "Tried it", posts: of("C5T").sort(newest) },
       ];
   return sections.filter((section) => section.posts.length > 0);
+}
+
+/** A look page with guesses and no breakdown says so once at the top (2026-12-12 design). */
+export const GUESSES_ONLY_NOTE = "No official list yet · guessed by the community";
+export function onlyGuesses(posts: readonly { kind: string | null }[]): boolean {
+  return posts.some((post) => post.kind === "A2") && !posts.some((post) => post.kind === "quote");
+}
+
+export type ThumbCandidate = { id: string; kind: string | null; fires: number | null; createdAt: string; picture: string | null };
+/** The small picture on a connection line: the page's top post with a picture, never the post being shown.
+ *  Top = the original breakdown first, then most fires, then newest. None means the line shows its name only. */
+export function connectionThumbnail(candidates: readonly ThumbCandidate[], currentPostId: string | null): string | null {
+  const ranked = [...candidates].sort((a, b) =>
+    Number(b.kind === "quote") - Number(a.kind === "quote") || (b.fires ?? 0) - (a.fires ?? 0) || b.createdAt.localeCompare(a.createdAt));
+  return ranked.find((post) => post.id !== currentPostId && post.picture)?.picture ?? null;
+}
+
+/** "This look already has a page · Name · N posts" when someone pastes a link that already has a page. */
+export function existingPageLine(name: string, kind: PageKind, posts: number): string {
+  return `This ${kind === "tip" ? "tip" : "look"} already has a page · ${name} · ${posts} ${posts === 1 ? "post" : "posts"}`;
 }
 
 export type ConnectRequest = { target: "look" | "tip" | "tippost"; id: string; intent: LookIntent };

@@ -11,7 +11,7 @@ import PostGrid from "@/components/PostGrid";
 import { CAPTION, CARD_BORDER, CRIMSON, ESPRESSO, SANS, WARM_WHITE } from "@/components/TalkPostCard";
 import { coverUrl } from "@/lib/postMedia";
 import { useLookSocial } from "@/lib/lookSocial";
-import { TRIED_RESULTS, countTriedResults, pageSections, type PageKind } from "@/lib/postPages";
+import { GUESSES_ONLY_NOTE, TRIED_RESULTS, countTriedResults, onlyGuesses, pageSections, type PageKind } from "@/lib/postPages";
 
 type PageRow = { id: string; kind: PageKind; name: string; source_url: string | null };
 type PostRow = {
@@ -76,6 +76,9 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
             </div>
 
             {kind === "tip" && <TriedCountsRow counts={tried} />}
+            {kind === "look" && onlyGuesses(posts) && (
+              <p style={{ margin: "0 0 14px", fontSize: 13, color: CAPTION }}>{GUESSES_ONLY_NOTE}</p>
+            )}
 
             {sections.length === 0 && <p style={{ fontSize: 13, color: CAPTION }}>No posts here yet.</p>}
             {sections.map((section) => (

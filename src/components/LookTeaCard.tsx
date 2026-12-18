@@ -21,7 +21,8 @@ import {
 import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots";
 import { reboughtPositions } from "@/lib/shelfFromPost";
 import { productBoxSections } from "@/lib/postRoutine";
-import type { ConnectionLine } from "@/lib/postPages";
+import { connectionThumbnail, type ConnectionLine } from "@/lib/postPages";
+import { gridPicture } from "@/components/PostGrid";
 import { cheaperLabel } from "@/lib/postInsteadOf";
 import { coverUrl, postMediaLayout } from "@/lib/postMedia";
 import { LookLinkVideo, LookQuoteBox, LookSourceLink } from "@/components/LookLinkMedia";
@@ -497,9 +498,41 @@ function FeedProductStrip({ items }: { items: LookTeaItem[] }) {
 }
 
 /** ⑤ The connection line: grey, one line, opens the Skintea page it names. */
-function ConnectionRow({ line }: { line: ConnectionLine }) {
-  const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 6, minHeight: 44, marginTop: 6, color: CAPTION, fontSize: 13, textDecoration: "none", overflow: "hidden" };
-  const content = <><Link2 size={14} aria-hidden="true" style={{ flexShrink: 0 }} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{line.label}</span><ChevronRight size={14} aria-hidden="true" style={{ flexShrink: 0 }} /></>;
+/** The small picture on the connection line (2026-12-12 design): the linked page's top post with a picture (the
+ *  original first, then most fires), never this post; a tried tip shows the tip's own picture. None = name only. */
+function useConnectionThumb(line: ConnectionLine, postId: string): string | null {
+  const [thumb, setThumb] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    setThumb(null);
+    void (async () => {
+      const cols = "id, kind, photo_urls, link_cover_path, link_status, created_at";
+      const query = line.to === "post"
+        ? supabase.from("product_posts").select(cols).eq("id", line.id).limit(1)
+        : supabase.from("product_posts").select(cols).eq("page_id", line.id).order("created_at", { ascending: false }).limit(40);
+      const { data, error } = await (query as any);
+      if (!alive || error) return;
+      const rows = (data ?? []) as { id: string; kind: string | null; photo_urls: string[] | null; link_cover_path: string | null; link_status: string | null; created_at: string }[];
+      if (!rows.length) return;
+      const counts = line.to === "post" ? null : await supabase.rpc("look_post_counts", { p_post_ids: rows.map((row) => row.id) });
+      if (!alive) return;
+      const fires = new Map<string, number>(((counts && !counts.error ? counts.data : []) ?? []).map((row: { post_id: string; fire_count: number }) => [row.post_id, row.fire_count] as [string, number]));
+      setThumb(connectionThumbnail(rows.map((row) => ({
+        id: row.id, kind: row.kind, fires: fires.get(row.id) ?? 0, createdAt: row.created_at,
+        picture: gridPicture({ id: row.id, kind: row.kind, title: null, photoUrls: row.photo_urls, linkCoverPath: row.link_cover_path, linkStatus: row.link_status }),
+      })), line.to === "post" ? null : postId));
+    })();
+    return () => { alive = false; };
+  }, [line.to, line.id, postId]);
+  return thumb;
+}
+
+function ConnectionRow({ line, postId }: { line: ConnectionLine; postId: string }) {
+  const thumb = useConnectionThumb(line, postId);
+  const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 6, color: CAPTION, fontSize: 13, textDecoration: "none", overflow: "hidden" };
+  const content = <>{thumb
+    ? <img src={thumb} alt="" style={{ width: 28, height: 28, borderRadius: 4, objectFit: "cover", flexShrink: 0, background: "#F5F0EA" }} />
+    : <Link2 size={14} aria-hidden="true" style={{ flexShrink: 0 }} />}<span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{line.label}</span><ChevronRight size={14} aria-hidden="true" style={{ flexShrink: 0 }} /></>;
   if (line.to === "post") return <Link to="/tea-products/$postId" params={{ postId: line.id }} onClick={stop} style={style}>{content}</Link>;
   if (line.to === "tip") return <Link to="/tips/$pageId" params={{ pageId: line.id }} onClick={stop} style={style}>{content}</Link>;
   return <Link to="/looks/$pageId" params={{ pageId: line.id }} onClick={stop} style={style}>{content}</Link>;
@@ -952,7 +985,7 @@ export default function LookTeaCard({
             </p>
           )}
 
-          {post.connection && <ConnectionRow line={post.connection} />}
+          {post.connection && <ConnectionRow line={post.connection} postId={post.id} />}
 
           {full && layout.quote && <LookQuoteBox quote={layout.quote} source={layout.source} postId={post.id} onRemoved={markRemoved} />}
 

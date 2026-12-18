@@ -10,6 +10,7 @@ import { profileHref } from "@/lib/talkAuthors";
 import { replyParentId, threadComments, type LookComment } from "@/lib/lookSocial";
 import { Flame, X } from "lucide-react";
 import { LOOK_VERDICTS } from "@/lib/lookVerdicts";
+import { isLookCatalogProduct } from "@/lib/lookSlots";
 import { cleanProductQuery, mentionedLabel, mostMentioned } from "@/lib/postAnswers";
 
 type Profile = { username: string | null; avatarUrl: string | null };
@@ -142,10 +143,12 @@ export default function LookComments({
     let alive = true;
     const timer = window.setTimeout(() => {
       void (async () => {
-        const { data, error: searchError } = await supabase.from("products").select("id, name, brand, image_url")
-          .eq("is_active", true).or(`name.ilike.%${term}%,brand.ilike.%${term}%`).limit(6);
+        // Beauty products only, the same rule as Add products (no clothes, bags or accessories).
+        const { data, error: searchError } = await supabase.from("products").select("id, name, brand, image_url, category, subcategory")
+          .eq("is_active", true).or(`name.ilike.%${term}%,brand.ilike.%${term}%`).limit(20);
         if (!alive) return;
-        setProductHits((data ?? []) as ProductLite[]);
+        setProductHits(((data ?? []) as (ProductLite & { category: string | null; subcategory: string | null })[])
+          .filter((row) => isLookCatalogProduct(row.category, row.subcategory)).slice(0, 6));
         setSearchFailed(!!searchError);
       })();
     }, 250);
@@ -188,7 +191,7 @@ export default function LookComments({
     const { error: deleteError, count } = await supabase.from("product_post_comments")
       .delete({ count: "exact" }).eq("id", comment.id);
     if (deleteError || count === 0) {
-      setError(deleteError ? `Couldn't delete: ${deleteError.message}` : "Couldn't delete this comment.");
+      setError(deleteError ? `Couldn't delete: ${deleteError.message}` : (isQuestion && !comment.parentId ? "Couldn't delete this answer." : "Couldn't delete this comment."));
       return;
     }
     setComments((prev) => prev.filter((row) => row.id !== comment.id && row.parentId !== comment.id));
@@ -255,7 +258,7 @@ export default function LookComments({
   return (
     <>
       {/* The list starts straight under the post; the input is fixed to the bottom of the screen. */}
-      <section id="comments" aria-label="Comments" style={{ marginTop: 16, scrollMarginTop: 64, fontFamily: SANS }}>
+      <section id="comments" aria-label={isQuestion ? "Answers" : "Comments"} style={{ marginTop: 16, scrollMarginTop: 64, fontFamily: SANS }}>
         <h2 style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, margin: 0 }}>
           {isQuestion ? "Answers" : "Comments"}{state === "ready" && comments.length > 0 ? ` (${comments.length})` : ""}
         </h2>
@@ -271,7 +274,7 @@ export default function LookComments({
           </div>
         )}
         {state === "loading" && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>{isQuestion ? "Loading answers…" : "Loading comments…"}</p>}
-        {state === "failed" && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>Couldn't load comments. Reload to try again.</p>}
+        {state === "failed" && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>Couldn't load {isQuestion ? "answers" : "comments"}. Reload to try again.</p>}
         {state === "ready" && threads.length === 0 && <p style={{ margin: "10px 0 0", fontSize: 13, color: CAPTION }}>{isQuestion ? "No answers yet." : "No comments yet."}</p>}
         {threads.map((thread, index) => (
           <div key={thread.comment.id} style={{ borderTop: index === 0 ? "none" : CARD_BORDER, marginTop: index === 0 ? 0 : 8 }}>
@@ -293,7 +296,7 @@ export default function LookComments({
             <>
               {replyTo && (
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 13, color: CAPTION }}>
-                  <span>{replyName ? `Replying to @${replyName}` : "Replying to a comment"}</span>
+                  <span>{replyName ? `Replying to @${replyName}` : (isQuestion ? "Replying to an answer" : "Replying to a comment")}</span>
                   <button type="button" onClick={() => setReplyTo(null)} style={{ ...TEXT_BUTTON, color: ESPRESSO }}>Cancel</button>
                 </div>
               )}

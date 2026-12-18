@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { addLookItemsToShelf, ratedShelfSources, undoShelfAdds } from "@/lib/shelfFromPost";
 import { classifyPost, productDepartment, showTipChip, type LinkOwner } from "@/lib/postKind";
 import { cleanSimilar, syncRoutineOrder } from "@/lib/postRoutine";
-import { autoPageKindForQuote, canCreatePageName, cleanPageName, connectionIsTip, connectionLine, pageNameKey, type ConnectionLine, type LookIntent, type TriedResult, parseConnectRequest } from "@/lib/postPages";
+import { autoPageKindForQuote, existingPageLine, canCreatePageName, cleanPageName, connectionIsTip, connectionLine, pageNameKey, type ConnectionLine, type LookIntent, type TriedResult, parseConnectRequest } from "@/lib/postPages";
 import PostConnectPicker, { type DraftConnection } from "@/components/PostConnectPicker";
 import { insteadOfOptions, type InsteadOfOption } from "@/lib/postInsteadOf";
 import { linkProblem, parsePostLink, LINK_OTHER_X_THREADS, LINK_UNSUPPORTED, PLATFORM_LABEL } from "@/lib/postLink";
@@ -1378,6 +1378,22 @@ function ComposeSheet({
   const link = React.useMemo(() => parsePostLink(linkInput), [linkInput]);
   // The owner answer only counts while there is a supported link.
   const postLinkOwner: LinkOwner | null = link.status === "ok" ? linkOwner : null;
+
+  // Someone pastes a link that already has a page: say so, with the page (2026-12-12 design). Posting still works.
+  const [existingPage, setExistingPage] = React.useState<{ id: string; kind: "look" | "tip"; name: string; posts: number } | null>(null);
+  const pastedUrl = link.status === "ok" && postLinkOwner === "other" ? link.url : null;
+  React.useEffect(() => {
+    let alive = true;
+    setExistingPage(null);
+    if (!pastedUrl) return;
+    void (async () => {
+      const { data, error } = await (supabase as any).from("post_pages").select("id, kind, name").eq("source_url", pastedUrl).limit(1).maybeSingle();
+      if (!alive || error || !data) return;
+      const { count } = await supabase.from("product_posts").select("id", { count: "exact", head: true }).eq("page_id", data.id);
+      if (alive) setExistingPage({ id: data.id, kind: data.kind === "tip" ? "tip" : "look", name: data.name, posts: count ?? 0 });
+    })();
+    return () => { alive = false; };
+  }, [pastedUrl]);
   const linkIssue = linkProblem(link, linkOwner);
   // Someone else's link, or a guess (A2): products are optional and so is each product's rating. Only what the poster
   // has used gets rated; an unrated product never becomes a review or a My Shelf row (2026-12-18).
@@ -1390,6 +1406,12 @@ function ComposeSheet({
   // Someone else's link joins its page automatically, so a manual connection only counts on an own post.
   const activeConnection = postLinkOwner === "other" ? null : connection;
   const connectedTip = !!activeConnection && activeConnection.type !== "new-look" && connectionIsTip(activeConnection);
+  // The caption example changes with the way in (2026-12-13 design).
+  const captionPlaceholder = initialProduct ? "How did it work on your skin?"
+    : activeConnection && connectedTip ? "Did it work for you?"
+    : activeConnection && lookIntent === "guess" ? "Which products do you think were used?"
+    : activeConnection ? "How close did you get? What did you swap?"
+    : "Write a caption…";
   // Stage 3c: on a recreation of an existing look page, the products of its breakdowns are the "Instead of" choices.
   const recreatingPageId = activeConnection?.type === "page" && activeConnection.kind === "look" && lookIntent === "tried" ? activeConnection.pageId : null;
   const [insteadChoices, setInsteadChoices] = React.useState<InsteadOfOption[]>([]);
@@ -1611,6 +1633,13 @@ function ComposeSheet({
               {linkIssue === LINK_OTHER_X_THREADS && (
                 <div role="alert" style={{ marginTop: 6, fontSize: 13, color: CRIMSON }}>{LINK_OTHER_X_THREADS}</div>
               )}
+              {postLinkOwner === "other" && existingPage && (
+                <a href={`/${existingPage.kind === "tip" ? "tips" : "looks"}/${existingPage.id}`} target="_blank" rel="noopener"
+                  style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 44, marginTop: 6, fontSize: 13, color: CAPTION, textDecoration: "none" }}>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{existingPageLine(existingPage.name, existingPage.kind, existingPage.posts)}</span>
+                  <span style={{ flexShrink: 0, color: ESPRESSO, fontWeight: 500 }}>See it ›</span>
+                </a>
+              )}
             </>
           )}
         </div>
@@ -1629,7 +1658,7 @@ function ComposeSheet({
           value={text}
           maxLength={2200}
           onChange={(e) => setText(e.target.value)}
-          placeholder={initialProduct ? "How did it work on your skin?" : "Write a caption…"}
+          placeholder={captionPlaceholder}
           aria-label="Caption"
           style={{ ...LOOK_INPUT, minHeight: 104, resize: "vertical", lineHeight: 1.5, marginBottom: tipOffered ? 8 : 18 }}
         />

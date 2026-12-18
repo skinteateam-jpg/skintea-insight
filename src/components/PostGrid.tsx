@@ -1,0 +1,66 @@
+/* The post grid (stage 6, 2026-12-18): the Tea page, profiles and look pages all show posts this way.
+ * A post with a picture (its own photo, else the stored cover of its link) is a picture tile; Question is labeled even
+ * then. A post without one is a text tile with its label, its own words, and "from X" for an X or Threads link. */
+import { Link } from "@tanstack/react-router";
+import { BORDER, CAPTION, CRIMSON, ESPRESSO, SANS, WARM_WHITE } from "@/components/TalkPostCard";
+import { coverUrl, gridThumbnail } from "@/lib/postMedia";
+import { tileLabel, tileSource, tileText } from "@/lib/teaGrid";
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+
+export type GridPost = {
+  id: string;
+  kind: string | null;
+  title: string | null;
+  body?: string | null;
+  photoUrls?: readonly string[] | null;
+  linkCoverPath?: string | null;
+  linkStatus?: string | null;
+  linkPlatform?: string | null;
+};
+
+export function gridPicture(post: GridPost): string | null {
+  return gridThumbnail((post.photoUrls ?? []).filter((url) => typeof url === "string" && url.trim()), coverUrl(SUPABASE_URL, post.linkCoverPath, post.linkStatus));
+}
+
+function LabelChip({ label, onPicture }: { label: string; onPicture: boolean }) {
+  return (
+    <span style={{
+      fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", lineHeight: 1,
+      color: onPicture ? WARM_WHITE : CRIMSON, background: onPicture ? CRIMSON : "transparent",
+      padding: onPicture ? "4px 6px" : 0, borderRadius: 4,
+    }}>{label}</span>
+  );
+}
+
+export function PostTile({ post }: { post: GridPost }) {
+  const picture = gridPicture(post);
+  const label = tileLabel(post.kind, !!picture);
+  const text = tileText(post.title, post.body);
+  const source = tileSource(post.linkPlatform);
+  return (
+    <Link to="/tea-products/$postId" params={{ postId: post.id }} aria-label={`${label ? `${label}: ` : ""}${text || "Post"}`}
+      style={{ position: "relative", display: "block", aspectRatio: "4 / 5", overflow: "hidden", borderRadius: 6, background: WARM_WHITE, textDecoration: "none", minWidth: 0 }}>
+      {picture ? (
+        <>
+          <img src={picture} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+          {label && <span style={{ position: "absolute", top: 6, left: 6 }}><LabelChip label={label} onPicture /></span>}
+        </>
+      ) : (
+        <div style={{ width: "100%", height: "100%", boxSizing: "border-box", border: `1px solid ${BORDER}`, borderRadius: 6, padding: 8, display: "flex", flexDirection: "column", gap: 6, fontFamily: SANS }}>
+          {label && <LabelChip label={label} onPicture={false} />}
+          <span style={{ flex: 1, minHeight: 0, overflow: "hidden", color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: 13, lineHeight: 1.35, overflowWrap: "anywhere" }}>{text}</span>
+          {source && <span style={{ fontSize: 10, color: CAPTION }}>{source}</span>}
+        </div>
+      )}
+    </Link>
+  );
+}
+
+export default function PostGrid({ posts, label }: { posts: readonly GridPost[]; label?: string }) {
+  return (
+    <div role="list" aria-label={label} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 }}>
+      {posts.map((post) => <div key={post.id} role="listitem" style={{ minWidth: 0 }}><PostTile post={post} /></div>)}
+    </div>
+  );
+}

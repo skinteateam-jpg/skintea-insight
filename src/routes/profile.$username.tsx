@@ -1,10 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Lock, X, User } from "lucide-react";
+import { Flame, Lock, X, User } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import { supabase } from "@/integrations/supabase/client";
 import { shelfSectionOf } from "@/lib/shelfFromPost";
+import PostGrid, { type GridPost } from "@/components/PostGrid";
+import { helpfulLabel, helpfulTotal, knowsAbout, recommendedCounts, recommendedLabel, sortAnswers, type ProfileAnswer } from "@/lib/profileAnswers";
+
+type AnswerRow = ProfileAnswer & { postId: string; question: string | null; content: string; productName: string | null };
 
 export const Route = createFileRoute("/profile/$username")({
   component: PublicProfilePage,
@@ -54,6 +58,7 @@ type ShelfItem = {
   is_pr: boolean;
   rebought_at: string | null;
   shade: string | null;
+  product_id: string | null;
 };
 type WishItem = {
   id: string;
@@ -73,6 +78,13 @@ function PublicProfilePage() {
   const [logs, setLogs] = useState<PublicLog[]>([]);
   const [isMember, setIsMember] = useState(false);
   const [tab, setTab] = useState<"tea" | "shelf" | "gift">("tea");
+  // Stage 6: their Skintea posts as the same grid as the Tea page, and their answers on questions.
+  const [gridPosts, setGridPosts] = useState<GridPost[]>([]);
+  const [gridState, setGridState] = useState<"loading" | "ready" | "failed">("loading");
+  const [postCategories, setPostCategories] = useState<(string | null)[]>([]);
+  const [answers, setAnswers] = useState<AnswerRow[]>([]);
+  const [answerFires, setAnswerFires] = useState<Map<string, number>>(new Map());
+  const [answersOpen, setAnswersOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [posts, setPosts] = useState<TeaPost[]>([]);
   const [openPost, setOpenPost] = useState<TeaPost | null>(null);
@@ -123,7 +135,46 @@ function PublicProfilePage() {
     if (!profile?.user_id) return;
     const uid = profile.user_id;
     let alive = true;
-    // Posts are not read here (see the Tea tab below). There is no tea_posts table.
+    // Their product posts (already public on the Tea page under their username). Treatment Talk is never read here.
+    (async () => {
+      setGridState("loading");
+      const { data, error } = await (supabase as any).from("product_posts")
+        .select("id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform")
+        .eq("user_id", uid).order("created_at", { ascending: false }).limit(200);
+      if (!alive) return;
+      if (error) { setGridState("failed"); return; }
+      const rows = (data ?? []) as any[];
+      setGridPosts(rows.map((row) => ({
+        id: row.id, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
+        linkCoverPath: row.link_cover_path ?? null, linkStatus: row.link_status ?? null, linkPlatform: row.link_platform ?? null,
+      })));
+      setGridState("ready");
+      if (rows.length) {
+        const { data: items } = await supabase.from("product_post_items").select("products!product_id(category)").in("post_id", rows.map((row) => row.id));
+        if (alive) setPostCategories(((items ?? []) as any[]).map((item) => (Array.isArray(item.products) ? item.products[0] : item.products)?.category ?? null));
+      }
+    })();
+    // Their answers: top-level comments on question posts. Fire totals only, never who fired.
+    (async () => {
+      const { data, error } = await (supabase as any).from("product_post_comments")
+        .select("id, post_id, content, product_id, verdict, created_at, product_posts!inner(title, kind), products!product_id(name, brand, category)")
+        .eq("user_id", uid).is("parent_id", null).eq("product_posts.kind", "D1").order("created_at", { ascending: false }).limit(300);
+      if (!alive || error) return;
+      const rows: AnswerRow[] = ((data ?? []) as any[]).map((row) => {
+        const question = Array.isArray(row.product_posts) ? row.product_posts[0] : row.product_posts;
+        const product = Array.isArray(row.products) ? row.products[0] : row.products;
+        return {
+          id: row.id, postId: row.post_id, content: row.content ?? "", productId: row.product_id ?? null, verdict: row.verdict ?? null,
+          category: product?.category ?? null, createdAt: row.created_at, question: question?.title ?? null,
+          productName: product ? `${product.brand ? `${product.brand} ` : ""}${product.name ?? ""}`.trim() : null,
+        };
+      });
+      setAnswers(rows);
+      if (rows.length) {
+        const counts = await (supabase as any).rpc("answer_fire_counts", { p_comment_ids: rows.map((row) => row.id) });
+        if (alive && !counts.error) setAnswerFires(new Map(((counts.data ?? []) as { comment_id: string; fire_count: number }[]).map((row) => [row.comment_id, row.fire_count])));
+      }
+    })();
     (async () => {
       // This is a public page: every shelf query on it is filtered to is_public. There is no fallback query —
       // the previous one retried WITHOUT that filter, so any error on the first query published private items.
@@ -131,7 +182,7 @@ function PublicProfilePage() {
       try {
         const { data, error } = await supabase
           .from("shelf_items" as any)
-          .select("id,category,product_name,brand,emoji,is_top_pick,status,is_pr,rebought_at,shade")
+          .select("id,category,product_name,brand,emoji,is_top_pick,status,is_pr,rebought_at,shade,product_id")
           .eq("user_id", uid)
           .eq("is_public", true)
           .order("created_at", { ascending: false });
@@ -153,6 +204,11 @@ function PublicProfilePage() {
     })();
     return () => { alive = false; };
   }, [profile?.user_id]);
+
+  const helpful = helpfulLabel(helpfulTotal(answerFires, answers.map((answer) => answer.id)));
+  const knows = useMemo(() => knowsAbout(answers, postCategories), [answers, postCategories]);
+  const recommended = useMemo(() => recommendedCounts(answers), [answers]);
+  const sortedAnswers = useMemo(() => sortAnswers(answers, answerFires), [answers, answerFires]);
 
   // Locked only when there is something behind the lock.
   const locked = !isMember && logs.length > 0;
@@ -196,8 +252,22 @@ function PublicProfilePage() {
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 16 }}>@{profile.username}</div>
+              {helpful && (
+                <button type="button" onClick={() => setAnswersOpen(true)}
+                  style={{ background: "transparent", border: "none", padding: 0, minHeight: 44, cursor: "pointer", fontSize: 13, color: C.ink, textDecoration: "underline", textUnderlineOffset: 3 }}>
+                  {helpful}
+                </button>
+              )}
             </div>
           </div>
+          {knows.length > 0 && (
+            <div role="group" aria-label="Knows about" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 10 }}>
+              <span style={{ fontSize: 11, color: C.muted }}>Knows about</span>
+              {knows.map((category) => (
+                <span key={category} style={{ fontSize: 12, color: C.ink, border: `0.5px solid ${C.border}`, borderRadius: 999, padding: "3px 10px", background: "#fff" }}>{category}</span>
+              ))}
+            </div>
+          )}
 
           {/* WHAT I'VE DONE strip — public, read-only */}
           <div style={{ marginTop: 16 }}>
@@ -233,7 +303,7 @@ function PublicProfilePage() {
           {/* Tabs: only Tea / Shelf / Gift */}
           <div style={{ display: "flex", marginTop: 16 }}>
             {[
-              { id: "tea" as const, icon: "☕", label: "The Tea" },
+              { id: "tea" as const, icon: "☕", label: "Posts" },
               { id: "shelf" as const, icon: "🧴", label: "My Shelf" },
               { id: "gift" as const, icon: "🎁", label: "Gift Me" },
             ].map(t => {
@@ -254,26 +324,15 @@ function PublicProfilePage() {
 
       <main style={{ maxWidth: 960, margin: "0 auto", padding: "20px 16px 80px", fontFamily: "'DM Sans', system-ui, -apple-system, sans-serif" }}>
         {tab === "tea" && (
-          // A public profile lists no posts (2026-09-16). Treatment Talk posts are published without a name and must never be
-          // traceable to a profile; product and surgery posts carry no per-post choice to appear here. The tab stays.
-          true ? (
-            <div style={{ fontSize: 13, color: C.muted, textAlign: "center", padding: "32px 12px", lineHeight: 1.5 }}>
-              Posts aren't shown on profiles. Treatment Talk posts are published without a name, so they are never linked to a person.
-            </div>
-          ) : postsError ? (
+          // Their product posts as the Tea grid (2026-12-16). Treatment Talk posts are anonymous and never listed here.
+          gridState === "failed" ? (
             <div style={{ fontSize: 13, color: C.crimson, textAlign: "center", padding: "32px 12px", fontWeight: 600 }}>Couldn't load posts. Reload the page to try again.</div>
-          ) : posts.length === 0 ? (
+          ) : gridState === "loading" ? (
+            <div style={{ fontSize: 13, color: C.muted, textAlign: "center", padding: "32px 12px" }}>Loading…</div>
+          ) : gridPosts.length === 0 ? (
             <div style={{ fontSize: 13, color: C.muted, textAlign: "center", padding: "32px 12px" }}>No posts yet.</div>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
-              {posts.map(p => (
-                <button key={p.id} onClick={() => setOpenPost(p)}
-                  style={{ aspectRatio: "1", background: p.bg_color ?? "#F5F0EB", border: "none", cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}>
-                  {/* The post's own emoji only — no stand-in when the post has none. */}
-                  {p.emoji && <span style={{ fontSize: 40 }}>{p.emoji}</span>}
-                </button>
-              ))}
-            </div>
+            <PostGrid label="Posts" posts={gridPosts} />
           )
         )}
 
@@ -299,6 +358,9 @@ function PublicProfilePage() {
                           <div style={{ fontSize: 11, fontWeight: 700, color: C.ink, lineHeight: 1.2, minHeight: 26 }}>{p.product_name}</div>
                           {p.brand && <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>{p.brand}</div>}
                           {p.shade && <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>Shade: {p.shade}</div>}
+                          {p.product_id && recommendedLabel(recommended.get(p.product_id)) && (
+                            <div style={{ fontSize: 10, color: C.crimson, marginTop: 4, fontWeight: 700 }}>{recommendedLabel(recommended.get(p.product_id))}</div>
+                          )}
                           {p.is_pr && (
                             <span style={{ display: "inline-block", marginTop: 4, fontSize: 10, fontWeight: 800, letterSpacing: 0.3, padding: "2px 5px", borderRadius: 3, border: `0.5px solid ${C.border}`, color: C.ink }}>
                               {p.rebought_at ? "PR → Bought it again" : "PR"}
@@ -376,6 +438,31 @@ function PublicProfilePage() {
             {openPost.caption && <p style={{ marginTop: 10, fontSize: 14, lineHeight: 1.5, color: C.ink }}>{openPost.caption}</p>}
             {/* An unknown count is not zero, so nothing renders when it is null. */}
             {openPost.likes_count != null && <div style={{ fontSize: 13, color: C.ink, marginTop: 8 }}>♥ {openPost.likes_count}</div>}
+          </div>
+        </div>
+      )}
+
+      {answersOpen && (
+        <div onClick={() => setAnswersOpen(false)}
+          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+          <div role="dialog" aria-modal="true" aria-label="Answers" onClick={e => e.stopPropagation()}
+            style={{ width: "100%", maxWidth: 560, maxHeight: "85vh", overflowY: "auto", background: C.bg, borderRadius: "16px 16px 0 0", padding: "16px 16px 32px", position: "relative", fontFamily: "'DM Sans', system-ui, -apple-system, sans-serif" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+              <div style={{ fontFamily: "Georgia, serif", fontSize: 18, color: C.ink }}>Answers</div>
+              <button type="button" aria-label="Close" onClick={() => setAnswersOpen(false)}
+                style={{ width: 44, height: 44, borderRadius: "50%", background: "transparent", border: "none", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                <X size={18} />
+              </button>
+            </div>
+            {sortedAnswers.map((answer) => (
+              <a key={answer.id} href={`/tea-products/${answer.postId}#comments`}
+                style={{ display: "block", padding: "12px 0", borderTop: `0.5px solid ${C.border}`, textDecoration: "none", color: C.ink }}>
+                <div style={{ fontSize: 12, color: C.muted }}>Answer to: {answer.question ?? "a question"}</div>
+                <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 4, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{answer.content}</div>
+                {answer.productName && <div style={{ fontSize: 12, marginTop: 4 }}>{answer.productName}{answer.verdict ? ` · ${answer.verdict}` : ""}</div>}
+                {(answerFires.get(answer.id) ?? 0) > 0 && <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, color: C.crimson, marginTop: 4 }}><Flame size={14} aria-hidden="true" /> {answerFires.get(answer.id)}</div>}
+              </a>
+            ))}
           </div>
         </div>
       )}

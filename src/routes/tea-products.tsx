@@ -4,7 +4,7 @@ import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
-import { X, Plus } from "lucide-react";
+import { X, Plus, Search } from "lucide-react";
 import TalkPostCard, {
   BORDER, CAPTION, CARD_BORDER, CRIMSON, DISABLED, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE,
   TalkProductModule, TalkRoutineSteps,
@@ -28,6 +28,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { fetchPostLinkDetails } from "@/lib/postLinks.functions";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
 import { LOOK_INPUT, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
+import PostGrid from "@/components/PostGrid";
+import { GRID_CHIPS, chipOf, matchesSearch, type GridChip } from "@/lib/teaGrid";
 import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, slotForProduct, type LookDraftItem, type LookProduct, type LookSlotKey } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
@@ -327,7 +329,9 @@ function useProductPosts() {
 /* ---------- Page ---------- */
 
 export function TeaProductsContent({ embedded = false }: { embedded?: boolean } = {}) {
-  const [activeTag, setActiveTag] = React.useState<TagKey | "all">("all");
+  // Stage 6: the Tea page is a grid with a search box and the Makeup / Skincare / Spill chips (none picked = everything).
+  const [activeChip, setActiveChip] = React.useState<GridChip | null>(null);
+  const [search, setSearch] = React.useState("");
   const { posts, itemsByPost, loading, failed, reload, setPosts } = useProductPosts();
   const { viewer, loaded: viewerLoaded, setViewerSkinType } = useViewerProfile();
   // Stage 3b: "I tried this" / "Guess the products" on a look or tip page opens the sheet already linked.
@@ -412,7 +416,14 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   // it does not rotate, and nothing here measures a day.
   const featuredPrompt = PROMPTS[0];
 
-  const filtered = activeTag === "all" ? posts : posts.filter((p) => p.tag === activeTag);
+  const filtered = React.useMemo(() => posts.filter((post) => {
+    const items = itemsByPost.get(post.id) ?? [];
+    if (activeChip && chipOf(post.kind, items.map((item) => ({ productId: item.product_id, category: item.products?.category ?? null, subcategory: item.products?.subcategory ?? null, slot: item.slot }))) !== activeChip) return false;
+    return matchesSearch({
+      title: post.title, body: post.body, hashtags: post.hashtags, username: post.authorUsername, pageName: post.connection?.label ?? null,
+      products: items.map((item) => ({ name: item.products?.name ?? item.free_name, brand: item.products?.brand ?? null })),
+    }, search);
+  }), [posts, itemsByPost, activeChip, search]);
 
   // A signed-out visitor goes to /login rather than being shown a form that cannot write.
   const openCompose = (prompt?: string) => {
@@ -472,13 +483,23 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             zIndex: 20,
           }}
         >
-          <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3">
-            {TAGS.map((t) => {
-              const active = activeTag === t.key;
+          <div className="px-4 pt-3">
+            <label htmlFor="tea-search" className="sr-only">Search Tea</label>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, border: CARD_BORDER, borderRadius: 999, background: "#fff", padding: "0 14px", minHeight: 44 }}>
+              <Search size={16} color={CAPTION} aria-hidden="true" />
+              <input id="tea-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search looks, products, people"
+                style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", fontSize: 16, fontFamily: SANS, color: ESPRESSO }} />
+            </div>
+          </div>
+          <div role="group" aria-label="Filter" className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3">
+            {GRID_CHIPS.map((chip) => {
+              const active = activeChip === chip;
               return (
                 <button
-                  key={t.key}
-                  onClick={() => setActiveTag(t.key)}
+                  key={chip}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setActiveChip(active ? null : chip)}
                   className="whitespace-nowrap rounded-full"
                   style={{
                     minHeight: 44,
@@ -492,7 +513,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
                     cursor: "pointer",
                   }}
                 >
-                  {t.label}
+                  {chip}
                 </button>
               );
             })}
@@ -550,93 +571,18 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             </div>
           ) : !hasFeed ? (
             <div style={{ background: "#fff", border: CARD_BORDER, borderRadius: 12, padding: 24, textAlign: "center", fontSize: 13, color: CAPTION }}>
-              {posts.length === 0 ? "No product talk yet — be the first to post." : "No posts match this tag."}
+              {posts.length === 0 ? "No product talk yet. Be the first to post." : "No posts match."}
             </div>
           ) : null}
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {filtered.map((post) => {
-              const items = itemsByPost.get(post.id) ?? [];
-              const onOpen = () => navigate({ to: "/tea-products/$postId", params: { postId: post.id } });
-              if (post.postType === "look-tea" || post.photoUrls.length > 0) {
-                return (
-                  <div key={post.id}>
-                    <LookTeaCard
-                      variant="feed"
-                      post={{
-                        id: post.id,
-                        user_id: post.userId,
-                        username: post.authorUsername,
-                        avatar_url: post.authorAvatarUrl,
-                        skin_type: post.skinType,
-                        title: post.title,
-                        body: post.body,
-                        loved: post.loved,
-                        watch_out: post.watchOut,
-                        photo_urls: post.photoUrls,
-                        tag: post.tag,
-                        hashtags: post.hashtags,
-                        created_at: post.createdAt,
-                        link_url: post.linkUrl,
-                        link_platform: post.linkPlatform,
-                        link_owner: post.linkOwner,
-                        link_author: post.linkAuthor,
-                        link_title: post.linkTitle,
-                        link_cover_path: post.linkCoverPath,
-                        link_status: post.linkStatus,
-                        connection: post.connection,
-                      }}
-                      items={items}
-                      authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}
-                      onOpen={onOpen}
-                      saved={savedIds.has(post.id)}
-                      onSave={() => void toggleSave(post.id)}
-                      social={{
-                        fireCount: lookCounts.get(post.id)?.fires ?? null,
-                        fired: firedIds.has(post.id),
-                        onFire: () => { if (!viewer) { void navigate({ to: "/login" }); return; } void toggleFire(post.id); },
-                        commentCount: lookCounts.get(post.id)?.comments ?? null,
-                        onComments: () => void navigate({ to: "/tea-products/$postId", params: { postId: post.id }, hash: "comments" }),
-                        onShare: () => void shareLook(post.id, post.title),
-                      }}
-                    />
-                    {saveErrors[post.id] && (
-                      <div role="alert" style={{ marginTop: 6, padding: "0 4px", fontSize: 13, color: CRIMSON }}>
-                        {saveErrors[post.id]}
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-              return (
-                <ProductPostCard
-                  key={post.id}
-                  post={post}
-                  items={items}
-                  isOwn={!!viewer && viewer.userId === post.userId}
-                  onOpen={onOpen}
-                  onDelete={() => void deletePost(post.id)}
-                  onQuote={() => openQuote(post.id)}
-                  saved={savedIds.has(post.id)}
-                  onSave={() => void toggleSave(post.id)}
-                  saveError={saveErrors[post.id] ?? null}
-                  quotedBox={post.quotedPostId
-                    ? <TalkQuoteBox quoted={quoted.get(post.quotedPostId) ?? null} loaded={quotedLoaded} />
-                    : null}
-                  voteBlock={
-                    <TalkVoteBlock
-                      split={splits.get(post.id) ?? emptySplit(post.id)}
-                      myVote={myVotes.get(post.id) ?? null}
-                      canVote={!!viewer && viewer.userId !== post.userId}
-                      disabledReason={viewer ? "You can't vote on your own post" : "Sign in to vote"}
-                      onVote={(v) => void vote(post.id, v)}
-                      onSignIn={viewer ? undefined : () => void navigate({ to: "/login" })}
-                      error={voteError?.postId === post.id ? voteError.message : null}
-                    />
-                  }
-                />
-              );
-            })}
-          </div>
+          {hasFeed && (
+            <PostGrid
+              label="Tea posts"
+              posts={filtered.map((post) => ({
+                id: post.id, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photoUrls,
+                linkCoverPath: post.linkCoverPath, linkStatus: post.linkStatus, linkPlatform: post.linkPlatform,
+              }))}
+            />
+          )}
         </section>
       </div>
 
@@ -682,7 +628,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
           viewer={viewer}
           onSkinTypeSaved={setViewerSkinType}
           onLinkDetails={() => { void reload(); }}
-          onPosted={() => { setComposeOpen(false); setComposeConnection(null); setComposeProduct(null); void reload(); setActiveTag("all"); }}
+          onPosted={() => { setComposeOpen(false); setComposeConnection(null); setComposeProduct(null); void reload(); setActiveChip(null); setSearch(""); }}
           initialConnection={composeConnection}
           initialProduct={composeProduct}
         />

@@ -61,6 +61,8 @@ export type LookTeaPost = {
   link_status?: string | null;
   /** Stage 3b: the connection line (⑤) to a look page, a tip page or a tip post; worked out by postPages.ts. */
   connection?: ConnectionLine | null;
+  /** The post's kind (postKind.ts); a guess (A2) titles its products "Guessed". */
+  kind?: string | null;
 };
 
 export type LookTeaProduct = {
@@ -716,6 +718,7 @@ export default function LookTeaCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [photos.join("|"), post.link_url, post.link_platform, post.link_owner, linkStatus, post.link_cover_path, post.link_author, post.link_title]);
   const hasTile = layout.slides.some((slide) => slide.type === "tile");
+  const productsHeading = layout.productsHeading ?? (post.kind === "A2" ? "Guessed" : null);
   const videoSlide = layout.slides.find((slide) => slide.type === "video");
   const showCarousel = photos.length > 0 || !!videoSlide;
   const loved = clean(post.loved);
@@ -919,7 +922,7 @@ export default function LookTeaCard({
 
           {!full && orderedItems.length > 0 && (
             <div style={{ marginTop: title || captionLine || layout.quote ? 12 : 0 }}>
-              {layout.productsHeading && <div style={{ marginBottom: 8, color: ESPRESSO, fontSize: 13, fontWeight: 600 }}>{layout.productsHeading}</div>}
+              {productsHeading && <div style={{ marginBottom: 8, color: ESPRESSO, fontSize: 13, fontWeight: 600 }}>{productsHeading}</div>}
               <FeedProductStrip items={orderedItems} />
             </div>
           )}
@@ -955,7 +958,7 @@ export default function LookTeaCard({
 
           {full && orderedItems.length > 0 && (
             <ProductsDropdown
-              heading={layout.productsHeading}
+              heading={productsHeading}
               open={productsOpen}
               onToggle={() => setProductsOpen((shown) => !shown)}
               items={orderedItems}

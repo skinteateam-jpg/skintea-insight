@@ -1379,8 +1379,12 @@ function ComposeSheet({
   // The owner answer only counts while there is a supported link.
   const postLinkOwner: LinkOwner | null = link.status === "ok" ? linkOwner : null;
   const linkIssue = linkProblem(link, linkOwner);
-  // Someone else's link: products are optional and so is each product's rating.
-  const ratingsOptional = postLinkOwner === "other";
+  // Someone else's link, or a guess (A2): products are optional and so is each product's rating. Only what the poster
+  // has used gets rated; an unrated product never becomes a review or a My Shelf row (2026-12-18).
+  // Same test classifyPost uses for A2: an own post connected to a look (existing or new) with the guess intent.
+  const guessing = postLinkOwner !== "other" && !!connection && lookIntent === "guess"
+    && !(connection.type !== "new-look" && connectionIsTip(connection));
+  const ratingsOptional = postLinkOwner === "other" || guessing;
   const tipOffered = showTipChip({ linkOwner: postLinkOwner, productCount: lookItems.length, title: lookTitle, caption: text });
   const tipOn = tipOffered && isTip;
   // Someone else's link joins its page automatically, so a manual connection only counts on an own post.

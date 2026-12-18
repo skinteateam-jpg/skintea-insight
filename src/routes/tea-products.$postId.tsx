@@ -288,6 +288,7 @@ function PostDetailPage() {
             link_cover_path: post.linkCoverPath,
             link_status: post.linkStatus,
             connection: post.connection,
+            kind: post.kind,
           }}
           items={items}
           authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}

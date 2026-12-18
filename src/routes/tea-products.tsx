@@ -441,6 +441,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
     setQuoteTarget(null);
     setComposeConnection(null);
     setComposeProduct(null);
+    setComposeTag(null);
     setComposeOpen(true);
   };
 
@@ -451,6 +452,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
     setQuoteTarget(postId);
     setComposeConnection(null);
     setComposeProduct(null);
+    setComposeTag(null);
     setComposeOpen(true);
   };
 
@@ -570,6 +572,16 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             </p>
           )}
           {rowError && <p style={{ fontSize: 13, color: CRIMSON, marginBottom: 10 }}>{rowError}</p>}
+          {searchedTrend && (
+            <Link to="/trends/$slug" params={{ slug: searchedTrend.slug }}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 52, marginBottom: 10, padding: "0 14px", border: CARD_BORDER, borderRadius: 12, background: "#fff", color: ESPRESSO, textDecoration: "none", fontFamily: SANS }}>
+              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span style={{ fontSize: 11, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: CRIMSON, marginRight: 8 }}>Trend</span>
+                <span style={{ fontFamily: "Georgia, serif", fontSize: 16 }}>{searchedTrend.name}</span>
+              </span>
+              <span style={{ flexShrink: 0, fontSize: 13, color: CAPTION }}>{searchedTrend.postCount} {searchedTrend.postCount === 1 ? "post" : "posts"} ›</span>
+            </Link>
+          )}
           {loading ? (
             <div style={{ background: "#fff", border: CARD_BORDER, borderRadius: 12, padding: 24, textAlign: "center", fontSize: 13, color: CAPTION }}>
               Loading…
@@ -583,16 +595,6 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
               {posts.length === 0 ? "No product talk yet. Be the first to post." : "No posts match."}
             </div>
           ) : null}
-          {searchedTrend && (
-            <Link to="/trends/$slug" params={{ slug: searchedTrend.slug }}
-              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 52, marginBottom: 10, padding: "0 14px", border: CARD_BORDER, borderRadius: 12, background: "#fff", color: ESPRESSO, textDecoration: "none", fontFamily: SANS }}>
-              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                <span style={{ fontSize: 11, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: CRIMSON, marginRight: 8 }}>Trend</span>
-                <span style={{ fontFamily: "Georgia, serif", fontSize: 16 }}>{searchedTrend.name}</span>
-              </span>
-              <span style={{ flexShrink: 0, fontSize: 13, color: CAPTION }}>{searchedTrend.postCount} {searchedTrend.postCount === 1 ? "post" : "posts"} ›</span>
-            </Link>
-          )}
           {hasFeed && (
             <PostGrid
               label="Tea posts"
@@ -634,15 +636,15 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
       <ConnectFromUrl
         ready={viewerLoaded}
         signedIn={!!viewer}
-        onOpen={(preset) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(preset); setComposeProduct(null); setComposeOpen(true); }}
-        onReview={(product) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(null); setComposeProduct(product); setComposeOpen(true); }}
+        onOpen={(preset) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(preset); setComposeProduct(null); setComposeTag(null); setComposeOpen(true); }}
+        onReview={(product) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(null); setComposeProduct(product); setComposeTag(null); setComposeOpen(true); }}
         onTag={(tag) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(null); setComposeProduct(null); setComposeTag(tag); setComposeOpen(true); }}
       />
       {/* Compose sheet */}
       {viewer && (
         <ComposeSheet
           open={composeOpen}
-          onOpenChange={setComposeOpen}
+          onOpenChange={(next) => { setComposeOpen(next); if (!next) setComposeTag(null); }}
           promptContext={composePrompt}
           quotedPostId={quoteTarget}
           viewer={viewer}

@@ -4,7 +4,7 @@
 
 /** Lowercase, letters and digits only, a trailing "makeup" / "look" / "looks" removed. */
 export function trendBasicKey(tag: string | null | undefined): string {
-  return (tag ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").replace(/(makeup|looks|look)$/, "");
+  return (tag ?? "").toLowerCase().replace(/[^\p{L}\p{Nd}]+/gu, "").replace(/(makeup|looks|look)$/, "");
 }
 
 /** The basic key with a leading or trailing season or occasion word removed; "" for a season word alone or < 2. */
@@ -22,7 +22,7 @@ export function trendKey(tag: string | null | undefined, seasonKeys: readonly st
 
 /** A season word as stored: letters and digits only ("date night" -> "datenight"). */
 export function seasonWordKey(word: string): string {
-  return word.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  return word.toLowerCase().replace(/[^\p{L}\p{Nd}]+/gu, "");
 }
 
 /** The page address for a trend name: "Clean Girl" -> "clean-girl". */
@@ -32,7 +32,7 @@ export function trendSlug(name: string): string {
 
 /** The hashtag a member adds when picking a trend: "Clean Girl" -> "#CleanGirl". */
 export function trendHashtag(name: string): string {
-  return `#${name.replace(/[^\p{L}\p{N}]+/gu, "")}`;
+  return `#${name.replace(/[^\p{L}\p{Nd}]+/gu, "")}`;
 }
 
 export const PAST_TREND_DAYS = 90;
@@ -47,7 +47,8 @@ export type TrendAlias = { aliasKey: string; trendId: string };
 
 /** Trends whose name or alias starts with what is typed, most used first. Empty input: all, most used first. */
 export function trendSuggestions(input: string, trends: readonly TrendSummary[], aliases: readonly TrendAlias[], seasonKeys: readonly string[], limit = 5): TrendSummary[] {
-  const typed = trendBasicKey(input.replace(/^#+/, ""));
+  const raw = input.replace(/^#+/, "");
+  const typed = raw.trim() ? (trendKey(raw, seasonKeys) || trendBasicKey(raw)) : "";
   const keyOf = new Map(trends.map((trend) => [trend.id, trendKey(trend.name, seasonKeys)]));
   const matches = trends.filter((trend) => !typed
     || (keyOf.get(trend.id) ?? "").startsWith(typed)

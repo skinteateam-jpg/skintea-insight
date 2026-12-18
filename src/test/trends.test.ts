@@ -50,3 +50,16 @@ describe("trend helpers", () => {
     expect(inheritedTrend([])).toBeNull();
   });
 });
+
+describe("trend keys: odd characters and season words in suggestions", () => {
+  it("drops superscripts, fractions and roman numerals like the database", () => {
+    expect(trendBasicKey("Toasty²")).toBe("toasty");
+    expect(trendBasicKey("½ glow")).toBe("glow");
+    expect(trendBasicKey("Ⅳ glow")).toBe("glow");
+    expect(trendBasicKey("Glow 2026")).toBe("glow2026");
+  });
+  it("removes a season word from what is typed", () => {
+    const trends = [T("t1", "Toasty", 4)];
+    expect(trendSuggestions("fall toa", trends, [], SEASON).map((t) => t.id)).toEqual(["t1"]);
+  });
+});

@@ -23,6 +23,7 @@ import { reboughtPositions } from "@/lib/shelfFromPost";
 import { productBoxSections } from "@/lib/postRoutine";
 import { connectionThumbnail, type ConnectionLine } from "@/lib/postPages";
 import { inheritedTrend } from "@/lib/trends";
+import { loadTrendData } from "@/lib/useTrendData";
 import { gridPicture } from "@/components/PostGrid";
 import { cheaperLabel } from "@/lib/postInsteadOf";
 import { coverUrl, postMediaLayout } from "@/lib/postMedia";
@@ -542,7 +543,15 @@ function useTrendLine(postId: string, kind: string | null | undefined, line: Con
       const db = supabase as any;
       const own = await db.from("product_post_trends").select("trend_id").eq("post_id", postId);
       if (!alive || own.error) return;
-      let trendId: string | null = (own.data ?? [])[0]?.trend_id ?? null;
+      // A post in two trends shows the bigger one (most posts), then the name, so the choice is stable.
+      const ownIds = ((own.data ?? []) as { trend_id: string }[]).map((row) => row.trend_id);
+      let trendId: string | null = ownIds[0] ?? null;
+      if (ownIds.length > 1) {
+        const data = await loadTrendData();
+        if (!alive) return;
+        const ranked = data.trends.filter((trend) => ownIds.includes(trend.id)).sort((a, b) => b.postCount - a.postCount || a.name.localeCompare(b.name));
+        trendId = ranked[0]?.id ?? trendId;
+      }
       if (!trendId && kind === "B3" && lookPageId) {
         const pagePosts = await db.from("product_posts").select("id").eq("page_id", lookPageId).neq("id", postId).limit(100);
         const ids = ((pagePosts.data ?? []) as { id: string }[]).map((row) => row.id);

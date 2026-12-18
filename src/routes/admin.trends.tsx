@@ -134,7 +134,11 @@ function AdminTrends() {
                 <div style={{ fontSize: 12, color: MUTED }}>{cand.user_count} members · {cand.post_count} posts{hint ? ` · looks like ${hint.name}` : ""}</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
                   {hint && <button type="button" style={button} disabled={busy} onClick={() => void addAlias(cand.tag_key, hint.id, true)}>Same as {hint.name}</button>}
-                  <button type="button" style={hint ? ghost : button} disabled={busy} onClick={() => void createTrend(cand.sample_tag, cand.tag_key)}>New trend</button>
+                  <button type="button" style={hint ? ghost : button} disabled={busy} onClick={() => {
+                    // The hashtag is only a starting point: Chi names the trend ("toastymakeup" -> "Toasty").
+                    const name = window.prompt("Trend name", cand.sample_tag);
+                    if (name && name.trim()) void createTrend(name, cand.tag_key);
+                  }}>New trend</button>
                   <button type="button" style={ghost} disabled={busy} onClick={() => void justHashtag(cand.tag_key)}>Just a hashtag</button>
                 </div>
               </div>
@@ -154,6 +158,19 @@ function AdminTrends() {
               <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
                 <Link to="/trends/$slug" params={{ slug: trend.slug }} style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO }}>{trend.name}</Link>
                 <span style={{ fontSize: 12, color: MUTED }}>{trend.postCount} posts{isPastTrend(trend.lastPostAt, trend.createdAt) ? " · Past trend" : ""}</span>
+              </div>
+              <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                <button type="button" style={{ ...ghost, minHeight: 32, padding: "0 10px", fontWeight: 400 }} disabled={busy} onClick={() => {
+                  const name = window.prompt("Rename trend", trend.name)?.trim().replace(/\s+/g, " ").slice(0, 60);
+                  if (!name || name === trend.name) return;
+                  const key = trendKey(name, seasonKeys);
+                  const slug = trendSlug(name);
+                  if (name.length < 2 || !key || !slug) { setError("Use a name of at least 2 letters that is not only a season word."); return; }
+                  void run(`Rename to "${name}"`, () => db.from("trends").update({ name, slug, name_key: key }).eq("id", trend.id));
+                }}>Rename</button>
+                <button type="button" style={{ ...ghost, minHeight: 32, padding: "0 10px", fontWeight: 400, color: CRIMSON }} disabled={busy} onClick={() => {
+                  if (window.confirm(`Delete the trend "${trend.name}"? Its page and aliases go away. Posts and their hashtags stay.`)) void run(`Delete "${trend.name}"`, () => db.from("trends").delete().eq("id", trend.id));
+                }}>Delete</button>
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                 {(aliasesOf.get(trend.id) ?? []).map((alias) => (

@@ -145,7 +145,7 @@ export default function LookComments({
       void (async () => {
         // Beauty products only, the same rule as Add products (no clothes, bags or accessories).
         const { data, error: searchError } = await supabase.from("products").select("id, name, brand, image_url, category, subcategory")
-          .eq("is_active", true).or(`name.ilike.%${term}%,brand.ilike.%${term}%`).limit(20);
+          .eq("is_active", true).or(`name.ilike.%${term}%,brand.ilike.%${term}%`).limit(60);
         if (!alive) return;
         setProductHits(((data ?? []) as (ProductLite & { category: string | null; subcategory: string | null })[])
           .filter((row) => isLookCatalogProduct(row.category, row.subcategory)).slice(0, 6));

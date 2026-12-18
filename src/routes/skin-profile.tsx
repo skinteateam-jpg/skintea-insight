@@ -383,7 +383,7 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
     navigate({ to: "/" }).catch(() => {});
   };
   const tabs: Array<{ id: Tab; icon: string; label: string; private?: boolean }> = [
-    { id: "tea", icon: "☕", label: "The Tea" },
+    { id: "tea", icon: "☕", label: "Posts" },
     { id: "shelf", icon: "🧴", label: "My Shelf" },
     { id: "gift", icon: "🎁", label: "Gift Me" },
     { id: "saved", icon: "🔖", label: "Saved", private: true },

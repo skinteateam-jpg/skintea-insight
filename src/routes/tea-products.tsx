@@ -434,6 +434,8 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
 
   // A signed-out visitor goes to /login rather than being shown a form that cannot write.
   const openCompose = (prompt?: string) => {
+    // Before the viewer has loaded, a tap is ignored rather than sent to sign in (a signed-in member was bounced).
+    if (!viewerLoaded) return;
     if (!viewer) { void navigate({ to: "/login" }); return; }
     setComposePrompt(prompt);
     setQuoteTarget(null);
@@ -1661,8 +1663,8 @@ function ComposeSheet({
               )}
               {postLinkOwner === "other" && existingPage && (
                 <a href={`/${existingPage.kind === "tip" ? "tips" : "looks"}/${existingPage.id}`} target="_blank" rel="noopener"
-                  style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 44, marginTop: 6, fontSize: 13, color: CAPTION, textDecoration: "none" }}>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{existingPageLine(existingPage.name, existingPage.kind, existingPage.posts)}</span>
+                  style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 44, marginTop: 6, fontSize: 13, lineHeight: 1.4, color: CAPTION, textDecoration: "none" }}>
+                  <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{existingPageLine(existingPage.name, existingPage.kind, existingPage.posts)}</span>
                   <span style={{ flexShrink: 0, color: ESPRESSO, fontWeight: 500 }}>See it ›</span>
                 </a>
               )}

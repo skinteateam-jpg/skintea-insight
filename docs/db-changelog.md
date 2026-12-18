@@ -1551,3 +1551,21 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   `product_post_comments?select=id&limit=1`.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0015_shared_post_form_5_answers.sql`.
+
+### 2026-12-18 18:57 UTC — Shared post form stage 6: ratings optional on a guess
+- Who: Lovable session, applying the owner's (Chi) exact approved migration through the migration tool.
+- Pre-check: the live `public.enforce_item_verdict_rule()` was identical to the one from migration 0008 (a
+  null `verdict` allowed only when the post's `link_owner` is 'other').
+- What: `public.enforce_item_verdict_rule()` was replaced. An item's `verdict` may now be null when its post
+  shares someone else's link (`link_owner` = 'other') or is a guess (`kind` = 'A2'). Any other post still
+  needs a rating on every product; the error text now reads "A product needs a rating unless the post shares
+  someone else's link or is a guess". The trigger `product_post_items_verdict_rule` (BEFORE INSERT OR UPDATE
+  OF verdict, post_id) is unchanged and still calls this function.
+- Why: on a guess the poster names the products they think were used and may not have used them, so a rating
+  cannot be required.
+- Existing stored values, tables, columns and access rules unchanged; no backfill, test data, or app code
+  changes. Generated database types refreshed (no shape change). Both requested read-only requests returned
+  HTTP 200: `product_post_items?select=position,verdict,products!product_id(id,name)&limit=1` and
+  `product_posts?select=id,kind&limit=1`.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0016_shared_post_form_6_guess_ratings_optional.sql`.

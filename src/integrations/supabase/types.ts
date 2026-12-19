@@ -1384,6 +1384,54 @@ export type Database = {
         }
         Relationships: []
       }
+      post_reports: {
+        Row: {
+          contact_email: string | null
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          details: string | null
+          id: string
+          post_id: string
+          reason: string
+          reporter_id: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          contact_email?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          details?: string | null
+          id?: string
+          post_id: string
+          reason: string
+          reporter_id?: string | null
+          status?: string
+        }
+        Update: {
+          contact_email?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          details?: string | null
+          id?: string
+          post_id?: string
+          reason?: string
+          reporter_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_reports_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "product_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       post_updates: {
         Row: {
           body: string
@@ -1446,6 +1494,28 @@ export type Database = {
           updated_at?: string
           user_id?: string
           vote?: string
+        }
+        Relationships: []
+      }
+      posting_blocks: {
+        Row: {
+          created_at: string | null
+          created_by: string | null
+          reason: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          created_by?: string | null
+          reason?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          created_by?: string | null
+          reason?: string | null
+          user_id?: string
         }
         Relationships: []
       }
@@ -1873,6 +1943,8 @@ export type Database = {
           created_at: string
           hashtags: string[]
           headline: string | null
+          hidden_at: string | null
+          hidden_reason: string | null
           how_much: string | null
           id: string
           is_tip: boolean
@@ -1915,6 +1987,8 @@ export type Database = {
           created_at?: string
           hashtags?: string[]
           headline?: string | null
+          hidden_at?: string | null
+          hidden_reason?: string | null
           how_much?: string | null
           id?: string
           is_tip?: boolean
@@ -1956,6 +2030,8 @@ export type Database = {
           created_at?: string
           hashtags?: string[]
           headline?: string | null
+          hidden_at?: string | null
+          hidden_reason?: string | null
           how_much?: string | null
           id?: string
           is_tip?: boolean
@@ -3655,6 +3731,21 @@ export type Database = {
       }
     }
     Functions: {
+      admin_dismiss_report: {
+        Args: { p_report_id: string }
+        Returns: undefined
+      }
+      admin_report_strikes: {
+        Args: { p_user_ids: string[] }
+        Returns: {
+          hidden_posts: number
+          user_id: string
+        }[]
+      }
+      admin_set_post_hidden: {
+        Args: { p_hidden: boolean; p_post_id: string; p_reason: string }
+        Returns: undefined
+      }
       answer_fire_counts: {
         Args: { p_comment_ids: string[] }
         Returns: {
@@ -3795,6 +3886,10 @@ export type Database = {
           user_id: string
           username: string
         }[]
+      }
+      current_user_is_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       distinct_product_subcategories: {
         Args: Record<PropertyKey, never>

@@ -1612,3 +1612,46 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Generated database types refreshed. No test data and no app code changes.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0017_shared_post_form_7_trends.sql`.
+
+## 2026-12-19 — shared_post_form_8_reports (stage 8: reports and takedowns)
+
+- What, columns: `product_posts.hidden_at timestamptz NULL`, `product_posts.hidden_reason text NULL`
+  (CHECK `product_posts_hidden_reason_check`: NULL or copyright / privacy / spam / other).
+- What, visibility: the one public SELECT policy "Anyone can read product posts" (was `USING (true)`) is now
+  `hidden_at IS NULL OR user_id = (select auth.uid()) OR (select public.current_user_is_admin())`. A hidden
+  post is read only by its author and by admins. The INSERT and DELETE policies are untouched (there is no
+  UPDATE policy on `product_posts`).
+- What, helper: `current_user_is_admin()` (STABLE SECURITY DEFINER, the `profiles.is_admin` check for the
+  caller; executable by anon, authenticated, service_role). Added because anon has no SELECT on
+  `profiles.is_admin`: a policy reading that column directly would make every signed-out read of
+  `product_posts` fail with "permission denied". It answers only about the caller.
+- What, triggers on `product_posts`: `product_posts_hidden_guard` (BEFORE INSERT OR UPDATE OF hidden_at,
+  hidden_reason: setting them on insert or changing them on update raises unless the caller is an admin or
+  the service role, so an author can never hide or unhide their own post); `product_posts_block_guard`
+  (BEFORE INSERT: raises 'Posting is paused for this account' when the author is in `posting_blocks`).
+- What, tables: `post_reports` (post_id FK to product_posts ON DELETE CASCADE, reason, details <= 1000,
+  contact_email <= 254 with a simple pattern, reporter_id, status pending / hidden / dismissed, decided_by,
+  decided_at, created_at; a report needs reporter_id or contact_email; one pending report per signed-in
+  reporter per post; indexes on (status, created_at) and (post_id)); `posting_blocks` (user_id PK, reason,
+  created_by, created_at).
+- What, functions (all SECURITY DEFINER, admin only, EXECUTE to authenticated only):
+  `admin_set_post_hidden(uuid, boolean, text)` (sets or clears hidden_at / hidden_reason; when hiding, every
+  pending report on the post becomes 'hidden' with decided_by / decided_at);
+  `admin_dismiss_report(uuid)`; `admin_report_strikes(uuid[])` (hidden posts per account).
+- Access: RLS on both tables. `post_reports`: anon and authenticated may INSERT a pending, undecided report
+  (reporter_id NULL or their own id; anon only with NULL); only admins SELECT or UPDATE; no DELETE for app
+  roles. `posting_blocks`: admins only, all commands (grants SELECT, INSERT, DELETE to authenticated).
+- Data: nothing hidden, no reports, no blocks. Existing rows unchanged.
+- Why: a member or a rights holder can report a post, an admin can take it down and pause repeat accounts.
+- Checked after applying (read-only, anon key): `product_posts` visible count 4 before and 4 after;
+  `product_posts?select=id&limit=1`, `product_post_items?select=position,products!product_id(id,name)&limit=1`,
+  `product_post_trends?select=product_posts!inner(id)&limit=1` and
+  `product_post_comments?select=id,products!product_id(id)&limit=1` returned HTTP 200; SELECT on
+  `post_reports` and `posting_blocks` and the three admin RPCs returned 401 permission denied.
+- Noted, not changed: hiding a post does not hide its items, comments, fires or trend links, and the
+  SECURITY DEFINER totals (`look_post_counts`, `trend_summaries`, `product_post_hashtags`, `trend_candidates`)
+  still count hidden posts. A report insert must not ask for the row back (anon cannot SELECT). Plain SQL run
+  by hand carries no admin identity, so the hidden guard and the admin RPCs refuse it.
+- Generated database types refreshed. No test data and no app code changes.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0018_shared_post_form_8_reports.sql`.

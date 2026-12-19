@@ -1613,7 +1613,7 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0017_shared_post_form_7_trends.sql`.
 
-## 2026-12-19 — shared_post_form_8_reports (stage 8: reports and takedowns)
+### 2026-12-19 04:50 UTC — Shared post form stage 8: reports and takedowns
 
 - What, columns: `product_posts.hidden_at timestamptz NULL`, `product_posts.hidden_reason text NULL`
   (CHECK `product_posts_hidden_reason_check`: NULL or copyright / privacy / spam / other).

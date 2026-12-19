@@ -117,6 +117,8 @@ type TaggedProduct = {
 
 /** One row of public.product_posts, with the product it names joined in. */
 export type ProductPost = {
+  /** Stage 8: set when an admin hid the post; only its author and admins can read such a post. */
+  hiddenAt?: string | null;
   id: string;
   productId: string | null;
   userId: string;
@@ -159,13 +161,14 @@ export type ProductPost = {
 };
 
 export const PRODUCT_POST_COLS =
-  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, link_owner, link_author, link_title, link_cover_path, link_status, kind, page_id, tried_post_id, tried_result, page:post_pages!product_posts_page_id_fkey(id, kind, name), tried:tried_post_id(id, title), products(id, name, brand, image_url)";
+  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, link_owner, link_author, link_title, link_cover_path, link_status, kind, page_id, tried_post_id, tried_result, hidden_at, page:post_pages!product_posts_page_id_fkey(id, kind, name), tried:tried_post_id(id, title), products(id, name, brand, image_url)";
 
 export function mapProductPost(row: any): ProductPost {
   const p = row?.products ?? null;
   const rawSteps = Array.isArray(row?.steps) ? row.steps : [];
   return {
     id: row.id,
+    hiddenAt: row.hidden_at ?? null,
     productId: row.product_id ?? null,
     userId: row.user_id,
     authorUsername: row.username ?? null,
@@ -289,6 +292,7 @@ function useProductPosts() {
     const { data, error } = await (supabase as any)
       .from("product_posts")
       .select(PRODUCT_POST_COLS)
+      .is("hidden_at", null)
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) {

@@ -28,6 +28,7 @@ import { Route as TeaProductsRouteImport } from './routes/tea-products'
 import { Route as TreatmentTalkRouteImport } from './routes/treatment-talk'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminClinicIntentsRouteImport } from './routes/admin.clinic-intents'
+import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminRetailersRouteImport } from './routes/admin.retailers'
 import { Route as AdminTreatmentsRouteImport } from './routes/admin.treatments'
 import { Route as AdminTrendsRouteImport } from './routes/admin.trends'
@@ -143,6 +144,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminClinicIntentsRoute = AdminClinicIntentsRouteImport.update({
   id: '/admin/clinic-intents',
   path: '/admin/clinic-intents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminReportsRoute = AdminReportsRouteImport.update({
+  id: '/admin/reports',
+  path: '/admin/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRetailersRoute = AdminRetailersRouteImport.update({
@@ -273,6 +279,7 @@ export interface FileRoutesByFullPath {
   '/tea-products': typeof TeaProductsRouteWithChildren
   '/treatment-talk': typeof TreatmentTalkRoute
   '/admin/clinic-intents': typeof AdminClinicIntentsRoute
+  '/admin/reports': typeof AdminReportsRoute
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
   '/admin/trends': typeof AdminTrendsRoute
@@ -315,6 +322,7 @@ export interface FileRoutesByTo {
   '/tea-products': typeof TeaProductsRouteWithChildren
   '/treatment-talk': typeof TreatmentTalkRoute
   '/admin/clinic-intents': typeof AdminClinicIntentsRoute
+  '/admin/reports': typeof AdminReportsRoute
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
   '/admin/trends': typeof AdminTrendsRoute
@@ -358,6 +366,7 @@ export interface FileRoutesById {
   '/tea-products': typeof TeaProductsRouteWithChildren
   '/treatment-talk': typeof TreatmentTalkRoute
   '/admin/clinic-intents': typeof AdminClinicIntentsRoute
+  '/admin/reports': typeof AdminReportsRoute
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
   '/admin/trends': typeof AdminTrendsRoute
@@ -402,6 +411,7 @@ export interface FileRouteTypes {
     | '/tea-products'
     | '/treatment-talk'
     | '/admin/clinic-intents'
+    | '/admin/reports'
     | '/admin/retailers'
     | '/admin/treatments'
     | '/admin/trends'
@@ -444,6 +454,7 @@ export interface FileRouteTypes {
     | '/tea-products'
     | '/treatment-talk'
     | '/admin/clinic-intents'
+    | '/admin/reports'
     | '/admin/retailers'
     | '/admin/treatments'
     | '/admin/trends'
@@ -486,6 +497,7 @@ export interface FileRouteTypes {
     | '/tea-products'
     | '/treatment-talk'
     | '/admin/clinic-intents'
+    | '/admin/reports'
     | '/admin/retailers'
     | '/admin/treatments'
     | '/admin/trends'
@@ -529,6 +541,7 @@ export interface RootRouteChildren {
   TeaProductsRoute: typeof TeaProductsRouteWithChildren
   TreatmentTalkRoute: typeof TreatmentTalkRoute
   AdminClinicIntentsRoute: typeof AdminClinicIntentsRoute
+  AdminReportsRoute: typeof AdminReportsRoute
   AdminRetailersRoute: typeof AdminRetailersRoute
   AdminTreatmentsRoute: typeof AdminTreatmentsRoute
   AdminTrendsRoute: typeof AdminTrendsRoute
@@ -685,6 +698,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/clinic-intents'
       fullPath: '/admin/clinic-intents'
       preLoaderRoute: typeof AdminClinicIntentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/reports': {
+      id: '/admin/reports'
+      path: '/admin/reports'
+      fullPath: '/admin/reports'
+      preLoaderRoute: typeof AdminReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/retailers': {
@@ -868,6 +888,7 @@ const rootRouteChildren: RootRouteChildren = {
   TeaProductsRoute: TeaProductsRouteWithChildren,
   TreatmentTalkRoute: TreatmentTalkRoute,
   AdminClinicIntentsRoute: AdminClinicIntentsRoute,
+  AdminReportsRoute: AdminReportsRoute,
   AdminRetailersRoute: AdminRetailersRoute,
   AdminTreatmentsRoute: AdminTreatmentsRoute,
   AdminTrendsRoute: AdminTrendsRoute,

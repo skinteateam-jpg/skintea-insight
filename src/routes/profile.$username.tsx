@@ -142,7 +142,7 @@ function PublicProfilePage() {
         .select("id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform")
         // Only posts published under a name: a post stored without a username stays unattributed (no author on the Tea page),
         // so it is never listed here and its products never count toward "Knows about".
-        .eq("user_id", uid).not("username", "is", null).order("created_at", { ascending: false }).limit(200);
+        .eq("user_id", uid).not("username", "is", null).is("hidden_at", null).order("created_at", { ascending: false }).limit(200);
       if (!alive) return;
       if (error) { setGridState("failed"); return; }
       const rows = (data ?? []) as any[];

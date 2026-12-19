@@ -36,7 +36,7 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
         (supabase as any).from("post_pages").select("id, kind, name, source_url").eq("id", pageId).eq("kind", kind).maybeSingle(),
         (supabase as any).from("product_posts")
           .select("id, title, body, username, kind, photo_urls, link_platform, link_cover_path, link_status, tried_result, created_at")
-          .eq("page_id", pageId).order("created_at", { ascending: false }).limit(200),
+          .eq("page_id", pageId).is("hidden_at", null).order("created_at", { ascending: false }).limit(200),
       ]);
       if (!alive) return;
       if (pageRes.error || postRes.error) { setState("failed"); return; }

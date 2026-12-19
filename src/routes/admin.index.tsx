@@ -52,6 +52,7 @@ function AdminDashboard() {
     { label: "Clinic intent", to: "/admin/clinic-intents", enabled: true },
     { label: "Retailers & shop links", to: "/admin/retailers", enabled: true },
     { label: "Trends", to: "/admin/trends", enabled: true },
+    { label: "Reports", to: "/admin/reports", enabled: true },
     { label: "Posts", to: "#", enabled: false },
     { label: "Users", to: "#", enabled: false },
     { label: "Members", to: "#", enabled: false },

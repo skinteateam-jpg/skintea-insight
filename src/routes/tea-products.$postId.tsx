@@ -24,6 +24,7 @@ import { shareLook, useLookSocial } from "@/lib/lookSocial";
 import { countTriedResults } from "@/lib/postPages";
 import { isQuestionPost } from "@/lib/postAnswers";
 import PostGrid, { type GridPost } from "@/components/PostGrid";
+import ReportPost from "@/components/ReportPost";
 import { TriedCountsRow } from "@/components/PostPageView";
 
 export const Route = createFileRoute("/tea-products/$postId")({
@@ -282,6 +283,12 @@ function PostDetailPage() {
           Open {post.product.name}
         </button>
       )}
+      {post.hiddenAt && (
+        <div role="status" style={{ marginTop: 12, background: "#fff", border: CARD_BORDER, borderRadius: 12, padding: "12px 14px", fontSize: 13, color: CRIMSON, lineHeight: 1.5 }}>
+          {isOwn ? "Skintea hid this post after a report. Only you and Skintea can see it." : "This post is hidden. Only its author and Skintea admins can see it."}
+        </div>
+      )}
+      {!isOwn && !post.hiddenAt && <ReportPost postId={post.id} userId={userId} />}
       {isLook && isOwn && (
         <button
           type="button"

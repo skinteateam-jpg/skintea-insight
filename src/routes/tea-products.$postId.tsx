@@ -126,7 +126,7 @@ function PostDetailPage() {
     void (async () => {
       const { data, error } = await (supabase as any).from("product_posts")
         .select("id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at")
-        .eq("page_id", lookPageId).neq("id", postId).order("created_at", { ascending: false }).limit(30);
+        .eq("page_id", lookPageId).neq("id", postId).is("hidden_at", null).order("created_at", { ascending: false }).limit(30);
       if (!alive || error) return;
       const rows = (data ?? []) as any[];
       if (!rows.length) return;
@@ -154,7 +154,7 @@ function PostDetailPage() {
       const t = Array.isArray(trend) ? trend[0] : trend;
       if (!alive || !t) return;
       const members = await db.from("product_post_trends")
-        .select("product_posts!inner(id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at)")
+        .select("product_posts!inner(id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at, hidden_at)").is("product_posts.hidden_at", null)
         .eq("trend_id", t.id).neq("post_id", postId).limit(60);
       if (!alive || members.error) return;
       const rows = ((members.data ?? []) as any[]).map((row) => Array.isArray(row.product_posts) ? row.product_posts[0] : row.product_posts).filter(Boolean);

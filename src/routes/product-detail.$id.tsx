@@ -186,8 +186,8 @@ function formatViewCount(value: number | null | undefined): string | null {
 async function loadProductTea(productId: string) {
   const [reviewResult, linkedResult] = await Promise.all([
     (supabase as any).from("product_post_items")
-      .select("post_id, position, verdict, how_long, is_pr, product_posts!inner(id, user_id, title, body, username, avatar_url, skin_type, created_at, kind)")
-      .eq("product_id", productId).not("verdict", "is", null).limit(500),
+      .select("post_id, position, verdict, how_long, is_pr, product_posts!inner(id, user_id, title, body, username, avatar_url, skin_type, created_at, kind, hidden_at)")
+      .eq("product_id", productId).not("verdict", "is", null).is("product_posts.hidden_at", null).limit(500),
     supabase.from("product_post_items").select("post_id").eq("product_id", productId),
   ]);
   const posts: any[] = reviewResult.error ? [] : ((reviewResult.data ?? []) as any[]).map((row) => {
@@ -201,7 +201,7 @@ async function loadProductTea(productId: string) {
   });
   // Stage 5: a rated answer on a question is that member's review too, shown in the same list ("Answer to: …").
   const answerResult = await (supabase as any).from("product_post_comments")
-    .select("id, post_id, user_id, content, verdict, created_at, product_posts!inner(id, title, kind)")
+    .select("id, post_id, user_id, content, verdict, created_at, product_posts!inner(id, title, kind, hidden_at)").is("product_posts.hidden_at", null)
     .eq("product_id", productId).is("parent_id", null).not("verdict", "is", null).eq("product_posts.kind", "D1").limit(500);
   const answerRows = (answerResult.error ? [] : answerResult.data ?? []) as any[];
   if (answerRows.length) {

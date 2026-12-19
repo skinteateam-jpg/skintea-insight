@@ -11,6 +11,7 @@ describe("reports", () => {
     expect(reportProblem({ reason: "copyright", details: "My TikTok from June", email: "me@x.co", signedIn: false })).toBeNull();
     expect(reportProblem({ reason: "other", details: "x".repeat(1001), email: "", signedIn: true })).toMatch(/under/);
     expect(reportProblem({ reason: "spam", details: "", email: "nope", signedIn: true })).toBe("Check the email address.");
+    expect(reportProblem({ reason: "spam", details: "", email: "nope", signedIn: false })).toBe("Check the email address.");
   });
   it("labels", () => {
     expect(reportReasonLabel("copyright")).toBe("It's my photo or video");

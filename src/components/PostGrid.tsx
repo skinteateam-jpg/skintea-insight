@@ -17,6 +17,8 @@ export type GridPost = {
   linkCoverPath?: string | null;
   linkStatus?: string | null;
   linkPlatform?: string | null;
+  /** Stage 8: shown only on the author's own grid; Skintea hid it after a report. */
+  hidden?: boolean;
 };
 
 export function gridPicture(post: GridPost): string | null {
@@ -41,6 +43,7 @@ export function PostTile({ post }: { post: GridPost }) {
   return (
     <Link to="/tea-products/$postId" params={{ postId: post.id }} aria-label={`${label ? `${label}: ` : ""}${text || "Post"}`}
       style={{ position: "relative", display: "block", aspectRatio: "4 / 5", overflow: "hidden", borderRadius: 6, background: WARM_WHITE, textDecoration: "none", minWidth: 0 }}>
+      {post.hidden && <span style={{ position: "absolute", bottom: 6, left: 6, zIndex: 1 }}><LabelChip label="Hidden" onPicture /></span>}
       {picture ? (
         <>
           <img src={picture} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", background: NEUTRAL_FILL }} />

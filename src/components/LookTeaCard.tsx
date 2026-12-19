@@ -511,7 +511,7 @@ function useConnectionThumb(line: ConnectionLine, postId: string): string | null
       const cols = "id, kind, photo_urls, link_cover_path, link_status, created_at";
       const query = line.to === "post"
         ? supabase.from("product_posts").select(cols).eq("id", line.id).limit(1)
-        : supabase.from("product_posts").select(cols).eq("page_id", line.id).order("created_at", { ascending: false }).limit(40);
+        : supabase.from("product_posts").select(cols).eq("page_id", line.id).is("hidden_at", null).order("created_at", { ascending: false }).limit(40);
       const { data, error } = await (query as any);
       if (!alive || error) return;
       const rows = (data ?? []) as { id: string; kind: string | null; photo_urls: string[] | null; link_cover_path: string | null; link_status: string | null; created_at: string }[];
@@ -553,7 +553,7 @@ function useTrendLine(postId: string, kind: string | null | undefined, line: Con
         trendId = ranked[0]?.id ?? trendId;
       }
       if (!trendId && kind === "B3" && lookPageId) {
-        const pagePosts = await db.from("product_posts").select("id").eq("page_id", lookPageId).neq("id", postId).limit(100);
+        const pagePosts = await db.from("product_posts").select("id").eq("page_id", lookPageId).neq("id", postId).is("hidden_at", null).limit(100);
         const ids = ((pagePosts.data ?? []) as { id: string }[]).map((row) => row.id);
         if (!alive || !ids.length) return;
         const pageTrends = await db.from("product_post_trends").select("trend_id").in("post_id", ids);
@@ -563,7 +563,7 @@ function useTrendLine(postId: string, kind: string | null | undefined, line: Con
       if (!trendId) return;
       const [info, members] = await Promise.all([
         db.from("trends").select("id, name, slug").eq("id", trendId).maybeSingle(),
-        db.from("product_post_trends").select("product_posts!inner(id, kind, photo_urls, link_cover_path, link_status, created_at)").eq("trend_id", trendId).limit(100),
+        db.from("product_post_trends").select("product_posts!inner(id, kind, photo_urls, link_cover_path, link_status, created_at, hidden_at)").is("product_posts.hidden_at", null).eq("trend_id", trendId).limit(100),
       ]);
       if (!alive || info.error || !info.data) return;
       const rows = ((members.data ?? []) as any[]).map((row) => Array.isArray(row.product_posts) ? row.product_posts[0] : row.product_posts).filter(Boolean);

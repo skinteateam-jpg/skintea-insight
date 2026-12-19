@@ -35,6 +35,7 @@ function AdminReports() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adminId, setAdminId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,6 +45,7 @@ function AdminReports() {
       const { data: profile } = await supabase.from("profiles").select("is_admin").eq("user_id", user.id).maybeSingle();
       if (cancelled) return;
       if (!profile?.is_admin) { navigate({ to: "/" }); return; }
+      setAdminId(user.id);
       setAllowed(true);
     })();
     return () => { cancelled = true; };
@@ -67,6 +69,7 @@ function AdminReports() {
       db.rpc("admin_report_strikes", { p_user_ids: userIds }),
       db.from("posting_blocks").select("user_id").in("user_id", userIds),
     ]);
+    if (strikeRes.error || blockRes.error) setError("Couldn't load strike counts or paused accounts. Reload to try again.");
     setStrikes(new Map(((strikeRes.error ? [] : strikeRes.data) ?? []).map((row: { user_id: string; hidden_posts: number }) => [row.user_id, row.hidden_posts] as [string, number])));
     setBlocked(new Set(((blockRes.error ? [] : blockRes.data) ?? []).map((row: { user_id: string }) => row.user_id)));
   }
@@ -122,7 +125,7 @@ function AdminReports() {
                   {report.status === "pending" && <button type="button" style={ghost} disabled={busy} onClick={() => void run("Not a problem", () => db.rpc("admin_dismiss_report", { p_report_id: report.id }))}>Not a problem</button>}
                   {author && (blocked.has(author)
                     ? <button type="button" style={ghost} disabled={busy} onClick={() => void run("Let them post again", () => db.from("posting_blocks").delete().eq("user_id", author))}>Let them post again</button>
-                    : <button type="button" style={{ ...ghost, color: CRIMSON }} disabled={busy} onClick={() => { if (window.confirm("Pause posting for this account?")) void run("Pause posting", () => db.from("posting_blocks").insert({ user_id: author, reason: report.reason })); }}>Pause posting</button>)}
+                    : <button type="button" style={{ ...ghost, color: CRIMSON }} disabled={busy} onClick={() => { if (window.confirm("Pause posting for this account?")) void run("Pause posting", () => db.from("posting_blocks").insert({ user_id: author, reason: report.reason, created_by: adminId })); }}>Pause posting</button>)}
                 </div>
               )}
             </article>

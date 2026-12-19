@@ -21,7 +21,7 @@ export const REPORT_DETAILS_MAX = 1000;
 export function reportProblem(input: { reason: string | null; details: string; email: string; signedIn: boolean }): string | null {
   if (!input.reason) return "Pick a reason.";
   if (input.details.length > REPORT_DETAILS_MAX) return `Keep it under ${REPORT_DETAILS_MAX} characters.`;
-  if (!input.signedIn && !EMAIL.test(input.email.trim())) return "Add an email so we can reply.";
+  if (!input.signedIn && !input.email.trim()) return "Add an email so we can reply.";
   if (input.email.trim() && (input.email.trim().length > 254 || !EMAIL.test(input.email.trim()))) return "Check the email address.";
   if ((input.reason === "copyright" || input.reason === "privacy") && !input.details.trim()) return "Tell us a little about it (for example, where you posted it first).";
   return null;

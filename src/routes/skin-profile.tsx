@@ -1,3 +1,6 @@
+import { coverUrl, gridThumbnail } from "@/lib/postMedia";
+import { connectionThumbnail } from "@/lib/postPages";
+import { lookPageTitle } from "@/lib/lookPage";
 import LookTextTile from "@/components/LookTextTile";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
@@ -1290,6 +1293,8 @@ function SavedTab({ userId }: { userId: string | null }) {
   // Sub-tab inside Saved Posts. null = not chosen yet: the default is Looks when the person has at least one
   // saved look, otherwise Posts. The list arrives after mount, so the default is derived, not set in useState.
   const [savedView, setSavedView] = useState<"looks" | "posts" | null>(null);
+  // Stage 9: look pages saved with Save look (saved_looks, only the member sees them), newest first.
+  const [savedLookPages, setSavedLookPages] = useState<{ id: string; title: string; picture: string | null }[]>([]);
 
   useEffect(() => {
     if (!userId) { setLoadingProducts(false); return; }
@@ -1312,6 +1317,26 @@ function SavedTab({ userId }: { userId: string | null }) {
         .eq("user_id", userId)
         .eq("clinics.listing_filter", "passed");
       if (alive) setSavedClinics(((scs as any[]) ?? []).map(r => r.clinics).filter(Boolean));
+      const lookRes = await (supabase as any).from("saved_looks")
+        .select("page_id, created_at, post_pages!saved_looks_page_id_fkey(id, name, occasion, person:people!post_pages_person_id_fkey(name))")
+        .eq("user_id", userId).order("created_at", { ascending: false }).limit(200);
+      if (!lookRes.error && alive) {
+        const pages = ((lookRes.data ?? []) as any[]).map((row) => Array.isArray(row.post_pages) ? row.post_pages[0] : row.post_pages).filter(Boolean);
+        let pictures = new Map<string, string | null>();
+        if (pages.length) {
+          const postRes = await (supabase as any).from("product_posts").select("id, page_id, kind, created_at, photo_urls, link_cover_path, link_status")
+            .in("page_id", pages.map((page: any) => page.id)).is("hidden_at", null).limit(2000);
+          const rows = ((postRes.error ? [] : postRes.data) ?? []) as any[];
+          pictures = new Map(pages.map((page: any) => [page.id, connectionThumbnail(rows.filter((row) => row.page_id === page.id).map((row) => ({
+            id: row.id, kind: row.kind, fires: null, createdAt: row.created_at,
+            picture: gridThumbnail(row.photo_urls, coverUrl(import.meta.env.VITE_SUPABASE_URL, row.link_cover_path, row.link_status)),
+          })), null)]));
+        }
+        if (alive) setSavedLookPages(pages.map((page: any) => {
+          const person = Array.isArray(page.person) ? page.person[0] : page.person;
+          return { id: page.id, title: lookPageTitle(person?.name, page.occasion, page.name), picture: pictures.get(page.id) ?? null };
+        }));
+      }
       const saved = await fetchSavedPosts(userId);
       if (alive) { setSavedPosts(saved.posts); setSavedPostsError(saved.error); }
     })();
@@ -1331,7 +1356,7 @@ function SavedTab({ userId }: { userId: string | null }) {
   // saves), which keeps the rows this section has always shown.
   const savedLooks = savedPosts.filter((p) => p.isLook === true);
   const savedOtherPosts = savedPosts.filter((p) => p.isLook !== true);
-  const savedViewNow = savedView ?? (savedLooks.length > 0 ? "looks" : "posts");
+  const savedViewNow = savedView ?? (savedLooks.length + savedLookPages.length > 0 ? "looks" : "posts");
 
   const removeSaved = async (rowId: string) => {
     setSavedProducts(rows => rows.filter(r => r.id !== rowId));
@@ -1471,12 +1496,19 @@ function SavedTab({ userId }: { userId: string | null }) {
           </div>
 
           {savedViewNow === "looks" ? (
-            savedLooks.length === 0 ? (
+            savedLooks.length + savedLookPages.length === 0 ? (
               <div style={{ fontSize: 13, color: C.textLight, textAlign: "center", padding: "20px 10px", border: `0.5px dashed ${C.border}`, borderRadius: 10 }}>
                 No saved looks yet. Tap Save look on any Look Tea.
               </div>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+                {savedLookPages.map((page) => (
+                  <Link key={`page:${page.id}`} to="/looks/$pageId" params={{ pageId: page.id }} aria-label={page.title} style={{ display: "block", textDecoration: "none", color: C.ink }}>
+                    <div style={{ aspectRatio: "4 / 5", borderRadius: 8, overflow: "hidden", background: "#F5F0EB" }}>
+                      {page.picture ? <img src={page.picture} alt={page.title} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : <LookTextTile title={page.title} />}
+                    </div>
+                  </Link>
+                ))}
                 {savedLooks.map((p) => (
                   <Link key={p.key} to={p.href as any} style={{ display: "block", textDecoration: "none", color: C.ink }}>
                     {p.photoUrl ? (

@@ -11,12 +11,15 @@ import PostGrid from "@/components/PostGrid";
 import { CAPTION, CARD_BORDER, CRIMSON, ESPRESSO, SANS, WARM_WHITE } from "@/components/TalkPostCard";
 import { coverUrl } from "@/lib/postMedia";
 import { useLookSocial } from "@/lib/lookSocial";
+import LookPageTop from "@/components/LookPageTop";
+import { lookPageTitle } from "@/lib/lookPage";
 import { GUESSES_ONLY_NOTE, TRIED_RESULTS, countTriedResults, onlyGuesses, pageSections, type PageKind } from "@/lib/postPages";
 
-type PageRow = { id: string; kind: PageKind; name: string; source_url: string | null };
+type PageRow = { id: string; kind: PageKind; name: string; source_url: string | null; occasion: string | null; person: { name: string; slug: string } | null };
 type PostRow = {
   id: string; title: string | null; body: string | null; username: string | null; kind: string | null; photo_urls: string[] | null; link_platform: string | null;
   link_cover_path: string | null; link_status: string | null; tried_result: string | null; created_at: string;
+  link_url: string | null; link_owner: string | null; link_author: string | null; link_title: string | null; credits: unknown;
 };
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -33,15 +36,16 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
     setState("loading");
     void (async () => {
       const [pageRes, postRes] = await Promise.all([
-        (supabase as any).from("post_pages").select("id, kind, name, source_url").eq("id", pageId).eq("kind", kind).maybeSingle(),
+        (supabase as any).from("post_pages").select("id, kind, name, source_url, occasion, person:people!post_pages_person_id_fkey(name, slug)").eq("id", pageId).eq("kind", kind).maybeSingle(),
         (supabase as any).from("product_posts")
-          .select("id, title, body, username, kind, photo_urls, link_platform, link_cover_path, link_status, tried_result, created_at")
+          .select("id, title, body, username, kind, photo_urls, link_platform, link_cover_path, link_status, tried_result, created_at, link_url, link_owner, link_author, link_title, credits")
           .eq("page_id", pageId).is("hidden_at", null).order("created_at", { ascending: false }).limit(200),
       ]);
       if (!alive) return;
       if (pageRes.error || postRes.error) { setState("failed"); return; }
       if (!pageRes.data) { setState("missing"); return; }
-      setPage(pageRes.data as PageRow);
+      const raw = pageRes.data as any;
+      setPage({ ...raw, person: (Array.isArray(raw.person) ? raw.person[0] : raw.person) ?? null } as PageRow);
       setPosts((postRes.data ?? []) as PostRow[]);
       setState("ready");
     })();
@@ -65,15 +69,15 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
         {state === "ready" && page && (
           <>
             <p style={{ margin: 0, fontSize: 11, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: CRIMSON }}>{kind === "tip" ? "Tip" : "Look"}</p>
-            <h1 style={{ margin: "4px 0 12px", fontFamily: "Georgia, serif", fontSize: 26, fontWeight: 500, color: ESPRESSO, lineHeight: 1.25, overflowWrap: "anywhere" }}>{page.name}</h1>
-            {sample && <img src={sample} alt="" style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover", borderRadius: 12, border: CARD_BORDER, marginBottom: 12 }} />}
+            <h1 style={{ margin: "4px 0 12px", fontFamily: "Georgia, serif", fontSize: 26, fontWeight: 500, color: ESPRESSO, lineHeight: 1.25, overflowWrap: "anywhere" }}>{kind === "look" ? lookPageTitle(page.person?.name, page.occasion, page.name) : page.name}</h1>
+            {kind === "look" && (
+              <LookPageTop page={{ id: page.id, name: page.name, source_url: page.source_url, occasion: page.occasion, person: page.person }} posts={posts} />
+            )}
+            {kind === "tip" && sample && <img src={sample} alt="" style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover", borderRadius: 12, border: CARD_BORDER, marginBottom: 12 }} />}
 
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+            {kind === "tip" && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
               <a href={`/tea-products?connect=${connect}&intent=tried`} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 18px", borderRadius: 999, background: CRIMSON, color: WARM_WHITE, fontSize: 14, fontWeight: 500, textDecoration: "none" }}>I tried this</a>
-              {kind === "look" && (
-                <a href={`/tea-products?connect=${connect}&intent=guess`} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 18px", borderRadius: 999, border: `1px solid ${ESPRESSO}`, color: ESPRESSO, fontSize: 14, fontWeight: 500, textDecoration: "none" }}>Guess the products</a>
-              )}
-            </div>
+            </div>}
 
             {kind === "tip" && <TriedCountsRow counts={tried} />}
             {kind === "look" && onlyGuesses(posts) && (

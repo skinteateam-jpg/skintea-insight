@@ -37,6 +37,7 @@ import { Route as ClinicsIndexRouteImport } from './routes/clinics.index'
 import { Route as ClinicsIdRouteImport } from './routes/clinics/$id'
 import { Route as ConcernsSlugRouteImport } from './routes/concerns.$slug'
 import { Route as LooksPageIdRouteImport } from './routes/looks.$pageId'
+import { Route as PeopleSlugRouteImport } from './routes/people.$slug'
 import { Route as ProductDetailIdRouteImport } from './routes/product-detail.$id'
 import { Route as ProfileUsernameRouteImport } from './routes/profile.$username'
 import { Route as SurgeryTalkPostIdRouteImport } from './routes/surgery-talk_.$postId'
@@ -191,6 +192,11 @@ const LooksPageIdRoute = LooksPageIdRouteImport.update({
   path: '/looks/$pageId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PeopleSlugRoute = PeopleSlugRouteImport.update({
+  id: '/people/$slug',
+  path: '/people/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProductDetailIdRoute = ProductDetailIdRouteImport.update({
   id: '/product-detail/$id',
   path: '/product-detail/$id',
@@ -287,6 +293,7 @@ export interface FileRoutesByFullPath {
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
   '/looks/$pageId': typeof LooksPageIdRoute
+  '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
   '/surgery-talk/$postId': typeof SurgeryTalkPostIdRoute
@@ -330,6 +337,7 @@ export interface FileRoutesByTo {
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
   '/looks/$pageId': typeof LooksPageIdRoute
+  '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
   '/surgery-talk/$postId': typeof SurgeryTalkPostIdRoute
@@ -374,6 +382,7 @@ export interface FileRoutesById {
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
   '/looks/$pageId': typeof LooksPageIdRoute
+  '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
   '/surgery-talk_/$postId': typeof SurgeryTalkPostIdRoute
@@ -419,6 +428,7 @@ export interface FileRouteTypes {
     | '/clinics/$id'
     | '/concerns/$slug'
     | '/looks/$pageId'
+    | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
     | '/surgery-talk/$postId'
@@ -462,6 +472,7 @@ export interface FileRouteTypes {
     | '/clinics/$id'
     | '/concerns/$slug'
     | '/looks/$pageId'
+    | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
     | '/surgery-talk/$postId'
@@ -505,6 +516,7 @@ export interface FileRouteTypes {
     | '/clinics/$id'
     | '/concerns/$slug'
     | '/looks/$pageId'
+    | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
     | '/surgery-talk_/$postId'
@@ -549,6 +561,7 @@ export interface RootRouteChildren {
   ClinicsIdRoute: typeof ClinicsIdRoute
   ConcernsSlugRoute: typeof ConcernsSlugRoute
   LooksPageIdRoute: typeof LooksPageIdRoute
+  PeopleSlugRoute: typeof PeopleSlugRoute
   ProductDetailIdRoute: typeof ProductDetailIdRoute
   ProfileUsernameRoute: typeof ProfileUsernameRoute
   SurgeryTalkPostIdRoute: typeof SurgeryTalkPostIdRoute
@@ -763,6 +776,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LooksPageIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/people/$slug': {
+      id: '/people/$slug'
+      path: '/people/$slug'
+      fullPath: '/people/$slug'
+      preLoaderRoute: typeof PeopleSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/product-detail/$id': {
       id: '/product-detail/$id'
       path: '/product-detail/$id'
@@ -896,6 +916,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClinicsIdRoute: ClinicsIdRoute,
   ConcernsSlugRoute: ConcernsSlugRoute,
   LooksPageIdRoute: LooksPageIdRoute,
+  PeopleSlugRoute: PeopleSlugRoute,
   ProductDetailIdRoute: ProductDetailIdRoute,
   ProfileUsernameRoute: ProfileUsernameRoute,
   SurgeryTalkPostIdRoute: SurgeryTalkPostIdRoute,

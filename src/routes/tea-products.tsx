@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { addLookItemsToShelf, ratedShelfSources, undoShelfAdds } from "@/lib/shelfFromPost";
 import { classifyPost, productDepartment, showTipChip, type LinkOwner } from "@/lib/postKind";
 import { cleanSimilar, syncRoutineOrder } from "@/lib/postRoutine";
+import { canCreatePersonName, cleanCredits, CREDIT_ROLES, lookPageTitle, peopleForSearch, personNameKey, personSlug, splitPersonFromName, type CreditKey } from "@/lib/lookPage";
 import { autoPageKindForQuote, existingPageLine, canCreatePageName, cleanPageName, connectionIsTip, connectionLine, pageNameKey, type ConnectionLine, type LookIntent, type TriedResult, parseConnectRequest } from "@/lib/postPages";
 import PostConnectPicker, { type DraftConnection } from "@/components/PostConnectPicker";
 import { insteadOfOptions, type InsteadOfOption } from "@/lib/postInsteadOf";
@@ -342,6 +343,17 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   // Stage 7: a search that names a trend (by name or alias) shows its page first, the same page the card links to.
   const trendData = useTrendData();
   const searchedTrend = search.trim() ? trendForSearch(search, trendData.trends, trendData.aliases, trendData.seasonKeys) : null;
+  // Stage 9: a search naming a person shows their page first, like a trend.
+  const [searchPeople, setSearchPeople] = React.useState<{ name: string; slug: string; looks: number }[]>([]);
+  React.useEffect(() => {
+    let alive = true;
+    void (supabase as any).from("people").select("name, slug, post_pages(count)").limit(2000).then((res: any) => {
+      if (!alive || res.error) return;
+      setSearchPeople(((res.data ?? []) as any[]).map((row) => ({ name: row.name, slug: row.slug, looks: row.post_pages?.[0]?.count ?? 0 })));
+    });
+    return () => { alive = false; };
+  }, []);
+  const searchedPeople = search.trim() ? peopleForSearch(search, searchPeople) : [];
   const { posts, itemsByPost, loading, failed, reload, setPosts } = useProductPosts();
   const { viewer, loaded: viewerLoaded, setViewerSkinType } = useViewerProfile();
   // Stage 3b: "I tried this" / "Guess the products" on a look or tip page opens the sheet already linked.
@@ -576,6 +588,16 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             </p>
           )}
           {rowError && <p style={{ fontSize: 13, color: CRIMSON, marginBottom: 10 }}>{rowError}</p>}
+          {searchedPeople.map((person) => (
+            <Link key={person.slug} to="/people/$slug" params={{ slug: person.slug }}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 52, marginBottom: 10, padding: "0 14px", border: CARD_BORDER, borderRadius: 12, background: "#fff", color: ESPRESSO, textDecoration: "none", fontFamily: SANS }}>
+              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span style={{ fontSize: 11, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: CRIMSON, marginRight: 8 }}>Looks</span>
+                <span style={{ fontFamily: "Georgia, serif", fontSize: 16 }}>{person.name}</span>
+              </span>
+              <span style={{ flexShrink: 0, fontSize: 13, color: CAPTION }}>{person.looks} {person.looks === 1 ? "look" : "looks"} ›</span>
+            </Link>
+          ))}
           {searchedTrend && (
             <Link to="/trends/$slug" params={{ slug: searchedTrend.slug }}
               style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 52, marginBottom: 10, padding: "0 14px", border: CARD_BORDER, borderRadius: 12, background: "#fff", color: ESPRESSO, textDecoration: "none", fontFamily: SANS }}>
@@ -1006,6 +1028,12 @@ function ComposeSheet({
   const [connection, setConnection] = React.useState<DraftConnection | null>(null);
   const [lookIntent, setLookIntent] = React.useState<LookIntent>("tried");
   const [triedResult, setTriedResult] = React.useState<TriedResult | null>(null);
+  // Stage 9: on someone else's look link, whose look it is, when / where, and the team credits as the caption says.
+  const [lookPerson, setLookPerson] = React.useState("");
+  const [lookOccasion, setLookOccasion] = React.useState("");
+  const [credits, setCredits] = React.useState<Record<CreditKey, string>>({ makeup: "", hair: "", styling: "" });
+  const [creditsOpen, setCreditsOpen] = React.useState(false);
+  const [people, setPeople] = React.useState<{ id: string; name: string; name_key: string }[]>([]);
   const fetchLinkDetails = useServerFn(fetchPostLinkDetails);
   const [skinSaving, setSkinSaving] = React.useState(false);
   const [skinError, setSkinError] = React.useState<string | null>(null);
@@ -1067,6 +1095,10 @@ function ComposeSheet({
     setConnection(initialConnection?.connection ?? null);
     setLookIntent(initialConnection?.intent ?? "tried");
     setTriedResult(null);
+    setLookPerson("");
+    setLookOccasion("");
+    setCredits({ makeup: "", hair: "", styling: "" });
+    setCreditsOpen(false);
     setSkinSaving(false);
     setSkinError(null);
     setPhotos([]);
@@ -1221,8 +1253,34 @@ function ComposeSheet({
     // an own post joins the page or tip the poster linked, and a new look page is made by name here.
     let pageId: string | null = null;
     let triedPostId: string | null = null;
+    let attachSourceTo: string | null = null;
     try {
-      const findOrCreate = async (kind: "look" | "tip", name: string, sourceUrl: string | null): Promise<string> => {
+      const findOrCreatePerson = async (typed: string): Promise<{ id: string; name: string } | null> => {
+        const clean = typed.replace(/\s+/g, " ").trim();
+        if (!canCreatePersonName(clean)) return null;
+        const key = personNameKey(clean);
+        const known = people.find((person) => person.name_key === key);
+        if (known) return known;
+        const lookup = async () => {
+          const found = await (supabase as any).from("people").select("id, name").eq("name_key", key).maybeSingle();
+          if (found.error) throw found.error;
+          return found.data as { id: string; name: string } | null;
+        };
+        const existing = await lookup();
+        if (existing) return existing;
+        const base = personSlug(clean) ?? `person-${crypto.randomUUID().slice(0, 8)}`;
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const slug = attempt === 0 ? base : `${base}-${crypto.randomUUID().slice(0, 4)}`;
+          const made = await (supabase as any).from("people").insert({ name: clean, slug, created_by: viewer.userId }).select("id, name").single();
+          if (!made.error && made.data) return made.data as { id: string; name: string };
+          // Someone added the same person a moment ago: use theirs. Otherwise the address was taken: try another.
+          const again = await lookup();
+          if (again) return again;
+          if (made.error?.code !== "23505") throw made.error;
+        }
+        throw new Error("the person could not be added");
+      };
+      const findOrCreate = async (kind: "look" | "tip", name: string, sourceUrl: string | null, personId: string | null = null, occasion: string | null = null): Promise<string> => {
         const lookup = () => {
           let q = (supabase as any).from("post_pages").select("id").eq("kind", kind);
           q = sourceUrl ? q.eq("source_url", sourceUrl) : q.is("source_url", null).eq("name_key", pageNameKey(name));
@@ -1232,7 +1290,10 @@ function ComposeSheet({
         if (found.error) throw found.error;
         if (found.data?.id) return found.data.id as string;
         const made = await (supabase as any).from("post_pages")
-          .insert({ kind, name: cleanPageName(name).slice(0, 120), source_url: sourceUrl, created_by: viewer.userId })
+          .insert({
+            kind, name: cleanPageName(name).slice(0, 120), source_url: sourceUrl, created_by: viewer.userId,
+            ...(kind === "look" ? { person_id: personId, occasion: personId && occasion?.trim() ? occasion.replace(/\s+/g, " ").trim().slice(0, 80) : null } : {}),
+          })
           .select("id").single();
         if (!made.error && made.data?.id) return made.data.id as string;
         // Someone made the same page a moment ago: use theirs.
@@ -1245,14 +1306,35 @@ function ComposeSheet({
           linkOwner: postLinkOwner,
           departments: orderedLookItems.map((item) => productDepartment({ category: item.product?.category ?? null, subcategory: item.product?.subcategory ?? null, slot: item.slot, typed: !item.product })),
         });
-        const name = cleanPageName(lookTitle);
-        if (autoKind && canCreatePageName(name)) pageId = await findOrCreate(autoKind, name, link.url);
+        if (autoKind === "look") {
+          const person = await findOrCreatePerson(lookPerson);
+          const name = cleanPageName(lookPageTitle(person?.name, lookOccasion, lookTitle));
+          if (canCreatePageName(name)) {
+            // A page made earlier by name with the same name takes this link (2026-12-12 design: the official list
+            // joins the same page). Only when no page has this link yet.
+            const byLink = await (supabase as any).from("post_pages").select("id").eq("kind", "look").eq("source_url", link.url).maybeSingle();
+            if (byLink.error) throw byLink.error;
+            if (byLink.data?.id) pageId = byLink.data.id as string;
+            else {
+              const byName = await (supabase as any).from("post_pages").select("id").eq("kind", "look").is("source_url", null).eq("name_key", pageNameKey(name)).maybeSingle();
+              if (byName.error) throw byName.error;
+              if (byName.data?.id) { pageId = byName.data.id as string; attachSourceTo = pageId; }
+              else pageId = await findOrCreate("look", name, link.url, person?.id ?? null, lookOccasion);
+            }
+          }
+        } else {
+          const name = cleanPageName(lookTitle);
+          if (autoKind && canCreatePageName(name)) pageId = await findOrCreate(autoKind, name, link.url);
+        }
       } else if (activeConnection?.type === "page") {
         pageId = activeConnection.pageId;
       } else if (activeConnection?.type === "tip-post") {
         triedPostId = activeConnection.postId;
       } else if (activeConnection?.type === "new-look") {
-        pageId = await findOrCreate("look", activeConnection.name, null);
+        // "Sabrina Carpenter Coachella 2024" with Sabrina Carpenter already on Skintea: the page gets her and the rest
+        // as the occasion. No match: the page keeps the typed name only.
+        const split = splitPersonFromName(activeConnection.name, people);
+        pageId = await findOrCreate("look", split ? lookPageTitle(split.person.name, split.occasion, activeConnection.name) : activeConnection.name, null, split?.person.id ?? null, split?.occasion ?? null);
       }
     } catch (pageError) {
       postingRef.current = false;
@@ -1286,6 +1368,7 @@ function ComposeSheet({
       page_id: pageId,
       tried_post_id: triedPostId,
       tried_result: connectedTip ? triedResult : null,
+      credits: postLinkOwner === "other" ? cleanCredits(credits) : null,
     }).select("id").single();
 
     if (error || !insertedPost?.id) {
@@ -1336,6 +1419,12 @@ function ComposeSheet({
         setSubmitError(`Couldn't post: ${itemsError.message}`);
         return;
       }
+    }
+
+    // Stage 9: the name-made page this link joined takes it as its original (only while it has none).
+    if (attachSourceTo) {
+      const attached = await (supabase as any).rpc("attach_page_source", { p_page_id: attachSourceTo, p_post_id: insertedPost.id });
+      if (attached.error) console.error("attach page source failed", attached.error);
     }
 
     postPhotos.forEach((photo) => uploadedPaths.current.delete(photo.id));
@@ -1429,6 +1518,19 @@ function ComposeSheet({
     return () => { alive = false; };
   }, [pastedUrl]);
   const linkIssue = linkProblem(link, linkOwner);
+  // Stage 9: people already on Skintea, for "Whose look?" suggestions and for matching a look made by name.
+  React.useEffect(() => {
+    let alive = true;
+    void (supabase as any).from("people").select("id, name, name_key").order("name").limit(2000).then((res: any) => {
+      if (alive && !res.error) setPeople((res.data ?? []) as { id: string; name: string; name_key: string }[]);
+    });
+    return () => { alive = false; };
+  }, []);
+  // Someone else's look (makeup products) that has no page yet: ask whose look and when / where, and offer credits.
+  const askLookDetails = postLinkOwner === "other" && link.status === "ok" && !existingPage && autoPageKindForQuote({
+    linkOwner: postLinkOwner,
+    departments: orderedLookItems.map((item) => productDepartment({ category: item.product?.category ?? null, subcategory: item.product?.subcategory ?? null, slot: item.slot, typed: !item.product })),
+  }) === "look";
   // Someone else's link, or a guess (A2): products are optional and so is each product's rating. Only what the poster
   // has used gets rated; an unrated product never becomes a review or a My Shelf row (2026-12-18).
   // Same test classifyPost uses for A2: an own post connected to a look (existing or new) with the guess intent.
@@ -1727,6 +1829,37 @@ function ComposeSheet({
           hasPhotos={photos.length > 0}
           ratingsOptional={ratingsOptional}
         />
+
+        {askLookDetails && (
+          <div style={{ marginTop: 14 }}>
+            <label htmlFor="look-person" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>Whose look?</label>
+            <input id="look-person" list="look-person-list" value={lookPerson} maxLength={80} onChange={(e) => setLookPerson(e.target.value)}
+              placeholder="Sabrina Carpenter" autoComplete="off" style={{ ...LOOK_INPUT, marginBottom: 10 }} />
+            <datalist id="look-person-list">
+              {people.slice(0, 500).map((person) => <option key={person.id} value={person.name} />)}
+            </datalist>
+            <label htmlFor="look-occasion" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>When / where</label>
+            <input id="look-occasion" value={lookOccasion} maxLength={80} onChange={(e) => setLookOccasion(e.target.value)}
+              placeholder="Coachella 2024" style={{ ...LOOK_INPUT, marginBottom: 6 }} />
+            {lookPerson.trim() && (
+              <div style={{ fontSize: 13, color: CAPTION, marginBottom: 8, overflowWrap: "anywhere" }}>Page: {lookPageTitle(lookPerson, lookOccasion, lookTitle)}</div>
+            )}
+            {!creditsOpen ? (
+              <button type="button" onClick={() => setCreditsOpen(true)}
+                style={{ minHeight: 44, padding: 0, border: "none", background: "transparent", color: CRIMSON, fontSize: 13, fontFamily: SANS, cursor: "pointer" }}>
+                + Add credits from the caption
+              </button>
+            ) : (
+              <div role="group" aria-label="Credits" style={{ marginTop: 4 }}>
+                {CREDIT_ROLES.map((role) => (
+                  <input key={role.key} aria-label={role.label} value={credits[role.key]} maxLength={80}
+                    onChange={(e) => setCredits((now) => ({ ...now, [role.key]: e.target.value }))}
+                    placeholder={`${role.label} @name`} style={{ ...LOOK_INPUT, marginBottom: 8 }} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <LookHashtagField hashtags={hashtags} setHashtags={setHashtags} />
       </div>

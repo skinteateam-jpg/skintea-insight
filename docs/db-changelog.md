@@ -1655,3 +1655,33 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Generated database types refreshed. No test data and no app code changes.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0018_shared_post_form_8_reports.sql`.
+
+## 2026-12-20: stage_8_counts_and_report_limits
+
+- What, functions (signature, return shape, grants and security setting unchanged; only the hidden filter added):
+  `trend_summaries()` counts only linked posts with `hidden_at IS NULL` (post_count and last_post_at; a trend
+  with only hidden posts gives 0 and NULL); `product_post_hashtags(text, integer, integer)` ignores posts with
+  `hidden_at IS NOT NULL`; `trend_candidates(integer, integer)` ignores hidden posts when counting members
+  and posts.
+- What, `post_reports` for reports sent without signing in (`reporter_id IS NULL`): unique index
+  `post_reports_one_pending_per_email` on (post_id, lower(contact_email)) WHERE reporter_id IS NULL AND
+  status = 'pending'; index `post_reports_anon_email_created_idx` on (lower(contact_email), created_at)
+  WHERE reporter_id IS NULL; trigger `post_reports_anon_limit_guard` (BEFORE INSERT, only when reporter_id
+  IS NULL, function SECURITY DEFINER, search_path public, EXECUTE revoked from PUBLIC, anon, authenticated):
+  raises 'Too many reports from this email today' when that lower(contact_email) already has 10 or more
+  reports in the last 24 hours, and 'This post already has many reports waiting' when the post already has
+  20 or more pending reports with reporter_id NULL; both ERRCODE P0001.
+- Access: unchanged. Reports from signed-in members are unchanged.
+- Data: no rows changed (0 reports, 0 hidden posts at the time).
+- Why: totals must not count posts taken down, and reports without sign-in need a limit.
+- Checked after applying (read-only, anon key): `rpc/trend_summaries` and `rpc/product_post_hashtags`
+  (p_days 90 / p_limit 8; p_prefix / p_limit 8; p_limit 50) returned HTTP 200 with byte-identical results
+  before and after; `product_posts` (4 visible) and
+  `product_post_items?select=position,products!product_id(id,name)&limit=1` returned 200; `post_reports`
+  and `rpc/trend_candidates` returned 401.
+- Noted, not changed: a second pending report from the same email on the same post fails with a unique
+  violation (23505), not a P0001 message. The two limits are counts read at insert time, so simultaneous
+  inserts can pass them slightly. `look_post_counts` still counts hidden posts.
+- Generated database types unchanged (no signature changed). No test data and no app code changes.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0019_stage_8_counts_and_report_limits.sql`.

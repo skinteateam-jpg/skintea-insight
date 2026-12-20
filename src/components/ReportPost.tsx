@@ -3,7 +3,7 @@
 import * as React from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { CAPTION, CARD_BORDER, CRIMSON, ESPRESSO, SANS, WARM_WHITE } from "@/components/TalkPostCard";
-import { REPORT_DETAILS_MAX, REPORT_REASONS, reportProblem, type ReportReason } from "@/lib/postReports";
+import { REPORT_DETAILS_MAX, REPORT_REASONS, reportErrorMessage, reportProblem, type ReportReason } from "@/lib/postReports";
 
 export default function ReportPost({ postId, userId }: { postId: string; userId: string | null }) {
   const [open, setOpen] = React.useState(false);
@@ -22,7 +22,7 @@ export default function ReportPost({ postId, userId }: { postId: string; userId:
     });
     if (insertError) {
       setState("idle");
-      setError(insertError.code === "23505" ? "You already reported this post. We'll look at it." : "Couldn't send the report. Try again.");
+      setError(reportErrorMessage(insertError));
       return;
     }
     setState("sent");

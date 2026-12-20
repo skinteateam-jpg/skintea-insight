@@ -32,3 +32,13 @@ export function strikeLabel(hiddenPosts: number | undefined): string | null {
   if (!hiddenPosts) return null;
   return `${hiddenPosts} ${hiddenPosts === 1 ? "post" : "posts"} hidden before`;
 }
+
+/** What a failed send says. The database refuses a second waiting report from the same person or email (23505), more
+ *  than 10 reports a day from one email, and more than 20 waiting signed-out reports on one post. */
+export function reportErrorMessage(error: { code?: string | null; message?: string | null }): string {
+  const message = error.message ?? "";
+  if (error.code === "23505") return "You already reported this post. We'll look at it.";
+  if (message.includes("Too many reports from this email today")) return "You've sent a lot of reports today. Try again tomorrow.";
+  if (message.includes("This post already has many reports waiting")) return "This post already has many reports. We'll look at it.";
+  return "Couldn't send the report. Try again.";
+}

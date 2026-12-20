@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reportProblem, reportReasonLabel, strikeLabel } from "@/lib/postReports";
+import { reportErrorMessage, reportProblem, reportReasonLabel, strikeLabel } from "@/lib/postReports";
 
 describe("reports", () => {
   it("needs a reason, an email when signed out, and details for rights reasons", () => {
@@ -17,5 +17,14 @@ describe("reports", () => {
     expect(reportReasonLabel("copyright")).toBe("It's my photo or video");
     expect(strikeLabel(0)).toBeNull();
     expect(strikeLabel(2)).toBe("2 posts hidden before");
+  });
+});
+
+describe("report errors", () => {
+  it("explains each refusal", () => {
+    expect(reportErrorMessage({ code: "23505" })).toMatch(/already reported/);
+    expect(reportErrorMessage({ code: "P0001", message: "Too many reports from this email today" })).toMatch(/tomorrow/);
+    expect(reportErrorMessage({ code: "P0001", message: "This post already has many reports waiting" })).toMatch(/many reports/);
+    expect(reportErrorMessage({ code: "42501", message: "x" })).toMatch(/Couldn't send/);
   });
 });

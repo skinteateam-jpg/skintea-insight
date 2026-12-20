@@ -28,6 +28,8 @@ type Item = PageItem & { product: Product | null };
 
 /** Owned means the same product in the same shade (a second shade is not on the shelf yet). */
 const ownedKey = (productId: string, shade: string | null) => `${productId}|${(shade ?? "").trim().toLowerCase()}`;
+/** A shelf row with no shade (added from the product page) owns the product in any shade, so it is not added twice. */
+const anyShadeKey = (productId: string) => `${productId}|*`;
 
 const pill = (filled: boolean): React.CSSProperties => ({
   display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 18px", borderRadius: 999, fontSize: 14, fontWeight: 500, textDecoration: "none", cursor: "pointer",
@@ -108,7 +110,7 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
     let alive = true;
     if (!userId) { setOwned(new Set()); return; }
     void supabase.from("shelf_items").select("product_id, shade").eq("user_id", userId).not("product_id", "is", null).then(({ data }: { data: any }) => {
-      if (alive) setOwned(new Set(((data ?? []) as { product_id: string | null; shade: string | null }[]).map((row) => ownedKey(row.product_id!, row.shade))));
+      if (alive) setOwned(new Set(((data ?? []) as { product_id: string | null; shade: string | null }[]).flatMap((row) => row.shade?.trim() ? [ownedKey(row.product_id!, row.shade)] : [anyShadeKey(row.product_id!)])));
     });
     return () => { alive = false; };
   }, [userId]);
@@ -227,7 +229,7 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
                 {step.label && <div style={{ fontSize: 12, fontWeight: 600, color: ESPRESSO, margin: "0 0 4px" }}>{step.label}</div>}
                 {rows.map((row) => (
                   <ProductRow key={row.key} row={row.item} guessedBy={row.guessedBy} reviews={row.item.productId ? reviews.get(row.item.productId) ?? 0 : 0}
-                    owned={!!row.item.productId && owned.has(ownedKey(row.item.productId, row.item.shade))} canOwn={!!userId} onOwn={() => void ownThis(row.item)} />
+                    owned={!!row.item.productId && (owned.has(ownedKey(row.item.productId, row.item.shade)) || owned.has(anyShadeKey(row.item.productId)))} canOwn={!!userId} onOwn={() => void ownThis(row.item)} />
                 ))}
                 {step.more.length > 0 && !expanded && (
                   <button type="button" onClick={() => setOpen((set) => new Set(set).add(step.key))}

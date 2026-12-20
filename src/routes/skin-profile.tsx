@@ -1328,7 +1328,8 @@ function SavedTab({ userId }: { userId: string | null }) {
           const postRes = await (supabase as any).from("product_posts").select("id, page_id, kind, created_at, photo_urls, link_cover_path, link_status")
             .in("page_id", pages.map((page: any) => page.id)).is("hidden_at", null).limit(2000);
           const rows = ((postRes.error ? [] : postRes.data) ?? []) as any[];
-          withPosts = new Set(rows.map((row) => row.page_id as string));
+          // If the posts can't be read, keep every saved look (no pictures) rather than showing none.
+          withPosts = postRes.error ? new Set(pages.map((page: any) => page.id as string)) : new Set(rows.map((row) => row.page_id as string));
           pictures = new Map(pages.map((page: any) => [page.id, connectionThumbnail(rows.filter((row) => row.page_id === page.id).map((row) => ({
             id: row.id, kind: row.kind, fires: null, createdAt: row.created_at,
             picture: gridThumbnail(row.photo_urls, coverUrl(import.meta.env.VITE_SUPABASE_URL, row.link_cover_path, row.link_status)),

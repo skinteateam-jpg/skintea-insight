@@ -18,6 +18,7 @@ describe("titles and people", () => {
     expect(personNameKey("Sabrina Carpenter")).toBe(personNameKey(" sabrina-carpenter "));
     expect(personSlug("Beyoncé Knowles")).toBe("beyonce-knowles");
     expect(personNameKey("Zoë Kravitz² №5")).toBe("zoëkravitz5");
+    expect(personNameKey("İstanbul Kız")).toBe("i\u0307stanbulkız");
     expect(personSlug("宇多田")).toBeNull();
     expect(canCreatePersonName("A")).toBe(false);
     expect(canCreatePersonName("Zendaya")).toBe(true);

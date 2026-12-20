@@ -349,7 +349,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   React.useEffect(() => {
     let alive = true;
     // A look counts only when it has a post this viewer can see (hidden posts are not readable by the public).
-    void readAllPages<any>((from, to) => (supabase as any).from("people").select("name, slug, post_pages(id, product_posts(id))").order("name").range(from, to)).then((res) => {
+    void readAllPages<any>((from, to) => (supabase as any).from("people").select("name, slug, post_pages(id, product_posts(id))").is("post_pages.product_posts.hidden_at", null).order("name").order("id").range(from, to)).then((res) => {
       if (!alive || res.error) return;
       setSearchPeople(res.rows.map((row) => ({
         name: row.name, slug: row.slug,
@@ -1529,7 +1529,7 @@ function ComposeSheet({
   // Stage 9: people already on Skintea, for "Whose look?" suggestions and for matching a look made by name.
   React.useEffect(() => {
     let alive = true;
-    void readAllPages<any>((from, to) => (supabase as any).from("people").select("id, name, name_key, post_pages(id)").order("name").range(from, to)).then((res) => {
+    void readAllPages<any>((from, to) => (supabase as any).from("people").select("id, name, name_key, post_pages(id)").order("name").order("id").range(from, to)).then((res) => {
       if (alive && !res.error) setPeople(res.rows.map((row) => ({ id: row.id, name: row.name, name_key: row.name_key, looks: (row.post_pages ?? []).length })));
     });
     return () => { alive = false; };

@@ -1353,6 +1353,34 @@ export type Database = {
           },
         ]
       }
+      people: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          name_key: string
+          slug: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          name_key: string
+          slug: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          name_key?: string
+          slug?: string
+        }
+        Relationships: []
+      }
       post_pages: {
         Row: {
           created_at: string
@@ -1361,6 +1389,8 @@ export type Database = {
           kind: string
           name: string
           name_key: string
+          occasion: string | null
+          person_id: string | null
           source_url: string | null
         }
         ComputedFields: never
@@ -1371,6 +1401,8 @@ export type Database = {
           kind: string
           name: string
           name_key: string
+          occasion?: string | null
+          person_id?: string | null
           source_url?: string | null
         }
         Update: {
@@ -1380,9 +1412,19 @@ export type Database = {
           kind?: string
           name?: string
           name_key?: string
+          occasion?: string | null
+          person_id?: string | null
           source_url?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "post_pages_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       post_reports: {
         Row: {
@@ -1941,6 +1983,7 @@ export type Database = {
           avatar_url: string | null
           body: string
           created_at: string
+          credits: Json | null
           hashtags: string[]
           headline: string | null
           hidden_at: string | null
@@ -1985,6 +2028,7 @@ export type Database = {
           avatar_url?: string | null
           body: string
           created_at?: string
+          credits?: Json | null
           hashtags?: string[]
           headline?: string | null
           hidden_at?: string | null
@@ -2028,6 +2072,7 @@ export type Database = {
           avatar_url?: string | null
           body?: string
           created_at?: string
+          credits?: Json | null
           hashtags?: string[]
           headline?: string | null
           hidden_at?: string | null
@@ -2422,6 +2467,33 @@ export type Database = {
             columns: ["clinic_id"]
             isOneToOne: false
             referencedRelation: "clinics"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      saved_looks: {
+        Row: {
+          created_at: string
+          page_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          page_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          page_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_looks_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: false
+            referencedRelation: "post_pages"
             referencedColumns: ["id"]
           },
         ]
@@ -3752,6 +3824,10 @@ export type Database = {
           comment_id: string
           fire_count: number
         }[]
+      }
+      attach_page_source: {
+        Args: { p_page_id: string; p_post_id: string }
+        Returns: boolean
       }
       browse_facets: {
         Args: {

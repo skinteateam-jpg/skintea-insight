@@ -1685,3 +1685,46 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Generated database types unchanged (no signature changed). No test data and no app code changes.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0019_stage_8_counts_and_report_limits.sql`.
+
+## 2026-12-20: stage_9_look_pages
+
+- What, new table `people` (who a look page is about): `id`, `name` (2 to 80 characters after trimming),
+  `slug` (unique, lowercase letters, digits and single hyphens), `name_key` (unique), `created_by`,
+  `created_at`. Trigger `people_set_name_key` (BEFORE INSERT OR UPDATE OF name) sets `name_key` to the name
+  lowercased with everything except letters and digits removed, and raises when that is shorter than 2.
+- What, `post_pages`: new nullable `person_id` (FK `post_pages_person_id_fkey` to `people`, ON DELETE SET
+  NULL, index `post_pages_person_id_idx`) and nullable `occasion` (1 to 80 characters after trimming).
+  The four existing `post_pages` policies are unchanged.
+- What, `product_posts`: new nullable `credits` jsonb; CHECK `product_posts_credits_check` allows NULL or an
+  object whose only keys are `makeup`, `hair`, `styling`, at most 400 characters as text.
+- What, new table `saved_looks`: `user_id`, `page_id` (FK to `post_pages`, ON DELETE CASCADE), `created_at`,
+  primary key (user_id, page_id), index `saved_looks_page_id_idx`.
+- What, function `attach_page_source(p_page_id uuid, p_post_id uuid) RETURNS boolean` (SECURITY DEFINER,
+  search_path public): sets `post_pages.source_url` to the post's `link_url` and returns true only when the
+  caller is signed in; the page exists, is kind 'look' and has no source_url; the post is the caller's own,
+  is on that page, has link_owner 'other', a link_url and is not hidden; and no other look page already has
+  that source_url. Otherwise returns false and changes nothing (also when the link fails the page's link
+  rule or another page takes it at the same moment).
+- Access: `people` readable by anyone (anon, authenticated); a signed-in member inserts with `created_by`
+  = their own id; UPDATE and DELETE only when `current_user_is_admin()`. `saved_looks`: a member reads,
+  inserts and deletes only their own rows; no anon grant, no UPDATE. `attach_page_source`: EXECUTE to
+  authenticated only (revoked from PUBLIC, anon, service_role). EXECUTE on the trigger function
+  `people_set_name_key` revoked from PUBLIC, anon, authenticated (the trigger still fires).
+- Data: no rows changed (0 post_pages, 0 people, 0 saved_looks at the time).
+- Why: look pages titled by person and occasion, person pages, team credits, saving a look, and letting a
+  name-made look page take its official link later.
+- Checked before applying: no `people`, `saved_looks`, `post_pages.person_id`, `post_pages.occasion`,
+  `product_posts.credits` or `attach_page_source`; the only FK touching `post_pages` was
+  `product_posts_page_id_fkey`; app code reads `post_pages` directly or through
+  `post_pages!product_posts_page_id_fkey`; 0 `post_pages` rows.
+- Checked after applying (read-only, anon key): `post_pages?select=id,kind,name,person_id,occasion&limit=1`,
+  `people?select=id,name,slug&limit=1`,
+  `product_posts?select=id,kind,page:post_pages!product_posts_page_id_fkey(id,kind,name)&limit=1` and
+  `product_post_items?select=position,products!product_id(id,name)&limit=1` returned HTTP 200 (4 posts still
+  visible); `saved_looks` and `rpc/attach_page_source` returned 401.
+- Noted, not changed: `credits` values are not limited to text. The existing `post_pages` INSERT policy lets
+  any signed-in member set `person_id` and `occasion` on a page they create; only admins can change them
+  afterwards. A member can add any person name (admins edit or remove).
+- Generated database types refreshed. No test data and no app code changes.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0020_stage_9_look_pages.sql`.

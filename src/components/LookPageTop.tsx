@@ -26,6 +26,9 @@ export type LookTopPage = { id: string; name: string; source_url: string | null;
 type Product = { id: string; name: string; brand: string | null; image_url: string | null; category: string | null; subcategory: string | null };
 type Item = PageItem & { product: Product | null };
 
+/** Owned means the same product in the same shade (a second shade is not on the shelf yet). */
+const ownedKey = (productId: string, shade: string | null) => `${productId}|${(shade ?? "").trim().toLowerCase()}`;
+
 const pill = (filled: boolean): React.CSSProperties => ({
   display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 18px", borderRadius: 999, fontSize: 14, fontWeight: 500, textDecoration: "none", cursor: "pointer",
   background: filled ? CRIMSON : "transparent", color: filled ? WARM_WHITE : ESPRESSO, border: filled ? "none" : `1px solid ${ESPRESSO}`,
@@ -35,6 +38,8 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
   const [userId, setUserId] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState<boolean | null>(null);
   const [items, setItems] = React.useState<Item[] | null>(null);
+  const [itemsFailed, setItemsFailed] = React.useState(false);
+  const [countsFailed, setCountsFailed] = React.useState(false);
   const [reviews, setReviews] = React.useState<Map<string, number>>(new Map());
   const [owned, setOwned] = React.useState<Set<string>>(new Set());
   const [open, setOpen] = React.useState<Set<string>>(new Set());
@@ -68,7 +73,8 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
         .select("post_id, position, slot, product_id, free_name, shade, is_pr, products!product_id(id, name, brand, image_url, category, subcategory)")
         .in("post_id", listIds).limit(2000);
       if (!alive) return;
-      if (res.error) { setItems([]); return; }
+      if (res.error) { setItems([]); setItemsFailed(true); return; }
+      setItemsFailed(false);
       const kindOf = new Map(posts.map((post) => [post.id, post.kind]));
       const rows: Item[] = ((res.data ?? []) as any[]).map((row) => {
         const product = (Array.isArray(row.products) ? row.products[0] : row.products) ?? null;
@@ -86,7 +92,9 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
         (supabase as any).from("product_post_comments").select("id, product_id, verdict, product_posts!inner(kind, hidden_at)")
           .in("product_id", ids).is("parent_id", null).not("verdict", "is", null).is("product_posts.hidden_at", null).eq("product_posts.kind", "D1").limit(5000),
       ]);
-      if (!alive || rated.error || answers.error) return;
+      if (!alive) return;
+      if (rated.error || answers.error) { setCountsFailed(true); return; }
+      setCountsFailed(false);
       setReviews(countReviewsByProduct(
         ((rated.data ?? []) as any[]).map((row) => ({ productId: row.product_id, postId: row.post_id, verdict: row.verdict })),
         ((answers.data ?? []) as any[]).map((row) => ({ productId: row.product_id, answerId: row.id, verdict: row.verdict })),
@@ -99,15 +107,17 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
   React.useEffect(() => {
     let alive = true;
     if (!userId) { setOwned(new Set()); return; }
-    void supabase.from("shelf_items").select("product_id").eq("user_id", userId).not("product_id", "is", null).then(({ data }: { data: any }) => {
-      if (alive) setOwned(new Set(((data ?? []) as { product_id: string | null }[]).map((row) => row.product_id!).filter(Boolean)));
+    void supabase.from("shelf_items").select("product_id, shade").eq("user_id", userId).not("product_id", "is", null).then(({ data }: { data: any }) => {
+      if (alive) setOwned(new Set(((data ?? []) as { product_id: string | null; shade: string | null }[]).map((row) => ownedKey(row.product_id!, row.shade))));
     });
     return () => { alive = false; };
   }, [userId]);
 
   const steps: PageStep<Item>[] = React.useMemo(() => pageProductSteps(items ?? [], breakdowns.map((post) => post.id)), [items, breakdowns]);
   const productCount = steps.reduce((sum, step) => sum + step.shown.length + step.more.length, 0);
-  const prCount = steps.reduce((sum, step) => sum + [...step.shown, ...step.more].filter((row) => row.item.isPr).length, 0);
+  // The facts line is about what the adder brought: their own breakdown's products only.
+  const adderId = breakdowns.length ? breakdowns[breakdowns.length - 1].id : null;
+  const adderRows = adderId ? pageProductSteps((items ?? []).filter((item) => item.postId === adderId), [adderId]).flatMap((step) => [...step.shown, ...step.more]) : [];
 
   const media = original ? postMediaLayout({
     photos: [],
@@ -117,13 +127,14 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
     },
   }) : null;
   const video = media?.quote?.video ?? null;
-  const viewOriginal = media?.source?.url ?? page.source_url ?? null;
+  // Only a visible original: a page whose breakdowns are all hidden keeps no way to the link.
+  const viewOriginal = media?.source?.url ?? null;
   const source = pageSourceLine({
     breakdown: original ? { author: original.link_author, platform: original.link_platform } : null,
     guessers: breakdowns.length ? [] : guesses.map((post) => post.username ?? "").filter(Boolean),
   });
   const credits = creditLines(breakdowns.find((post) => creditLines(post.credits).length)?.credits ?? null);
-  const note = adder ? addedByNote({ caption: adder.body, productCount, prCount, fromVideo: !!video }) : null;
+  const note = adder ? addedByNote({ caption: adder.body, productCount: adderRows.length, prCount: adderRows.filter((row) => row.item.isPr).length, fromVideo: !!video }) : null;
   const connect = `look:${page.id}`;
 
   async function toggleSave() {
@@ -139,7 +150,8 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
 
   async function ownThis(row: Item) {
     if (!userId || !row.productId) return;
-    setOwned((set) => new Set(set).add(row.productId!));
+    const key = ownedKey(row.productId, row.shade);
+    setOwned((set) => new Set(set).add(key));
     // I own this goes to My Shelf, Using (design: "A のページの I own this"). No rating, so it is never a review;
     // no source post, because the look is someone else's.
     const product = row.product;
@@ -149,7 +161,7 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
       shade: row.shade?.trim() || null, source_post_id: null,
     } as any) : { error: new Error("not in the catalog") };
     if (res.error) {
-      setOwned((set) => { const next = new Set(set); next.delete(row.productId!); return next; });
+      setOwned((set) => { const next = new Set(set); next.delete(key); return next; });
       toast.error("Couldn't add it to your Shelf. Try again.");
       return;
     }
@@ -200,6 +212,8 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
         {breakdowns.length === 0 && <a href={`/tea-products?connect=${connect}&intent=guess`} style={pill(false)}>Guess the products</a>}
       </div>
 
+      {itemsFailed && <p style={{ margin: "0 0 14px", fontSize: 13, color: CAPTION }}>Couldn't load the products. Reload to try again.</p>}
+      {countsFailed && steps.length > 0 && <p style={{ margin: "0 0 8px", fontSize: 12, color: CAPTION }}>Couldn't load review counts.</p>}
       {steps.length > 0 && (
         <section aria-label="Products" style={{ marginBottom: 18 }}>
           <h2 style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", color: CAPTION }}>
@@ -213,7 +227,7 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
                 {step.label && <div style={{ fontSize: 12, fontWeight: 600, color: ESPRESSO, margin: "0 0 4px" }}>{step.label}</div>}
                 {rows.map((row) => (
                   <ProductRow key={row.key} row={row.item} guessedBy={row.guessedBy} reviews={row.item.productId ? reviews.get(row.item.productId) ?? 0 : 0}
-                    owned={!!row.item.productId && owned.has(row.item.productId)} canOwn={!!userId} onOwn={() => void ownThis(row.item)} />
+                    owned={!!row.item.productId && owned.has(ownedKey(row.item.productId, row.item.shade))} canOwn={!!userId} onOwn={() => void ownThis(row.item)} />
                 ))}
                 {step.more.length > 0 && !expanded && (
                   <button type="button" onClick={() => setOpen((set) => new Set(set).add(step.key))}

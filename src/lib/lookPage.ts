@@ -19,7 +19,8 @@ export function lookPageTitle(person: string | null | undefined, occasion: strin
 
 /** The name two people share when they are the same person. The database repeats this (people_set_name_key). */
 export function personNameKey(name: string): string {
-  return name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  // Letters and decimal digits only, like the database's [[:alnum:]] ("²" and "№" are dropped there too).
+  return name.toLowerCase().replace(/[^\p{L}\p{Nd}]+/gu, "");
 }
 
 /** The page address of a person: "Sabrina Carpenter" → "sabrina-carpenter". Letters outside a to z are dropped;

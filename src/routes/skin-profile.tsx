@@ -1323,16 +1323,18 @@ function SavedTab({ userId }: { userId: string | null }) {
       if (!lookRes.error && alive) {
         const pages = ((lookRes.data ?? []) as any[]).map((row) => Array.isArray(row.post_pages) ? row.post_pages[0] : row.post_pages).filter(Boolean);
         let pictures = new Map<string, string | null>();
+        let withPosts = new Set<string>();
         if (pages.length) {
           const postRes = await (supabase as any).from("product_posts").select("id, page_id, kind, created_at, photo_urls, link_cover_path, link_status")
             .in("page_id", pages.map((page: any) => page.id)).is("hidden_at", null).limit(2000);
           const rows = ((postRes.error ? [] : postRes.data) ?? []) as any[];
+          withPosts = new Set(rows.map((row) => row.page_id as string));
           pictures = new Map(pages.map((page: any) => [page.id, connectionThumbnail(rows.filter((row) => row.page_id === page.id).map((row) => ({
             id: row.id, kind: row.kind, fires: null, createdAt: row.created_at,
             picture: gridThumbnail(row.photo_urls, coverUrl(import.meta.env.VITE_SUPABASE_URL, row.link_cover_path, row.link_status)),
           })), null)]));
         }
-        if (alive) setSavedLookPages(pages.map((page: any) => {
+        if (alive) setSavedLookPages(pages.filter((page: any) => withPosts.has(page.id)).map((page: any) => {
           const person = Array.isArray(page.person) ? page.person[0] : page.person;
           return { id: page.id, title: lookPageTitle(person?.name, page.occasion, page.name), picture: pictures.get(page.id) ?? null };
         }));

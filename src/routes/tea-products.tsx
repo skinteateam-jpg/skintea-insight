@@ -34,6 +34,7 @@ import PostGrid from "@/components/PostGrid";
 import { GRID_CHIPS, chipOf, matchesSearch, type GridChip } from "@/lib/teaGrid";
 import { useTrendData } from "@/lib/useTrendData";
 import { trendForSearch } from "@/lib/trends";
+import { readAllPages } from "@/lib/pagedRead";
 import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, slotForProduct, type LookDraftItem, type LookProduct, type LookSlotKey } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
@@ -347,9 +348,13 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   const [searchPeople, setSearchPeople] = React.useState<{ name: string; slug: string; looks: number }[]>([]);
   React.useEffect(() => {
     let alive = true;
-    void (supabase as any).from("people").select("name, slug, post_pages(count)").limit(2000).then((res: any) => {
+    // A look counts only when it has a post this viewer can see (hidden posts are not readable by the public).
+    void readAllPages<any>((from, to) => (supabase as any).from("people").select("name, slug, post_pages(id, product_posts(id))").order("name").range(from, to)).then((res) => {
       if (!alive || res.error) return;
-      setSearchPeople(((res.data ?? []) as any[]).map((row) => ({ name: row.name, slug: row.slug, looks: row.post_pages?.[0]?.count ?? 0 })));
+      setSearchPeople(res.rows.map((row) => ({
+        name: row.name, slug: row.slug,
+        looks: ((row.post_pages ?? []) as any[]).filter((page) => (page.product_posts ?? []).length > 0).length,
+      })));
     });
     return () => { alive = false; };
   }, []);
@@ -1033,7 +1038,7 @@ function ComposeSheet({
   const [lookOccasion, setLookOccasion] = React.useState("");
   const [credits, setCredits] = React.useState<Record<CreditKey, string>>({ makeup: "", hair: "", styling: "" });
   const [creditsOpen, setCreditsOpen] = React.useState(false);
-  const [people, setPeople] = React.useState<{ id: string; name: string; name_key: string }[]>([]);
+  const [people, setPeople] = React.useState<{ id: string; name: string; name_key: string; looks: number }[]>([]);
   const fetchLinkDetails = useServerFn(fetchPostLinkDetails);
   const [skinSaving, setSkinSaving] = React.useState(false);
   const [skinError, setSkinError] = React.useState<string | null>(null);
@@ -1424,7 +1429,10 @@ function ComposeSheet({
     // Stage 9: the name-made page this link joined takes it as its original (only while it has none).
     if (attachSourceTo) {
       const attached = await (supabase as any).rpc("attach_page_source", { p_page_id: attachSourceTo, p_post_id: insertedPost.id });
-      if (attached.error) console.error("attach page source failed", attached.error);
+      if (attached.error || attached.data !== true) {
+        console.error("attach page source failed", attached.error);
+        toast("Posted. The look page couldn't take this link, so it stays on your post.");
+      }
     }
 
     postPhotos.forEach((photo) => uploadedPaths.current.delete(photo.id));
@@ -1512,7 +1520,7 @@ function ComposeSheet({
     void (async () => {
       const { data, error } = await (supabase as any).from("post_pages").select("id, kind, name").eq("source_url", pastedUrl).limit(1).maybeSingle();
       if (!alive || error || !data) return;
-      const { count } = await supabase.from("product_posts").select("id", { count: "exact", head: true }).eq("page_id", data.id);
+      const { count } = await supabase.from("product_posts").select("id", { count: "exact", head: true }).eq("page_id", data.id).is("hidden_at", null);
       if (alive) setExistingPage({ id: data.id, kind: data.kind === "tip" ? "tip" : "look", name: data.name, posts: count ?? 0 });
     })();
     return () => { alive = false; };
@@ -1521,8 +1529,8 @@ function ComposeSheet({
   // Stage 9: people already on Skintea, for "Whose look?" suggestions and for matching a look made by name.
   React.useEffect(() => {
     let alive = true;
-    void (supabase as any).from("people").select("id, name, name_key").order("name").limit(2000).then((res: any) => {
-      if (alive && !res.error) setPeople((res.data ?? []) as { id: string; name: string; name_key: string }[]);
+    void readAllPages<any>((from, to) => (supabase as any).from("people").select("id, name, name_key, post_pages(id)").order("name").range(from, to)).then((res) => {
+      if (alive && !res.error) setPeople(res.rows.map((row) => ({ id: row.id, name: row.name, name_key: row.name_key, looks: (row.post_pages ?? []).length })));
     });
     return () => { alive = false; };
   }, []);
@@ -1836,13 +1844,17 @@ function ComposeSheet({
             <input id="look-person" list="look-person-list" value={lookPerson} maxLength={80} onChange={(e) => setLookPerson(e.target.value)}
               placeholder="Sabrina Carpenter" autoComplete="off" style={{ ...LOOK_INPUT, marginBottom: 10 }} />
             <datalist id="look-person-list">
-              {people.slice(0, 500).map((person) => <option key={person.id} value={person.name} />)}
+              {/* Only people who already have a look: a name left by a post that failed never shows up. */}
+              {people.filter((person) => person.looks > 0).slice(0, 500).map((person) => <option key={person.id} value={person.name} />)}
             </datalist>
-            <label htmlFor="look-occasion" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>When / where</label>
-            <input id="look-occasion" value={lookOccasion} maxLength={80} onChange={(e) => setLookOccasion(e.target.value)}
-              placeholder="Coachella 2024" style={{ ...LOOK_INPUT, marginBottom: 6 }} />
+            {/* When / where belongs to a person's look, so it opens once a name is typed (never dropped silently). */}
             {lookPerson.trim() && (
-              <div style={{ fontSize: 13, color: CAPTION, marginBottom: 8, overflowWrap: "anywhere" }}>Page: {lookPageTitle(lookPerson, lookOccasion, lookTitle)}</div>
+              <>
+                <label htmlFor="look-occasion" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>When / where</label>
+                <input id="look-occasion" value={lookOccasion} maxLength={80} onChange={(e) => setLookOccasion(e.target.value)}
+                  placeholder="Coachella 2024" style={{ ...LOOK_INPUT, marginBottom: 6 }} />
+                <div style={{ fontSize: 13, color: CAPTION, marginBottom: 8, overflowWrap: "anywhere" }}>Page: {lookPageTitle(lookPerson, lookOccasion, lookTitle)}</div>
+              </>
             )}
             {!creditsOpen ? (
               <button type="button" onClick={() => setCreditsOpen(true)}

@@ -50,7 +50,9 @@ export default function PersonPageView({ slug }: { slug: string }) {
         }));
       }
       setPerson(personRes.data);
-      setPages(rows);
+      // A look whose posts are all hidden (or gone) is not listed.
+      const withPosts = new Set(postRows.map((post) => post.pageId));
+      setPages(rows.filter((row: PageTile) => withPosts.has(row.id)));
       setPosts(postRows);
       setState("ready");
     })();

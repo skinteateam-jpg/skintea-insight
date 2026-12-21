@@ -1747,3 +1747,43 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Generated database types refreshed. No app code changes.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0021_stage_9_attach_person.sql`.
+
+## 2026-12-21: a1_makeup_pro
+
+- Who: Lovable agent, on owner Chi's approval.
+- What:
+  - `profiles.is_makeup_pro boolean NOT NULL DEFAULT false`. `profiles` uses column-level grants only, so
+    the new column was granted SELECT, INSERT and UPDATE to authenticated; nothing to anon.
+  - `product_posts_kind_check` replaced with the same list plus `'A1'`:
+    `('quote','A1','A2','B1','B3','C1','C2','C3','C4','C5','C5T','D1','D2')`, NULL still allowed.
+  - New trigger `product_posts_a1_guard` (BEFORE INSERT OR UPDATE OF kind) running
+    `public.product_posts_a1_guard()` (SECURITY DEFINER, search_path public): rejects `kind = 'A1'` unless
+    the profile for `NEW.user_id` has `is_makeup_pro = true`, with "Only makeup professionals can post
+    client work" (check_violation). Skipped when kind did not change on UPDATE. EXECUTE revoked from
+    PUBLIC, anon and authenticated (the trigger still fires).
+  - `NOTIFY pgrst, 'reload schema'`.
+- Why: a makeup professional (set once in their own profile) can mark their own post as "This is my work on
+  a client"; Skintea stores it as kind A1. Users never pick a kind.
+- Checked before applying: profiles policies are "Profiles are viewable by everyone" (SELECT, true),
+  "Users can insert their own profile" (INSERT, check auth.uid() = user_id) and "Users can update their own
+  profile" (UPDATE, using auth.uid() = user_id, which also applies to the new row). anon has no UPDATE on
+  any profiles column. authenticated cannot update `is_admin`, `is_derm` or `is_member`.
+- Checked after applying (read-only): 4 posts (B1 x3, C1 x1) and 3 profiles unchanged, 0 makeup pros; anon
+  reads of `profiles` and `product_posts` returned HTTP 200; anon cannot read or change `is_makeup_pro`.
+- Noted, not changed (what A1 would need elsewhere):
+  - `enforce_item_verdict_rule`: allows an unrated product only when `link_owner = 'other'` or
+    `kind = 'A2'`. Add `OR p.kind = 'A1'` only if client-work products may be left unrated.
+  - `product_posts_kind_quote_check`: `kind = 'quote'` exactly when `link_owner = 'other'`, so an A1 post
+    must not have `link_owner = 'other'`. Fits "own work"; no change needed.
+  - `product_posts_check_connections` (tried target must be `C5`; a tried result needs a tip page) and
+    `product_post_comments_answer_guard` (`D1` only): no change needed.
+  - `trend_summaries`, `trend_candidates`, `refresh_post_trends`, `look_post_counts`, `answer_fire_counts`,
+    `product_post_hashtags`, `attach_page_source`, the `post_pages` checks (page kind look / tip) and all
+    policies, views and indexes do not read the post kind: no change needed.
+  - `product_posts` has no UPDATE policy, so a member cannot change a post's kind after posting.
+  - `is_makeup_pro` is self-declared: a member can switch it on, post, and switch it off again.
+- Data: no rows changed and no test data created. The signed-in paths (setting the flag, an A1 post being
+  accepted or rejected) were not exercised.
+- Generated database types refreshed. No app code changes.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0022_a1_makeup_pro.sql`.

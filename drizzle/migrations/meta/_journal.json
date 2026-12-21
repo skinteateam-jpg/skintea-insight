@@ -155,6 +155,13 @@
       "when": 1797820752681,
       "tag": "0021_stage_9_attach_person",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797827056616,
+      "tag": "0022_a1_makeup_pro",
+      "breakpoints": true
     }
   ]
 }

@@ -2300,6 +2300,7 @@ export type Database = {
           id: string
           is_admin: boolean
           is_derm: boolean
+          is_makeup_pro: boolean
           is_member: boolean
           name: string | null
           skin_type: string | null
@@ -2316,6 +2317,7 @@ export type Database = {
           id?: string
           is_admin?: boolean
           is_derm?: boolean
+          is_makeup_pro?: boolean
           is_member?: boolean
           name?: string | null
           skin_type?: string | null
@@ -2331,6 +2333,7 @@ export type Database = {
           id?: string
           is_admin?: boolean
           is_derm?: boolean
+          is_makeup_pro?: boolean
           is_member?: boolean
           name?: string | null
           skin_type?: string | null

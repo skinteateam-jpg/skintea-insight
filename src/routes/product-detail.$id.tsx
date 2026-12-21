@@ -196,6 +196,7 @@ async function loadProductTea(productId: string) {
       postId: row.post_id as string, verdict: row.verdict as string | null, howLong: row.how_long as string | null, isPr: !!row.is_pr,
       skinType: post?.skin_type ?? null, createdAt: post?.created_at ?? "", userId: post?.user_id ?? null, title: post?.title ?? null,
       label: post?.title ? `From: ${post.title}` : null,
+      byArtist: post?.kind === "A1",
       body: post?.body ?? "", username: post?.username ?? null, avatarUrl: post?.avatar_url ?? null,
     };
   });
@@ -1511,6 +1512,7 @@ function TeaTab({
                         {ch && (
                           <span className={`inline-flex items-center text-[10px] font-semibold px-[7px] py-0.5 rounded-[20px] ${isUserType ? "bg-brand-crimson/10 text-brand-crimson" : "bg-brand-border text-brand-espresso"}`}>{ch.name}</span>
                         )}
+                        {(review as any).byArtist && <span className="text-[10px] font-semibold px-[7px] py-0.5 rounded-[20px] bg-brand-border text-brand-espresso">Makeup artist</span>}
                         {skin && TYPE_LABEL[skin] && <span className="text-[11px] text-brand-muted">{TYPE_LABEL[skin]}</span>}
                       </div>
                       <div className="text-[11px] text-brand-muted mt-[3px]">{formatDate(review.createdAt)}</div>

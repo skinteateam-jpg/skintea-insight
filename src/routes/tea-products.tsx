@@ -1446,7 +1446,9 @@ function ComposeSheet({
       user_id: viewer.userId,
       username: viewer.username,
       avatar_url: viewer.avatarUrl,
-      skin_type: viewer.skinType,
+      // Client work (A1) is on a client's face, not the artist's: no skin type, so it never enters the skin-type
+      // numbers (Chi, 2026-12-20). The product page shows it as a makeup artist's review instead.
+      skin_type: postKind === "A1" ? null : viewer.skinType,
       headline: promptContext ? promptContext.trim() : null,
       title: lookTitle.trim(),
       body,

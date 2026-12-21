@@ -1787,3 +1787,35 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Generated database types refreshed. No app code changes.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0022_a1_makeup_pro.sql`.
+
+## 2026-12-21: post_form_funnel
+
+- Who: Lovable agent, on owner Chi's approval.
+- What:
+  - New table `post_form_events`: `id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY`, `session_id uuid
+    NOT NULL` (random per opening of the form, made in the browser), `step text NOT NULL CHECK (step IN
+    ('open','rate','posted'))`, `created_at timestamptz NOT NULL DEFAULT now()`. No `user_id` column.
+    `UNIQUE (session_id, step)` so a step counts once per opening (a duplicate is rejected). Index on
+    `created_at`.
+  - RLS on. One policy: INSERT for authenticated, `WITH CHECK (true)` (no personal data is stored). No
+    SELECT, UPDATE or DELETE policy for anyone.
+  - Grants: INSERT to authenticated only. Nothing to anon; no table grant to service_role.
+  - New function `admin_post_form_funnel(p_days integer DEFAULT 30) RETURNS TABLE(opened bigint, rated
+    bigint, rated_posted bigint, posted bigint)`, SECURITY DEFINER, search_path public: raises "Admins
+    only" (42501) unless `current_user_is_admin()`; counts distinct `session_id` with step open, with
+    rate, with both rate and posted, and with posted, for `created_at` within the last `p_days` (clamped
+    1..365). EXECUTE to authenticated only; revoked from PUBLIC, anon and service_role.
+  - `NOTIFY pgrst, 'reload schema'`.
+- Why: count how far people get in the post form (opened, reached the rating step, posted) to decide
+  later whether ratings should become optional. Never records who or what they wrote.
+- Checked after applying: anon read and anon insert on `post_form_events` both HTTP 401 (42501); anon call
+  of `admin_post_form_funnel` HTTP 401 (42501); anon reads of `profiles` and `product_posts` still 200.
+  The table has 0 rows; 4 posts and 3 profiles unchanged; the only new objects are this table, its policy
+  and this function.
+- Noted: the permissive INSERT policy is intended; a signed-in member could add rows with made-up session
+  ids, which would only distort the counts.
+- Data: no rows changed and no test data created. The signed-in insert and the admin call were not
+  exercised against the real database.
+- Generated database types refreshed. No app code changes.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0023_post_form_funnel.sql`.

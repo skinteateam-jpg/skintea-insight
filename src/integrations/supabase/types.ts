@@ -1381,6 +1381,28 @@ export type Database = {
         }
         Relationships: []
       }
+      post_form_events: {
+        Row: {
+          created_at: string
+          id: number
+          session_id: string
+          step: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: never
+          session_id: string
+          step: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          session_id?: string
+          step?: string
+        }
+        Relationships: []
+      }
       post_pages: {
         Row: {
           created_at: string
@@ -3809,6 +3831,15 @@ export type Database = {
       admin_dismiss_report: {
         Args: { p_report_id: string }
         Returns: undefined
+      }
+      admin_post_form_funnel: {
+        Args: { p_days?: number }
+        Returns: {
+          opened: number
+          posted: number
+          rated: number
+          rated_posted: number
+        }[]
       }
       admin_report_strikes: {
         Args: { p_user_ids: string[] }

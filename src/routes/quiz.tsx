@@ -1,3 +1,4 @@
+import { SKIN_TYPE_LABELS, SKIN_TYPE_HELPER_TEXT, skinTypeLabel } from "@/lib/skinTypes";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
@@ -13,7 +14,7 @@ export const Route = createFileRoute("/quiz")({
       { title: "Skin Quiz — Skintea" },
       { name: "description", content: "Take the Skintea skin quiz to decode your skin type, sensitivity, and concerns." },
       { property: "og:title", content: "Skin Quiz — Skintea" },
-      { property: "og:description", content: "Find your skin character with a short quiz." },
+      { property: "og:description", content: "Find your skin type with a short quiz." },
     ],
   }),
 });
@@ -155,8 +156,7 @@ function resolveSkinType(a: Answers): SkinTypeKey {
   return deriveSkinTypeFromChecks(a);
 }
 
-// oily = The Butter Girl, dry = The Peach, combination = The Everything Bagel,
-// sensitive = The Glass of Milk, normal = The Cracker
+// Legacy quiz result keys are preserved; labels are display-only.
 const SKIN_TYPE_TO_CHARACTER: Record<SkinTypeKey, CharacterKey> = {
   oily: "glazed-donut",
   dry: "main-character",
@@ -165,24 +165,12 @@ const SKIN_TYPE_TO_CHARACTER: Record<SkinTypeKey, CharacterKey> = {
   normal: "desert-girl",
 };
 
-const CHARACTER_META: Record<CharacterKey, { name: string; emoji: string; tagline: string }> = {
-  "glazed-donut":   { name: "The Butter Girl",      emoji: "🧈", tagline: "Rich, glossy, and a little too much. Your skin never misses a beat." },
-  "main-character": { name: "The Peach",            emoji: "🍑", tagline: "Soft, delicate, and thirsty. Gentle is the only way." },
-  "mood-board":     { name: "The Everything Bagel", emoji: "🥯", tagline: "Oily here, dry there. Your skin contains multitudes." },
-  "unbothered":     { name: "The Glass of Milk",    emoji: "🥛", tagline: "Reactive and particular. Simple, calm, fragrance-free." },
-  "desert-girl":    { name: "The Cracker",          emoji: "🫙", tagline: "Balanced and steady. Don't break what isn't broken." },
-};
-
 // Ingredient guidance comes only from American Academy of Dermatology pages (src/lib/sourcedIngredients.ts, 2026-09-16).
 // The earlier hard-coded rules had no source and partly contradicted AAD (e.g. mineral oil, which AAD lists for dry skin).
 function deriveIngredients(skinType: SkinTypeKey, sensitivity: boolean, concern: string) {
   const g = sourcedIngredients(skinType, sensitivity, concern);
   return { good: g.good.map((i) => i.name), watch: g.watch.map((i) => i.name), avoid: g.avoid.map((i) => i.name), source: "aad" as const };
 }
-
-const SKIN_TYPE_LABEL: Record<SkinTypeKey, string> = {
-  oily: "Oily", dry: "Dry", combination: "Combination", sensitive: "Sensitive", normal: "Normal",
-};
 
 const CONCERN_LABEL: Record<string, string> = {
   acne: "Acne and breakouts",
@@ -198,7 +186,6 @@ function buildResultPayload(answers: Answers, extras: { treatmentIds: string[]; 
   const sensitivity = skinType === "sensitive" || answers.reaction === "reacts-most";
   const character = SKIN_TYPE_TO_CHARACTER[skinType];
   const ingredients = deriveIngredients(skinType, sensitivity, answers.concern ?? "");
-  const meta = CHARACTER_META[character];
 
   const concerns: string[] = [];
   if (answers.concern && CONCERN_LABEL[answers.concern]) concerns.push(CONCERN_LABEL[answers.concern]);
@@ -216,8 +203,8 @@ function buildResultPayload(answers: Answers, extras: { treatmentIds: string[]; 
     isFirstTime: extras.isFirstTime,
     shareSlug: extras.shareSlug,
     // Display-friendly fields used by /quiz-result and /skin-profile
-    skinTypeLabel: SKIN_TYPE_LABEL[skinType],
-    persona: { name: meta.name, emoji: meta.emoji, tagline: meta.tagline },
+    skinTypeLabel: SKIN_TYPE_LABELS[skinType],
+    persona: { name: skinTypeLabel(skinType, true), emoji: "", tagline: SKIN_TYPE_HELPER_TEXT[skinType] },
     concerns,
     ingredients,
     rawAnswers: answers,

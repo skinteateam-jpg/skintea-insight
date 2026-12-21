@@ -1,3 +1,4 @@
+import { skinTypeLabel } from "@/lib/skinTypes";
 import LookTextTile from "@/components/LookTextTile";
 import { lookThumbnail } from "@/lib/lookThumbnails";
 import { createFileRoute, useNavigate, useSearch, Link } from "@tanstack/react-router";
@@ -29,14 +30,6 @@ const MAKEUP_CATEGORIES = new Set(["Lip", "Base Makeup", "Cheek & Contour", "Eye
 
 const SECTION_LABEL_CLS = "text-[9px] font-bold uppercase tracking-[0.14em] text-brand-crimson";
 
-const SKIN_CHARACTERS: Record<string, { name: string }> = {
-  oily: { name: "The Butter Girl" },
-  dry: { name: "The Peach" },
-  combination: { name: "The Everything Bagel" },
-  sensitive: { name: "The Glass of Milk" },
-  normal: { name: "The Cracker" },
-};
-
 const SKIN_ORDER = ["oily", "sensitive", "combination", "normal", "dry"] as const;
 
 const AGE_ORDER: { key: string; label: string; sub: string }[] = [
@@ -46,14 +39,6 @@ const AGE_ORDER: { key: string; label: string; sub: string }[] = [
   { key: "40s", label: "40s", sub: "40–49" },
   { key: "50s+", label: "50s+", sub: "50 and up" },
 ];
-
-const SKIN_TYPE_LABEL: Record<string, string> = {
-  oily: "Oily skin",
-  dry: "Dry skin",
-  combination: "Combination skin",
-  normal: "Normal skin",
-  sensitive: "Sensitive skin",
-};
 
 function Section({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
   return (
@@ -980,7 +965,6 @@ function ProductPage() {
         <Section title="Works for you">
           <div className="text-[11px] text-brand-muted mb-3 pl-[11px]">Skin type</div>
           {SKIN_ORDER.map((key) => {
-            const c = SKIN_CHARACTERS[key];
             const pct = skinTypePct[key];
             const has = pct !== null && pct !== undefined;
             const me = userSkinType === key;
@@ -989,7 +973,7 @@ function ProductPage() {
                 <div key={key} className={`bg-brand-crimson/5 border border-brand-crimson rounded-[10px] px-3 py-2.5 mb-2 ${has ? "" : "opacity-55"}`}>
                   <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-2 text-brand-crimson font-semibold text-[13px]">
-                      <span>{c.name} <span className="font-normal text-[11px] text-brand-crimson/70">({SKIN_TYPE_LABEL[key]})</span></span>
+                      <span>{skinTypeLabel(key)}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="bg-brand-crimson text-brand-cream text-[10px] px-2 py-0.5 rounded-[20px] font-medium">You</span>
@@ -1006,7 +990,7 @@ function ProductPage() {
               <div key={key} className={`px-3 py-2 ${has ? "" : "opacity-55"}`}>
                 <div className="flex items-center justify-between mb-1.5">
                   <div className="flex items-center gap-2 text-brand-espresso text-xs">
-                    <span>{c.name} <span className="font-normal text-[11px] text-brand-muted">({SKIN_TYPE_LABEL[key]})</span></span>
+                    <span>{skinTypeLabel(key)}</span>
                   </div>
                   <span className="text-brand-muted text-xs">{bucketValue(pct, skinTypeCount[key].n, skinTypeCount[key].pos, skinTypeScope[key], "text-[10px] ml-1")}</span>
                 </div>
@@ -1402,17 +1386,6 @@ function TeaTab({
   onPostAdded: () => void;
   navigate: any;
 }) {
-  const CHARS: Record<string, { name: string }> = {
-    oily: { name: "The Butter Girl" },
-    dry: { name: "The Peach" },
-    combination: { name: "The Everything Bagel" },
-    sensitive: { name: "The Glass of Milk" },
-    normal: { name: "The Cracker" },
-  };
-  const TYPE_LABEL: Record<string, string> = {
-    oily: "Oily skin", dry: "Dry skin", combination: "Combination skin",
-    normal: "Normal skin", sensitive: "Sensitive skin",
-  };
   const skinTypes = ["oily", "sensitive", "combination", "normal", "dry"];
   // Stage 4: the viewer's skin type first, then the longest use, then the newest; Just got it is not a review.
   const reviews = sortReviews(posts as (ReviewRow & Record<string, any>)[], userSkinType);
@@ -1465,7 +1438,6 @@ function TeaTab({
       <div className="flex gap-1.5 px-4 py-2.5 border-b border-brand-border overflow-x-auto">
         {["all", ...skinTypes].map((f) => {
           const active = filter === f;
-          const ch = f !== "all" ? CHARS[f] : null;
           return (
             <button
               key={f}
@@ -1476,7 +1448,7 @@ function TeaTab({
                   : "bg-transparent text-brand-espresso border-brand-border font-normal"
               }`}
             >
-              {f === "all" ? "All" : (ch?.name?.split(" ").slice(1).join(" ") ?? f)}
+              {f === "all" ? "All" : skinTypeLabel(f)}
             </button>
           );
         })}
@@ -1493,7 +1465,7 @@ function TeaTab({
         <ul className="flex flex-col list-none m-0 p-0">
           {filtered.map((review) => {
             const skin = (review.skinType ?? "").toLowerCase();
-            const ch = skin ? CHARS[skin] : null;
+            const label = skinTypeLabel(skin);
             const isUserType = !!userSkinType && skin === userSkinType.toLowerCase();
             const initials = (review.username ?? "U").replace("@", "").slice(0, 2).toUpperCase();
             const snippet = (review.body ?? "").trim();
@@ -1509,11 +1481,10 @@ function TeaTab({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-[13px] font-semibold text-brand-espresso">{review.username ? `@${review.username}` : "Anonymous"}</span>
-                        {ch && (
-                          <span className={`inline-flex items-center text-[10px] font-semibold px-[7px] py-0.5 rounded-[20px] ${isUserType ? "bg-brand-crimson/10 text-brand-crimson" : "bg-brand-border text-brand-espresso"}`}>{ch.name}</span>
+                        {label && (
+                          <span className={`inline-flex items-center text-[10px] font-semibold px-[7px] py-0.5 rounded-[20px] ${isUserType ? "bg-brand-crimson/10 text-brand-crimson" : "bg-brand-border text-brand-espresso"}`}>{label}</span>
                         )}
                         {(review as any).byArtist && <span className="text-[10px] font-semibold px-[7px] py-0.5 rounded-[20px] bg-brand-border text-brand-espresso">Makeup artist</span>}
-                        {skin && TYPE_LABEL[skin] && <span className="text-[11px] text-brand-muted">{TYPE_LABEL[skin]}</span>}
                       </div>
                       <div className="text-[11px] text-brand-muted mt-[3px]">{formatDate(review.createdAt)}</div>
                     </div>

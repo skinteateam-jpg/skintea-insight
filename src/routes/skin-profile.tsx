@@ -1,3 +1,4 @@
+import { skinTypeLabel, normalizeSkinType, type SkinTypeKey } from "@/lib/skinTypes";
 import { coverUrl, gridThumbnail } from "@/lib/postMedia";
 import { readAllPages } from "@/lib/pagedRead";
 import { connectionThumbnail } from "@/lib/postPages";
@@ -47,25 +48,19 @@ const C = {
   gold: "#C9A227",
 };
 
-// ---------- Skin-type personas ----------
-// These are the site's real skin-type labels (the same ones the quiz and the product pages use), not sample data.
-// A persona is only ever shown for a skin type the user actually has on record: see `resolvePersona` below, which
-// returns null when the skin type is unknown. Never default to a persona.
-type SkinType = "Oily" | "Dry" | "Combination" | "Sensitive" | "Normal";
-type Persona = { name: string; emoji: string; color: string; bg: string };
-const PERSONAS: Record<SkinType, Persona> = {
-  Oily:        { name: "The Butter Girl",        emoji: "🧈", color: "#A8001C", bg: "#FFF5F5" },
-  Dry:         { name: "The Peach",              emoji: "🍑", color: "#B5651D", bg: "#FBEDDC" },
-  Combination: { name: "The Everything Bagel",   emoji: "🥯", color: "#6B3FA0", bg: "#EFE5F7" },
-  Sensitive:   { name: "The Glass of Milk",      emoji: "🥛", color: "#C2185B", bg: "#FCE4EC" },
-  Normal:      { name: "The Cracker",            emoji: "🫙", color: "#2E7D32", bg: "#E6F4EA" },
+// Display labels share one reader; unknown types never default to a label.
+type Persona = { name: string; color: string; bg: string };
+const SKIN_COLORS: Record<SkinTypeKey, { color: string; bg: string }> = {
+  oily: { color: "#A8001C", bg: "#FFF5F5" },
+  dry: { color: "#B5651D", bg: "#FBEDDC" },
+  combination: { color: "#6B3FA0", bg: "#EFE5F7" },
+  sensitive: { color: "#C2185B", bg: "#FCE4EC" },
+  normal: { color: "#2E7D32", bg: "#E6F4EA" },
 };
 
-// The only way a persona is chosen. Unknown / unrecognised skin type → null → no persona renders.
-function resolvePersona(skinTypeLabel: unknown): Persona | null {
-  if (typeof skinTypeLabel !== "string") return null;
-  const key = (skinTypeLabel.charAt(0).toUpperCase() + skinTypeLabel.slice(1).toLowerCase()) as SkinType;
-  return Object.prototype.hasOwnProperty.call(PERSONAS, key) ? PERSONAS[key] : null;
+function resolvePersona(raw: unknown): Persona | null {
+  const key = typeof raw === "string" ? normalizeSkinType(raw) : null;
+  return key ? { name: skinTypeLabel(key)!, ...SKIN_COLORS[key] } : null;
 }
 
 export type UserProfile = { name: string | null; username: string | null; avatar_url: string | null };
@@ -314,7 +309,7 @@ function SkinProfilePage() {
   const openChartTab = () => setTab("chart");
 
   // No persona unless the user's skin type is actually on record (the quiz writes it). Unknown → null.
-  const persona = resolvePersona(quizResult?.skinTypeLabel);
+  const persona = resolvePersona(quizResult?.skinType ?? quizResult?.skinTypeLabel ?? quizResult?.character);
 
   return (
     <AppFrame>
@@ -409,9 +404,7 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
             <div style={{ width: 64, height: 64, borderRadius: "50%", background: persona ? persona.bg : "#F2EEE9", display: "grid", placeItems: "center", fontSize: 30, flexShrink: 0, overflow: "hidden" }}>
               {profile?.avatar_url
                 ? <img src={profile.avatar_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                : persona
-                  ? persona.emoji
-                  : <User size={26} color={C.textLight} aria-hidden />}
+                : <User size={26} color={C.textLight} aria-hidden />}
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -422,7 +415,7 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
                 )}
                 {persona ? (
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 10px", borderRadius: 999, background: persona.bg, color: persona.color, fontWeight: 700, fontSize: 12 }}>
-                    <span style={{ fontFamily: "'Playfair Display', serif", fontStyle: "italic", fontWeight: 700 }}>{persona.name}</span> {persona.emoji}
+                    <span style={{ fontFamily: "'DM Sans', sans-serif", fontWeight: 700 }}>{persona.name}</span>
                   </span>
                 ) : (
                   <Link to="/quiz" style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 10px", borderRadius: 999, background: C.surface, border: `1px solid ${C.borderStrong}`, color: C.textMid, fontWeight: 700, fontSize: 12, textDecoration: "none" }}>
@@ -1635,7 +1628,7 @@ function GiftMeTab({ quizResult, userId }: { quizResult: any; userId: string | n
   ];
 
   // Only the name the user's own quiz produced. No quiz, no attribution — the banner does not render at all.
-  const characterName: string | null = typeof quizResult?.persona?.name === "string" ? quizResult.persona.name : null;
+  const quizSkinLabel = skinTypeLabel(quizResult?.skinType ?? quizResult?.skinTypeLabel ?? quizResult?.character);
 
   const subTabs: Array<{ id: "needs" | "skincare" | "makeup"; label: string }> = [
     { id: "needs", label: "My Needs" },
@@ -1739,11 +1732,11 @@ function GiftMeTab({ quizResult, userId }: { quizResult: any; userId: string | n
 
       {giftSubTab === "needs" && (
         <>
-          {characterName && (
+          {quizSkinLabel && (
             <div style={{ background: "#F0FAF1", border: "0.5px solid #2D7A3A", borderRadius: 8, padding: "8px 12px", display: "flex", alignItems: "center", gap: 7, marginBottom: 12 }}>
               <div style={{ width: 7, height: 7, background: "#2D7A3A", borderRadius: "50%", flexShrink: 0 }} />
               <div style={{ fontSize: 10, color: "#2D7A3A", fontWeight: 600, lineHeight: 1.35 }}>
-                Routine built for <span style={{ fontFamily: "'Playfair Display', serif", fontStyle: "italic", fontWeight: 700 }}>{characterName}</span> skin — from your quiz.
+                Routine built for <span style={{ fontFamily: "'DM Sans', sans-serif", fontWeight: 700 }}>{quizSkinLabel}</span> skin — from your quiz.
               </div>
             </div>
           )}

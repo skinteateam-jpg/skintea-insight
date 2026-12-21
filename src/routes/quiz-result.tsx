@@ -1,3 +1,4 @@
+import { skinTypeLabel, SKIN_TYPE_HELPER_TEXT } from "@/lib/skinTypes";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Lock, Check, AlertTriangle, X, RotateCcw } from "lucide-react";
@@ -31,8 +32,6 @@ export const Route = createFileRoute("/quiz-result")({
 const C = { espresso: "#1C0A00", crimson: "#A8001C", bg: "#FFFCF8", surface: "#FFFFFF", border: "#E8DDD4", borderStrong: "#E8DDD4", textMid: "#1C0A00", textLight: "#999999", imageBg: "#FFFCF8", good: "#2D7A3A", goodBg: "#F0FAF1", warn: "#A87400", warnBg: "#FFFBEB", bad: "#A8001C", badBg: "#FFF5F5" };
 
 type CharacterKey = "glazed-donut" | "desert-girl" | "mood-board" | "unbothered" | "main-character";
-
-const CHARACTER_HASHTAGS: Record<CharacterKey, string[]> = { "glazed-donut": ["#butterface", "#glossynotgreasy", "#oilygirlswin", "#blotterqueen", "#myskinismoisturized"], "desert-girl": ["#perpetuallythirsty", "#dryskingang", "#moisturizeordie", "#creameverything", "#flakingbutmakingit"], "mood-board": ["#skintypecontradiction", "#tzonechaos", "#itsgivingbothsides", "#combogirlproblems", "#skinmoodswings"], "unbothered": ["#lowmaintenance", "#skinjustworks", "#cleangirlaesthetic", "#normalbutmakeittrendy", "#dontfixwhatsnotbroken"], "main-character": ["#sensitivequeeen", "#gentleornothanks", "#myskinhasopinions", "#fragrancefreelife", "#everythingbreaksmeout"] };
 
 const SKIN_TYPES = ["oily", "dry", "combination", "sensitive", "normal"] as const;
 type SkinType = (typeof SKIN_TYPES)[number];
@@ -205,7 +204,7 @@ function QuizResultPage() {
     return (
       <div style={{ background: C.bg, color: C.espresso, minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
         <div style={{ textAlign: "center", maxWidth: 340 }}>
-          <div style={{ fontFamily: "'Playfair Display', serif", fontStyle: "italic", fontWeight: 700, fontSize: 24, marginBottom: 10 }}>
+          <div style={{ fontFamily: "'DM Sans', sans-serif", fontWeight: 700, fontSize: 24, marginBottom: 10 }}>
             No result yet
           </div>
           <p style={{ fontSize: 13, color: C.textLight, lineHeight: 1.6, marginTop: 0 }}>
@@ -222,10 +221,7 @@ function QuizResultPage() {
     );
   }
 
-  const persona = payload.persona ?? null;
-  const character = (payload.character ?? "glazed-donut") as CharacterKey;
-  const hashtags = CHARACTER_HASHTAGS[character] ?? CHARACTER_HASHTAGS["glazed-donut"];
-  const skinTypeLabel = payload.skinTypeLabel ?? skinType.charAt(0).toUpperCase() + skinType.slice(1);
+  const skinTypeLabelText = skinTypeLabel(skinType)!;
   const concerns = payload.concerns ?? [];
   // Computed at render from the quiz answers, never from the stored list (older quiz versions stored unsourced rules):
   // AAD guidance for the skin type, the sensitivity modifier and the main concern.
@@ -257,58 +253,16 @@ function QuizResultPage() {
         </div>
       </header>
 
-      {/* Character hero */}
-      <div style={{ background: "#1C0A00", padding: "22px 18px 0", display: "flex", flexDirection: "column", alignItems: "center" }}>
-        <div style={{ fontSize: 9, fontWeight: 800, letterSpacing: "0.18em", color: "#A8001C", textTransform: "uppercase", marginBottom: 18, textAlign: "center" }}>
-          HERE'S YOUR TEA
-        </div>
-        {persona && (
-          <div style={{ position: "relative", marginBottom: 16 }}>
-            <div style={{ position: "absolute", inset: -10, borderRadius: 32, background: "radial-gradient(ellipse at center, rgba(168,0,28,0.2), transparent 70%)", pointerEvents: "none" }} />
-            <div style={{ width: 120, height: 120, borderRadius: 28, background: "linear-gradient(145deg, #2a1200, #3d1a00)", border: "1.5px solid rgba(168,0,28,0.25)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 62 }}>
-              {persona.emoji}
-            </div>
-          </div>
-        )}
-        {persona && (
-          <div style={{ fontFamily: "'Playfair Display', serif", fontStyle: "italic", fontWeight: 700, fontSize: 28, color: "#FFFCF8", textAlign: "center", lineHeight: 1.1, marginBottom: 4 }}>
-            {persona.name}
-          </div>
-        )}
-        <div style={{ fontSize: 11, fontWeight: 600, color: "rgba(255,252,248,0.45)", textAlign: "center", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: 14 }}>
-          {skinTypeLabel} Skin
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "center", padding: "0 12px 22px" }}>
-          {hashtags.map((tag, i) => {
-            const accent = i % 2 === 0;
-            return (
-              <span
-                key={tag}
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  borderRadius: 99,
-                  padding: "5px 11px",
-                  color: accent ? "#A8001C" : "rgba(255,252,248,0.65)",
-                  background: accent ? "rgba(168,0,28,0.1)" : "rgba(255,252,248,0.06)",
-                  border: accent ? "0.5px solid rgba(168,0,28,0.25)" : "0.5px solid rgba(255,252,248,0.1)",
-                }}
-              >
-                {tag}
-              </span>
-            );
-          })}
-        </div>
+      {/* Plain skin type result; ignore character content in older saved payloads. */}
+      <div style={{ background: C.espresso, padding: "22px 18px", textAlign: "center" }}>
+        <div style={{ fontSize: 9, fontWeight: 800, letterSpacing: "0.18em", color: C.crimson, marginBottom: 18 }}>HERE'S YOUR TEA</div>
+        <h1 style={{ fontFamily: "'DM Sans', sans-serif", fontWeight: 700, fontSize: 28, color: "#FFFCF8", margin: 0 }}>
+          {skinTypeLabel(skinType, true)}
+        </h1>
       </div>
-
-      {/* Tagline strip */}
-      {persona && (
-        <div style={{ background: "#FFFCF8", borderRadius: "16px 16px 0 0", padding: "18px 18px 0" }}>
-          <div style={{ fontSize: 13, color: "#1C0A00", lineHeight: 1.65, fontStyle: "italic", textAlign: "center", paddingBottom: 16, borderBottom: "0.5px solid #E8DDD4" }}>
-            "{persona.tagline}"
-          </div>
-        </div>
-      )}
+      <div style={{ background: C.bg, padding: "18px 18px 0", textAlign: "center", fontSize: 13, lineHeight: 1.65 }}>
+        {SKIN_TYPE_HELPER_TEXT[skinType]}
+      </div>
 
       <main style={{ background: C.bg, padding: "24px 16px 60px" }}>
         <div style={{ maxWidth: 720, margin: "0 auto", display: "flex", flexDirection: "column", gap: 4 }}>
@@ -370,7 +324,7 @@ function QuizResultPage() {
           <ProductSection
             products={fits}
             loaded={opinionsLoaded}
-            skinTypeLabel={skinTypeLabel}
+            skinTypeLabel={skinTypeLabelText}
             maxTagged={maxTagged}
           />
 
@@ -379,7 +333,7 @@ function QuizResultPage() {
           <ProductSection
             products={misses}
             loaded={opinionsLoaded}
-            skinTypeLabel={skinTypeLabel}
+            skinTypeLabel={skinTypeLabelText}
             maxTagged={maxTagged}
           />
 

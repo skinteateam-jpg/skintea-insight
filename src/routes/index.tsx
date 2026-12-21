@@ -1,3 +1,4 @@
+import { SKIN_TYPE_LABELS, skinTypeLabel } from "@/lib/skinTypes";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -30,13 +31,8 @@ export const Route = createFileRoute("/")({
   }),
 });
 
-const PEOPLE = [
-  { skin: "oily", name: "The Butter Girl", type: "Oily" },
-  { skin: "dry", name: "The Peach", type: "Dry" },
-  { skin: "combination", name: "The Everything Bagel", type: "Combination" },
-  { skin: "sensitive", name: "The Glass of Milk", type: "Sensitive" },
-  { skin: "normal", name: "The Cracker", type: "Normal" },
-] as const;
+const PEOPLE = (Object.keys(SKIN_TYPE_LABELS) as Array<keyof typeof SKIN_TYPE_LABELS>)
+  .map((skin) => ({ skin, type: SKIN_TYPE_LABELS[skin] }));
 type Skin = (typeof PEOPLE)[number]["skin"];
 
 // Restored from the pre-2026-09-23 Home (Chi, 2026-10-01: keep the new Home, restore the removed sections).
@@ -193,8 +189,7 @@ function LoggedInTop({ account, home, person, selectedSkin, chooseSkin, selected
   return <>
     <section className="mx-auto max-w-6xl px-4 py-10 md:px-8 md:py-14">
       <p className="text-sm font-bold text-brand-crimson">Welcome back, {firstName}</p>
-      <h1 className="mt-2 font-display text-4xl font-bold italic">{person.name}</h1>
-      <p className="mt-1 text-xs font-extrabold uppercase text-brand-muted">{person.type} skin</p>
+      <h1 className="mt-2 font-sans text-4xl font-bold">{skinTypeLabel(person.skin, true)}</h1>
       {account.quiz ? <div className="mt-8 max-w-2xl rounded-md border border-brand-border bg-card p-5">
         <div className="flex items-center justify-between"><h2 className="text-lg font-extrabold">Your fit summary</h2><Sparkles size={18} className="text-brand-crimson" /></div>
         <div className="mt-5 grid grid-cols-2 divide-x divide-brand-border border-y border-brand-border py-4"><div><strong className="text-3xl">{fits.length}</strong><span className="block text-xs text-brand-muted">recommended for {person.type.toLowerCase()} skin</span></div><div className="pl-5"><strong className="text-3xl">{avoids.length}</strong><span className="block text-xs text-brand-muted">not recommended for {person.type.toLowerCase()} skin</span></div></div>
@@ -209,7 +204,7 @@ function LoggedInTop({ account, home, person, selectedSkin, chooseSkin, selected
   </>;
 }
 
-function SkinSelector({ selectedSkin, chooseSkin }: { selectedSkin: Skin; chooseSkin: (skin: Skin) => void }) { return <div className="no-scrollbar mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 md:px-8">{PEOPLE.map((person) => { const active = person.skin === selectedSkin; return <Button key={person.skin} variant="outline" onClick={() => chooseSkin(person.skin)} className={`h-auto min-w-36 shrink-0 justify-start rounded-md px-4 py-3 ${active ? "border-brand-crimson bg-brand-crimson text-primary-foreground hover:bg-brand-crimson hover:text-primary-foreground" : "bg-card"}`}><span className="text-left"><span className="block font-display text-sm font-bold italic">{person.name}</span><span className="mt-1 block text-[9px] font-extrabold uppercase">{person.type}</span></span></Button>; })}</div>; }
+function SkinSelector({ selectedSkin, chooseSkin }: { selectedSkin: Skin; chooseSkin: (skin: Skin) => void }) { return <div className="no-scrollbar mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 md:px-8">{PEOPLE.map((person) => { const active = person.skin === selectedSkin; return <Button key={person.skin} variant="outline" onClick={() => chooseSkin(person.skin)} className={`h-auto min-w-36 shrink-0 justify-start rounded-md px-4 py-3 ${active ? "border-brand-crimson bg-brand-crimson text-primary-foreground hover:bg-brand-crimson hover:text-primary-foreground" : "bg-card"}`}><span className="text-left"><span className="block font-sans text-sm font-bold">{person.type}</span></span></Button>; })}</div>; }
 
 function TrustCell({ value, label }: { value: string; label: string }) { return <div className="border-r border-brand-border px-3 py-5 text-center last:border-0"><strong className="block text-xl">{value}</strong><span className="mt-1 block text-[10px] font-bold uppercase text-brand-muted">{label}</span></div>; }
 function SectionTitle({ children, eyebrow }: { children: React.ReactNode; eyebrow?: string }) { return <div className="mb-5">{eyebrow && <p className="mb-1 text-[10px] font-extrabold uppercase text-brand-crimson">{eyebrow}</p>}<h2 className="text-xl font-extrabold md:text-2xl">{children}</h2></div>; }

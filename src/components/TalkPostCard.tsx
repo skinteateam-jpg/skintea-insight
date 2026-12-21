@@ -2,7 +2,7 @@
  *
  * Structure, top to bottom, and it is the same everywhere:
  *   1. Identity row   — named: 40px avatar + @username linking to the profile; anonymous: "Anonymous", no avatar,
- *                        no link. Both: skin character name, plain skin type and age, time
+ *                        no link. Both: plain skin type and age, time
  *   2. Context row    — subject pill left, verdict stamp right (one stamp, never the unselected options)
  *   3. Body           — 17px / 500, the hook on the first line
  *   4. Module         — supplied by the caller: product card, routine steps, photo carousel, receipt strip
@@ -21,6 +21,7 @@
  *   - Body text is never below 13px; the post body is 17px; every tap target is at least 44px.
  */
 import * as React from "react";
+import { skinTypeLabel, normalizeSkinType, type SkinTypeKey } from "@/lib/skinTypes";
 import { Bookmark, Building2, ChevronDown, ChevronRight, Heart, MessageCircle, Share2, Trash2 } from "lucide-react";
 
 /* ---------- Design tokens ---------- */
@@ -43,37 +44,8 @@ export const DISPLAY = "'Playfair Display', Georgia, serif";
 
 /* ---------- Skin type ---------- */
 
-export type SkinKey = "oily" | "dry" | "combination" | "sensitive" | "normal";
-
-/** The character name is the one place Playfair italic bold is used outside the logo. */
-export const SKIN_CHARACTER: Record<SkinKey, string> = {
-  oily: "The Butter Girl",
-  dry: "The Peach",
-  combination: "The Everything Bagel",
-  sensitive: "The Glass of Milk",
-  normal: "The Cracker",
-};
-
-export const SKIN_PLAIN: Record<SkinKey, string> = {
-  oily: "Oily skin",
-  dry: "Dry skin",
-  combination: "Combination skin",
-  sensitive: "Sensitive skin",
-  normal: "Normal skin",
-};
-
-/** Skin type is stored three ways across the tables ("combo", "Combination", "combination"). One reader for all. */
-export function normalizeSkin(raw: string | null | undefined): SkinKey | null {
-  switch ((raw ?? "").trim().toLowerCase()) {
-    case "oily": return "oily";
-    case "dry": return "dry";
-    case "combo":
-    case "combination": return "combination";
-    case "sensitive": return "sensitive";
-    case "normal": return "normal";
-    default: return null;
-  }
-}
+export type SkinKey = SkinTypeKey;
+export const normalizeSkin = normalizeSkinType;
 
 /* ---------- Time ---------- */
 
@@ -472,7 +444,7 @@ export default function TalkPostCard({
   const shownDetails = details.filter((d) => d.value && d.value.trim());
   const stampColor = verdict?.tone === "negative" ? CRIMSON : ESPRESSO;
   const plain = [
-    skin ? SKIN_PLAIN[skin] : null,
+    skinTypeLabel(skin),
     age && age.trim() ? age.trim() : null,
     isOwn ? "Your post" : null,
   ].filter(Boolean).join(" · ");
@@ -494,7 +466,7 @@ export default function TalkPostCard({
       }}
     >
       {/* 1. Identity. A named post: avatar and @username, both linking to the profile. An anonymous post:
-          "Anonymous" and the character only — no avatar, no link, nothing that resolves to a person. */}
+          "Anonymous" and the skin type only — no avatar, no link, nothing that resolves to a person. */}
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         {handle && (() => {
           const avatar = (
@@ -531,11 +503,7 @@ export default function TalkPostCard({
             ) : (
               <span style={{ fontSize: 14, fontWeight: 500, color: ESPRESSO }}>{handle ? `@${handle}` : "Anonymous"}</span>
             )}
-            {skin && (
-              <span style={{ fontFamily: DISPLAY, fontStyle: "italic", fontWeight: 700, fontSize: 14, color: ESPRESSO }}>
-                {SKIN_CHARACTER[skin]}
-              </span>
-            )}
+
           </div>
           {plain && <div style={{ fontSize: 13, color: CAPTION, marginTop: 1 }}>{plain}</div>}
         </div>

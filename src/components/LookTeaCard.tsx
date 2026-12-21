@@ -1,3 +1,4 @@
+import { skinTypeLabel } from "@/lib/skinTypes";
 import LookTextTile from "@/components/LookTextTile";
 import { tileLabel } from "@/lib/teaGrid";
 import * as React from "react";
@@ -13,9 +14,6 @@ import {
   NEUTRAL_FILL,
   CARD_BORDER,
   SANS,
-  DISPLAY,
-  SKIN_CHARACTER,
-  SKIN_PLAIN,
   normalizeSkin,
   shortAgo,
 } from "@/components/TalkPostCard";
@@ -854,7 +852,7 @@ export default function LookTeaCard({
   const body = clean(post.body);
   const captionLine = captionFirstLine(post.body);
   const time = full ? shortAgo(post.created_at) : null;
-  const plainLine = [skin ? SKIN_PLAIN[skin] : null, time].filter(Boolean).join(" · ");
+  const plainLine = [skinTypeLabel(skin), time].filter(Boolean).join(" · ");
   // Older looks carry one of the fixed tags as a key ("warned-you"); it reads as its label.
   const rawTag = clean(post.tag);
   const tag = rawTag === "grwm" ? "GRWM" : rawTag ? rawTag.split("-").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ") : null;
@@ -952,24 +950,12 @@ export default function LookTeaCard({
               ) : (
                 <span style={{ color: ESPRESSO, fontSize: 14, fontWeight: 500 }}>@{handle}</span>
               ))}
-              {skin && (
-                <span
-                  style={{
-                    color: ESPRESSO,
-                    fontFamily: DISPLAY,
-                    fontStyle: "italic",
-                    fontWeight: 700,
-                    fontSize: 14,
-                  }}
-                >
-                  {SKIN_CHARACTER[skin]}
-                </span>
-              )}
+
             </div>
             {/* A1: the artist's own work on a client (official side), not the poster's own face. */}
             {post.kind === "A1" && <div style={{ marginTop: 1, color: CRIMSON, fontSize: 12 }}>Makeup artist · their work</div>}
             {sharedTip && sharedFrom && <div style={{ marginTop: 1, color: CRIMSON, fontSize: 12, overflowWrap: "anywhere" }}>from {sharedFrom}</div>}
-            {full && plainLine && (
+            {plainLine && (
               <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>{plainLine}</div>
             )}
           </div>

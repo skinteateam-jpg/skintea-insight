@@ -1,4 +1,5 @@
 // clinic detail page v2
+import { skinTypeLabel } from "@/lib/skinTypes";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,10 +37,6 @@ const MUTED = "#999999";
 const CRIMSON_TINT = "#FEE8EC";
 const CREAM_TINT = "#F5EFEC";
 const TRACK = "#F0EAE4";
-
-const SKIN_EMOJI: Record<string, string> = {
-  oily: "🧈", dry: "🫙", combination: "🥯", normal: "🥛", sensitive: "🍑",
-};
 
 type Clinic = any;
 type SkinScore = { skin_type: string; recommend_pct: number | null; field_provenance?: any };
@@ -1198,7 +1195,6 @@ function ClinicDetailPage() {
             return (
               <div key={type} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div style={{ width: 76, fontSize: 12, color: ESPRESSO, display: "flex", alignItems: "center", gap: 6 }}>
-                  <span>{SKIN_EMOJI[type]}</span>
                   <span style={{ textTransform: "capitalize" }}>{type}</span>
                 </div>
                 <div style={{ flex: 1, height: 5, background: TRACK, borderRadius: 5, overflow: "hidden" }}>
@@ -1223,7 +1219,7 @@ function ClinicDetailPage() {
       <Section title="Skin type it suits">
         {typeof clinic.tea_skin_type === "string" && clinic.tea_skin_type.trim() !== "" && sourced(clinic, "tea_skin_type") ? (
           <div style={{ fontSize: 12.5, color: ESPRESSO, textTransform: "capitalize" }}>
-            {SKIN_EMOJI[clinic.tea_skin_type.toLowerCase()] ?? ""} {clinic.tea_skin_type}
+            {skinTypeLabel(clinic.tea_skin_type) ?? clinic.tea_skin_type}
           </div>
         ) : (
           <EmptyState>The skin type this clinic works best for, once enough signed-in visitors with that skin type have said so. Not measured yet.</EmptyState>
@@ -1303,7 +1299,7 @@ function ClinicDetailPage() {
                 <div style={{ color: MUTED }}>
                   {["oily", "combination", "dry", "sensitive", "normal"]
                     .filter((t) => (visitorProfile[t] ?? 0) > 0)
-                    .map((t) => `${SKIN_EMOJI[t]} ${t} ${visitorProfile[t]}`)
+                    .map((t) => `${skinTypeLabel(t) ?? t} ${visitorProfile[t]}`)
                     .join(" · ")}
                   {(visitorProfile.skin_type_unknown ?? 0) > 0 ? ` · skin type not given ${visitorProfile.skin_type_unknown}` : ""}
                 </div>

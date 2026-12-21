@@ -431,7 +431,6 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
                 )}
               </div>
               {userId && profile && !profile.username && <UsernameSetter userId={userId} />}
-              {userId && <MakeupProToggle userId={userId} />}
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, flexShrink: 0 }}>
             <button
@@ -449,6 +448,7 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
               {signingOut ? "Signing out…" : "Sign out"}
             </button>
             {signOutError && <div role="alert" style={{ fontSize: 11, color: C.bad, maxWidth: 180, textAlign: "right" }}>{signOutError}</div>}
+            {userId && <ProfileSettings userId={userId} />}
             </div>
           </div>
         )}
@@ -521,6 +521,25 @@ function UsernameSetter({ userId }: { userId: string }) {
 
 // 2026-12-20: asked once here, never in the post form. Only people who turn it on see "This is my work on a client"
 // when they post their own makeup; Skintea then files that post as A1 (the artist's work on a client).
+// Quiet on purpose (Chi, 2026-12-20): a small "Settings" link on your own profile; never shown to anyone else.
+function ProfileSettings({ userId }: { userId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((on) => !on)}
+        style={{ background: "none", border: "none", padding: "4px 0", minHeight: 32, color: C.textLight, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+        Settings
+      </button>
+      {open && (
+        <div style={{ maxWidth: 220, textAlign: "left" }}>
+          <MakeupProToggle userId={userId} />
+          <div style={{ fontSize: 11, color: C.textLight, lineHeight: 1.4 }}>Only you see this. Turn it on if you do makeup for clients.</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MakeupProToggle({ userId }: { userId: string }) {
   const [on, setOn] = useState<boolean | null>(null);
   const [error, setError] = useState(false);

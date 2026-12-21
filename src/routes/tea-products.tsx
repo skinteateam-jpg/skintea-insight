@@ -1655,7 +1655,8 @@ function ComposeSheet({
   // has used gets rated; an unrated product never becomes a review or a My Shelf row (2026-12-18).
   // Same test classifyPost uses for A2: an own post connected to a look (existing or new) with the guess intent.
   // Client work (A1) wins over a guess (classifyPost runs A1 first), and A1 needs every rating, so it is not a guess.
-  const clientWorkFirst = !!viewer?.isMakeupPro && clientWork && postLinkOwner !== "other" && orderedLookItems.some((item) =>
+  const tipConnected = !!connection && connection.type !== "new-look" && connectionIsTip(connection);
+  const clientWorkFirst = !!viewer?.isMakeupPro && clientWork && postLinkOwner !== "other" && !tipConnected && orderedLookItems.some((item) =>
     productDepartment({ category: item.product?.category ?? null, subcategory: item.product?.subcategory ?? null, slot: item.slot, typed: !item.product }) === "Makeup");
   const guessing = postLinkOwner !== "other" && !!connection && lookIntent === "guess"
     && !(connection.type !== "new-look" && connectionIsTip(connection)) && !clientWorkFirst;
@@ -1663,7 +1664,7 @@ function ComposeSheet({
   const tipOffered = showTipChip({ linkOwner: postLinkOwner, productCount: lookItems.length, title: lookTitle, caption: text });
   const tipOn = tipOffered && isTip;
   // Only a makeup professional sees it, only on their own post with makeup in it; nobody else gets an extra choice.
-  const clientWorkOffered = !!viewer?.isMakeupPro && postLinkOwner !== "other" && orderedLookItems.some((item) =>
+  const clientWorkOffered = !!viewer?.isMakeupPro && postLinkOwner !== "other" && !tipConnected && orderedLookItems.some((item) =>
     productDepartment({ category: item.product?.category ?? null, subcategory: item.product?.subcategory ?? null, slot: item.slot, typed: !item.product }) === "Makeup");
   const clientWorkOn = clientWorkOffered && clientWork;
   // Someone else's link joins its page automatically, so a manual connection only counts on an own post.
@@ -1677,7 +1678,8 @@ function ComposeSheet({
     : activeConnection ? "How close did you get? What did you swap?"
     : "Write a caption…";
   // Stage 3c: on a recreation of an existing look page, the products of its breakdowns are the "Instead of" choices.
-  const recreatingPageId = activeConnection?.type === "page" && activeConnection.kind === "look" && lookIntent === "tried" ? activeConnection.pageId : null;
+  // "Instead of" belongs to a recreation (B3) only, never to client work (A1).
+  const recreatingPageId = activeConnection?.type === "page" && activeConnection.kind === "look" && lookIntent === "tried" && !clientWorkOn ? activeConnection.pageId : null;
   const [insteadChoices, setInsteadChoices] = React.useState<InsteadOfOption[]>([]);
   React.useEffect(() => {
     let alive = true;

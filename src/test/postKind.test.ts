@@ -146,3 +146,11 @@ describe("Review this", () => {
     expect(classifyPost(post({ fromReview: true, products: [lip, { category: "Base Makeup" } as ClassifyProduct] }))).toBe("B1");
   });
 });
+
+describe("client work is never a tip result", () => {
+  it("a tip connection wins over client work", () => {
+    const lip = { category: "Lip" } as ClassifyProduct;
+    expect(classifyPost(post({ clientWork: true, products: [lip], connection: { kind: "tip" } }))).toBe("C5T");
+    expect(classifyPost(post({ clientWork: true, products: [lip], connection: { kind: "look", intent: "tried" } }))).toBe("A1");
+  });
+});

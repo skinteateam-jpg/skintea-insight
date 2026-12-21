@@ -59,7 +59,8 @@ type Facts = ClassifyInput & { departments: Department[]; asksQuestion: boolean 
 const RULES: readonly (readonly [PostKind, (facts: Facts) => boolean])[] = [
   ["quote", (f) => f.linkOwner === "other"],
   // A1: a makeup artist's own work on a client (the face is the client's), only with makeup in it.
-  ["A1", (f) => !!f.clientWork && f.departments.includes("Makeup")],
+  // Not on a tried tip: client work is a look, never a tip result (2026-12-20 audit).
+  ["A1", (f) => !!f.clientWork && f.departments.includes("Makeup") && f.connection?.kind !== "tip"],
   ["C5T", (f) => f.connection?.kind === "tip"],
   ["A2", (f) => f.connection?.kind === "look" && f.connection.intent === "guess"],
   ["B3", (f) => f.connection?.kind === "look" && f.connection.intent === "tried"],

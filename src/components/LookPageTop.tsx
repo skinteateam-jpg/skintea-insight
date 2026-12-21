@@ -189,7 +189,7 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
         </div>
       )}
       {/* A makeup artist's client work with photos only (A1, no link): its first photo is the page's picture. */}
-      {!video && !original && artistPhoto && (
+      {!video && !(original && coverUrl(SUPABASE_URL, original.link_cover_path, original.link_status)) && artistPhoto && (
         <img src={artistPhoto} alt="" style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover", borderRadius: 12, border: CARD_BORDER, marginBottom: 10 }} />
       )}
       {!video && original && coverUrl(SUPABASE_URL, original.link_cover_path, original.link_status) && (

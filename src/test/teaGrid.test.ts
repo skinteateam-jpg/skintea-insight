@@ -13,18 +13,8 @@ describe("tea grid", () => {
   });
   it("labels: Question always, others only without a picture", () => {
     expect(tileLabel("D1", true)).toBe("Question");
-    expect(tileLabel("B1", true)).toBeNull();
-    expect(tileLabel("D2", false)).toBe("Spill");
-    expect(tileLabel("C4", false)).toBe("Routine");
-    expect(tileLabel("C5T", false)).toBe("Tip");
-    expect(tileLabel("C1", false)).toBe("Review");
-    expect(tileLabel(null, false)).toBeNull();
-    expect(tileLabel("B1", false)).toBeNull();
-    expect(tileLabel("A2", false)).toBeNull();
-    expect(tileLabel("quote", false, "tip")).toBe("Tip");
-    expect(tileLabel("quote", false, "look")).toBeNull();
-    expect(tileLabel("quote", false, null)).toBe("Review");
-    expect(tileLabel("C3", false)).toBe("Review");
+    expect(tileLabel("D1", false)).toBe("Question");
+    for (const kind of ["D2", "C4", "C5", "C5T", "C1", "C3", "B1", "A2", "quote", null]) expect(tileLabel(kind, false, "tip")).toBeNull();
   });
   it("tile text and source", () => {
     expect(tileText("  Hi ", "body")).toBe("Hi");

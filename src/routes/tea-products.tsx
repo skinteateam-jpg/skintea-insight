@@ -37,6 +37,7 @@ import { useTrendData } from "@/lib/useTrendData";
 import { trendForSearch } from "@/lib/trends";
 import { linkMediaRef } from "@/lib/postLink";
 import { readAllPages } from "@/lib/pagedRead";
+import { logFormStep } from "@/lib/postFormLog";
 import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, slotForProduct, type LookDraftItem, type LookProduct, type LookSlotKey } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
@@ -1116,6 +1117,9 @@ function ComposeSheet({
   const [people, setPeople] = React.useState<{ id: string; name: string; name_key: string; looks: number }[]>([]);
   const fetchLinkDetails = useServerFn(fetchPostLinkDetails);
   const resolveLink = useServerFn(resolvePostLink);
+  // One random id per opening of the form, for the opened → rating → posted counts (no person, no content).
+  const formSession = React.useRef<string>("");
+  const ratedLogged = React.useRef(false);
   const [skinSaving, setSkinSaving] = React.useState(false);
   const [skinError, setSkinError] = React.useState<string | null>(null);
   const [photos, setPhotos] = React.useState<ComposePhoto[]>([]);
@@ -1166,6 +1170,9 @@ function ComposeSheet({
     uploadGeneration.current++;
     if (!postingRef.current) discardUploadedPhotos();
     if (!open) return;
+    formSession.current = crypto.randomUUID();
+    ratedLogged.current = false;
+    logFormStep(formSession.current, "open");
     releasePhotoPreviews();
     setStage("look-tea");
     setText("");
@@ -1520,6 +1527,7 @@ function ComposeSheet({
       }
     }
 
+    logFormStep(formSession.current, "posted");
     // Stage 9: the name-made page this link joined takes it as its original (only while it has none).
     if (attachSourceTo) {
       const attached = await (supabase as any).rpc("attach_page_source", {
@@ -2019,7 +2027,7 @@ function ComposeSheet({
         items={lookItems}
         onToggle={toggleLookPick}
         onRemove={removeLookItem}
-        onNext={() => { setLookAddStart(null); setStage("look-rate"); }}
+        onNext={() => { setLookAddStart(null); setStage("look-rate"); if (!ratedLogged.current) { ratedLogged.current = true; logFormStep(formSession.current, "rate"); } }}
         startSlot={lookAddStart}
       />
     </div>

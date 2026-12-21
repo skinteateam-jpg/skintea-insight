@@ -1728,3 +1728,22 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Generated database types refreshed. No test data and no app code changes.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0020_stage_9_look_pages.sql`.
+
+## 2026-12-21: stage_9_attach_person
+
+- Who: Lovable agent, on owner Chi's approval.
+- What: replaced the two-argument `attach_page_source` with one four-argument function,
+  `attach_page_source(p_page_id uuid, p_post_id uuid, p_person_id uuid DEFAULT NULL,
+  p_occasion text DEFAULT NULL)`. The existing link conditions are unchanged. When the link attaches to a
+  look page with no person, an existing `p_person_id` also sets `person_id`; a blank or over-80-character
+  occasion is ignored, and a valid trimmed occasion is set only when the page has none. An unknown person
+  is ignored without blocking the link. Existing person, occasion and page names are never overwritten.
+- Access: EXECUTE granted to authenticated only; revoked from PUBLIC, anon and service_role.
+- Why: a name-made look page that later receives its original link should also receive its person and
+  occasion when it has no person yet.
+- Checked after applying: only `attach_page_source(uuid, uuid, uuid, text)` exists. Anonymous RPC calls
+  with two and four arguments both returned HTTP 401 (`42501`, permission denied), not 404 or PGRST202.
+- Data: no rows changed and no test data created. The signed-in success path was not exercised.
+- Generated database types refreshed. No app code changes.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0021_stage_9_attach_person.sql`.

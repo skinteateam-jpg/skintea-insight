@@ -3826,7 +3826,12 @@ export type Database = {
         }[]
       }
       attach_page_source: {
-        Args: { p_page_id: string; p_post_id: string }
+        Args: {
+          p_occasion?: string
+          p_page_id: string
+          p_person_id?: string
+          p_post_id: string
+        }
         Returns: boolean
       }
       browse_facets: {

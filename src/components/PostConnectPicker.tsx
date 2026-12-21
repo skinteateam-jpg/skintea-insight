@@ -35,12 +35,14 @@ export function connectionLabel(connection: DraftConnection): string {
 }
 
 export default function PostConnectPicker({
-  connection, onConnection, intent, onIntent, result, onResult,
+  connection, onConnection, intent, onIntent, result, onResult, hideIntent = false,
 }: {
   connection: DraftConnection | null;
   onConnection: (connection: DraftConnection | null) => void;
   intent: LookIntent;
   onIntent: (intent: LookIntent) => void;
+  /** Client work (A1): the post is the artist's own breakdown of the look, so "I tried it / Guessing" does not apply. */
+  hideIntent?: boolean;
   result: TriedResult | null;
   onResult: (result: TriedResult | null) => void;
 }) {
@@ -96,7 +98,7 @@ export default function PostConnectPicker({
             <X size={16} color={CAPTION} aria-hidden="true" />
           </button>
         </div>
-        {isLook && (
+        {isLook && !hideIntent && (
           <div role="group" aria-label="What is this post" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
             <button type="button" aria-pressed={intent === "tried"} onClick={() => onIntent("tried")} style={CHIP(intent === "tried")}>I tried it</button>
             <button type="button" aria-pressed={intent === "guess"} onClick={() => onIntent("guess")} style={CHIP(intent === "guess")}>Guessing the products</button>

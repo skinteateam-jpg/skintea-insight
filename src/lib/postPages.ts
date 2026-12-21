@@ -76,15 +76,16 @@ export function triedTipLabel(creator: string | null | undefined, result: string
 export function creatorName(author: string | null | undefined): string | null {
   const text = (author ?? "").trim();
   if (!text) return null;
-  const bare = text.replace(/^@/, "");
-  return text.startsWith("@") || /^[A-Za-z0-9._]{1,40}$/.test(bare) ? `@${bare}` : text;
+  // Handles are stored with "@" (TikTok, Instagram, Skintea usernames); anything else is a display name, kept as is
+  // ("Doctorly" is a YouTube channel, not @Doctorly).
+  return text;
 }
 
 /** The card's connection line (⑤), or null. Trends add a second line in a later stage. */
 export function connectionLine(input: ConnectionLineInput): ConnectionLine | null {
   const result = input.triedResult && (TRIED_RESULTS as readonly string[]).includes(input.triedResult) ? ` · ${input.triedResult}` : "";
   if (input.triedPost) {
-    const byCreator = triedTipLabel(input.triedPost.username, input.triedResult);
+    const byCreator = triedTipLabel(input.triedPost.username ? `@${input.triedPost.username.replace(/^@/, "")}` : null, input.triedResult);
     if (byCreator) return { label: byCreator, to: "post", id: input.triedPost.id };
     const name = input.triedPost.title?.trim() || "this tip";
     return { label: `Tried ${name}${result}`, to: "post", id: input.triedPost.id };
@@ -161,4 +162,12 @@ export function parseConnectRequest(connect: string | null, intent: string | nul
   if (!match) return null;
   const target = match[1].toLowerCase() as ConnectRequest["target"];
   return { target, id: match[2].toLowerCase(), intent: target === "look" && intent === "guess" ? "guess" : "tried" };
+}
+
+
+/** How a page is found by its link (2026-12-20): a TikTok video by its video number, so a short link
+ *  (tiktok.com/@/video/ID once resolved) and a full link (tiktok.com/@name/video/ID) are one page; others exactly. */
+export function sourceUrlMatch(url: string): { op: "eq"; value: string } | { op: "like"; value: string } {
+  const id = /^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[^/]*\/video\/(\d{5,25})$/.exec(url)?.[1];
+  return id ? { op: "like", value: `%tiktok.com/%/video/${id}` } : { op: "eq", value: url };
 }

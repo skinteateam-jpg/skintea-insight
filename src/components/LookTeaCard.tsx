@@ -608,7 +608,7 @@ function useTipCreator(line: ConnectionLine): string | null {
       .then(({ data, error }: { data: any; error: unknown }) => {
         if (!alive || error || !data?.[0]) return;
         const first = data[0];
-        setCreator(first.link_owner === "other" ? first.link_author ?? null : first.username ?? null);
+        setCreator(first.link_owner === "other" ? first.link_author ?? null : first.username ? `@${first.username}` : null);
       });
     return () => { alive = false; };
   }, [line.to, line.id, line.triedResult]);

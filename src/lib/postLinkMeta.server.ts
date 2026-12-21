@@ -151,6 +151,13 @@ export function isGenericTikTokTitle(title: string | null | undefined): boolean 
   return !text || /^watch the full video/i.test(text) || /^TikTok\s*[·-]/i.test(text) || /^TikTok\s*-\s*Make Your Day$/i.test(text);
 }
 
+/** The creator's display name from TikTok's generic page title ("… TikTok · Selcan Gürel" → "Selcan Gürel"). Pure. */
+export function tiktokNameFromTitle(title: string | null | undefined): string | null {
+  const match = /TikTok\s*·\s*(.+)$/i.exec((title ?? "").trim());
+  const name = match?.[1]?.trim() ?? "";
+  return name && name.length <= 80 ? name : null;
+}
+
 /** An Instagram handle from the page's own address ("https://www.instagram.com/rhode/reel/…" → "@rhode"). Pure. */
 export function instagramHandle(url: string | null | undefined): string | null {
   try {
@@ -208,7 +215,8 @@ export async function fetchLinkDetails(storedUrl: string, platform: LinkPlatform
       if (!tags || !isAllowedCoverUrl(image)) return none(url);
       const pageTitle = [tags["description"], tags["title"]].find((value) => !isGenericTikTokTitle(value)) ?? null;
       return {
-        url, author: tiktokHandle(url) ?? tiktokHandle(tags["url"] ?? ""), title: short(pageTitle, 300), thumbnailUrl: image,
+        url, author: tiktokHandle(url) ?? tiktokHandle(tags["url"] ?? "") ?? tiktokNameFromTitle(tags["title"]) ?? tiktokNameFromTitle(tags["description"]),
+        title: short(pageTitle, 300), thumbnailUrl: image,
         isShort: false, status: "ok", source: "page",
       };
     }

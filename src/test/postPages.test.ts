@@ -55,7 +55,8 @@ describe("connectionLine", () => {
     expect(triedTipLabel("@creator", "Worked")).toBe("Tried @creator's tip · Worked");
     expect(triedTipLabel("", "Worked")).toBeNull();
     expect(triedTipLabel("Michelle Monroy", "Kind of")).toBe("Tried Michelle Monroy's tip · Kind of");
-    expect(creatorName("rhode")).toBe("@rhode");
+    expect(creatorName("Doctorly")).toBe("Doctorly");
+    expect(creatorName("@rhode")).toBe("@rhode");
   });
   it("points a tried own tip at the tip post", () => {
     expect(connectionLine({ kind: "C5T", page: null, triedPost: { id: "p9", title: "Liner trick" }, triedResult: "Kind of" }))

@@ -21,6 +21,7 @@ export type LookTopPost = {
   id: string; kind: string | null; username: string | null; body: string | null; created_at: string;
   link_url: string | null; link_platform: string | null; link_owner: string | null; link_author: string | null; link_title: string | null;
   link_cover_path: string | null; link_status: string | null; credits: unknown;
+  photo_urls?: string[] | null;
 };
 export type LookTopPage = { id: string; name: string; source_url: string | null; occasion: string | null; person: { name: string; slug: string } | null };
 
@@ -51,6 +52,7 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
   const breakdowns = React.useMemo(() => posts.filter((post) => post.kind === "quote" || post.kind === "A1").sort((a, b) => b.created_at.localeCompare(a.created_at)), [posts]);
   const guesses = React.useMemo(() => posts.filter((post) => post.kind === "A2"), [posts]);
   const original = breakdowns.find((post) => post.link_url) ?? null;
+  const artistPhoto = breakdowns.find((post) => post.kind === "A1" && (post.photo_urls ?? []).some(Boolean))?.photo_urls?.find(Boolean) ?? null;
   // Added by: whoever first brought the list (the oldest breakdown).
   const adder = breakdowns.length ? breakdowns[breakdowns.length - 1] : null;
   const listIds = React.useMemo(() => [...breakdowns, ...guesses].map((post) => post.id), [breakdowns, guesses]);
@@ -185,6 +187,10 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
         <div style={{ aspectRatio: "4 / 5", borderRadius: 12, overflow: "hidden", border: CARD_BORDER, marginBottom: 10 }}>
           <LookLinkVideo video={video} postId={original!.id} label={page.name} onRemoved={() => {}} />
         </div>
+      )}
+      {/* A makeup artist's client work with photos only (A1, no link): its first photo is the page's picture. */}
+      {!video && !original && artistPhoto && (
+        <img src={artistPhoto} alt="" style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover", borderRadius: 12, border: CARD_BORDER, marginBottom: 10 }} />
       )}
       {!video && original && coverUrl(SUPABASE_URL, original.link_cover_path, original.link_status) && (
         <img src={coverUrl(SUPABASE_URL, original.link_cover_path, original.link_status)!} alt="" style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover", borderRadius: 12, border: CARD_BORDER, marginBottom: 10 }} />

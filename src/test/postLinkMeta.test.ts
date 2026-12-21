@@ -69,3 +69,17 @@ describe("link reading details (2026-12-20)", () => {
     expect(isGenericTikTokTitle("My 5 minute glow routine")).toBe(false);
   });
 });
+
+describe("short TikTok links (2026-12-20)", () => {
+  it("takes the display name from TikTok's generic title", async () => {
+    const { tiktokNameFromTitle } = await import("@/lib/postLinkMeta.server");
+    expect(tiktokNameFromTitle("Watch the full video now! TikTok · Selcan Gürel")).toBe("Selcan Gürel");
+    expect(tiktokNameFromTitle("My routine")).toBeNull();
+  });
+  it("finds a TikTok page by its video number", async () => {
+    const { sourceUrlMatch } = await import("@/lib/postPages");
+    expect(sourceUrlMatch("https://www.tiktok.com/@/video/7463943964803108119")).toEqual({ op: "like", value: "%tiktok.com/%/video/7463943964803108119" });
+    expect(sourceUrlMatch("https://www.tiktok.com/@victorialyn/video/7269442534751898926")).toEqual({ op: "like", value: "%tiktok.com/%/video/7269442534751898926" });
+    expect(sourceUrlMatch("https://www.instagram.com/reel/ABC/")).toEqual({ op: "eq", value: "https://www.instagram.com/reel/ABC/" });
+  });
+});

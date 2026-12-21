@@ -20,6 +20,7 @@ import { addLookItemsToShelf, ratedShelfSources, undoShelfAdds } from "@/lib/she
 import { classifyPost, productDepartment, showTipChip, type LinkOwner } from "@/lib/postKind";
 import { cleanSimilar, syncRoutineOrder } from "@/lib/postRoutine";
 import { canCreatePersonName, cleanCredits, cutWhole, CREDIT_ROLES, lookPageTitle, peopleForSearch, personNameKey, personSlug, splitPersonFromName, type CreditKey } from "@/lib/lookPage";
+import { sourceUrlMatch } from "@/lib/postPages";
 import { autoPageKindForQuote, existingPageLine, canCreatePageName, cleanPageName, connectionIsTip, connectionLine, pageNameKey, type ConnectionLine, type LookIntent, type TriedResult, parseConnectRequest } from "@/lib/postPages";
 import PostConnectPicker, { type DraftConnection } from "@/components/PostConnectPicker";
 import { insteadOfOptions, type InsteadOfOption } from "@/lib/postInsteadOf";
@@ -1370,8 +1371,9 @@ function ComposeSheet({
       const findOrCreate = async (kind: "look" | "tip", name: string, sourceUrl: string | null, personId: string | null = null, occasion: string | null = null): Promise<string> => {
         const lookup = () => {
           let q = (supabase as any).from("post_pages").select("id").eq("kind", kind);
-          q = sourceUrl ? q.eq("source_url", sourceUrl) : q.is("source_url", null).eq("name_key", pageNameKey(name));
-          return q.maybeSingle();
+          if (sourceUrl) { const m = sourceUrlMatch(sourceUrl); q = m.op === "like" ? q.like("source_url", m.value) : q.eq("source_url", m.value); }
+          else q = q.is("source_url", null).eq("name_key", pageNameKey(name));
+          return q.limit(1).maybeSingle();
         };
         const found = await lookup();
         if (found.error) throw found.error;
@@ -1400,7 +1402,9 @@ function ComposeSheet({
           if (canCreatePageName(name)) {
             // A page made earlier by name with the same name takes this link (2026-12-12 design: the official list
             // joins the same page). Only when no page has this link yet.
-            const byLink = await (supabase as any).from("post_pages").select("id").eq("kind", "look").eq("source_url", linkUrl!).maybeSingle();
+            const match = sourceUrlMatch(linkUrl!);
+            const byLinkQuery = (supabase as any).from("post_pages").select("id").eq("kind", "look");
+            const byLink = await (match.op === "like" ? byLinkQuery.like("source_url", match.value) : byLinkQuery.eq("source_url", match.value)).limit(1).maybeSingle();
             if (byLink.error) throw byLink.error;
             if (byLink.data?.id) pageId = byLink.data.id as string;
             else {
@@ -1608,7 +1612,15 @@ function ComposeSheet({
     setExistingPage(null);
     if (!pastedUrl) return;
     void (async () => {
-      const { data, error } = await (supabase as any).from("post_pages").select("id, kind, name").eq("source_url", pastedUrl).limit(1).maybeSingle();
+      // A short TikTok link is resolved first, so it finds the page its full link made (2026-12-20).
+      let url = pastedUrl;
+      if (/^https:\/\/(vm|vt)\.tiktok\.com\//.test(url) || /^https:\/\/(www\.)?tiktok\.com\/t\//.test(url)) {
+        try { url = (await resolveLink({ data: { url } })).url || url; } catch { /* keep the pasted link */ }
+        if (!alive) return;
+      }
+      const match = sourceUrlMatch(url);
+      const pages = (supabase as any).from("post_pages").select("id, kind, name");
+      const { data, error } = await (match.op === "like" ? pages.like("source_url", match.value) : pages.eq("source_url", match.value)).limit(1).maybeSingle();
       if (!alive || error || !data) return;
       const { count } = await supabase.from("product_posts").select("id", { count: "exact", head: true }).eq("page_id", data.id).is("hidden_at", null);
       if (alive) setExistingPage({ id: data.id, kind: data.kind === "tip" ? "tip" : "look", name: data.name, posts: count ?? 0 });
@@ -1632,8 +1644,11 @@ function ComposeSheet({
   // Someone else's link, or a guess (A2): products are optional and so is each product's rating. Only what the poster
   // has used gets rated; an unrated product never becomes a review or a My Shelf row (2026-12-18).
   // Same test classifyPost uses for A2: an own post connected to a look (existing or new) with the guess intent.
+  // Client work (A1) wins over a guess (classifyPost runs A1 first), and A1 needs every rating, so it is not a guess.
+  const clientWorkFirst = !!viewer?.isMakeupPro && clientWork && postLinkOwner !== "other" && orderedLookItems.some((item) =>
+    productDepartment({ category: item.product?.category ?? null, subcategory: item.product?.subcategory ?? null, slot: item.slot, typed: !item.product }) === "Makeup");
   const guessing = postLinkOwner !== "other" && !!connection && lookIntent === "guess"
-    && !(connection.type !== "new-look" && connectionIsTip(connection));
+    && !(connection.type !== "new-look" && connectionIsTip(connection)) && !clientWorkFirst;
   const ratingsOptional = postLinkOwner === "other" || guessing;
   const tipOffered = showTipChip({ linkOwner: postLinkOwner, productCount: lookItems.length, title: lookTitle, caption: text });
   const tipOn = tipOffered && isTip;
@@ -1646,6 +1661,7 @@ function ComposeSheet({
   const connectedTip = !!activeConnection && activeConnection.type !== "new-look" && connectionIsTip(activeConnection);
   // The caption example changes with the way in (2026-12-13 design).
   const captionPlaceholder = initialProduct ? "How did it work on your skin?"
+    : clientWorkOn ? "Who was it for, and what was the brief?"
     : activeConnection && connectedTip ? "Did it work for you?"
     : activeConnection && lookIntent === "guess" ? "Which products do you think were used?"
     : activeConnection ? "How close did you get? What did you swap?"
@@ -1659,7 +1675,7 @@ function ComposeSheet({
     void (async () => {
       const { data } = await (supabase as any).from("product_post_items")
         .select("product_id, products!product_id(id, name, brand, price), product_posts!inner(page_id, kind)")
-        .eq("product_posts.page_id", recreatingPageId).eq("product_posts.kind", "quote").not("product_id", "is", null).limit(500);
+        .eq("product_posts.page_id", recreatingPageId).in("product_posts.kind", ["quote", "A1"]).not("product_id", "is", null).limit(500);
       if (!alive) return;
       const rows = ((data ?? []) as { products: { id: string; name: string | null; brand: string | null; price: number | null } | { id: string; name: string | null; brand: string | null; price: number | null }[] | null }[])
         .map((row) => (Array.isArray(row.products) ? row.products[0] : row.products) ?? null)
@@ -1963,6 +1979,7 @@ function ComposeSheet({
             onConnection={setConnection}
             intent={lookIntent}
             onIntent={setLookIntent}
+            hideIntent={clientWorkOn}
             result={triedResult}
             onResult={setTriedResult}
           />

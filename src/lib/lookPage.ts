@@ -77,7 +77,7 @@ export type Credits = Partial<Record<CreditKey, string>>;
 export function cleanCredits(input: Partial<Record<string, string | null | undefined>>): Credits | null {
   const out: Credits = {};
   for (const role of CREDIT_ROLES) {
-    const value = (input[role.key] ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const value = cutWhole((input[role.key] ?? "").replace(/\s+/g, " ").trim(), 80);
     if (value) out[role.key] = value;
   }
   return Object.keys(out).length ? out : null;
@@ -117,7 +117,7 @@ export function pageSourceLine(input: {
  *  when they wrote nothing, a line made only from facts ("12 products from this video · 4 sponsored"). */
 export function addedByNote(input: { caption: string | null; productCount: number; prCount: number; fromVideo: boolean }): { text: string; quoted: boolean } | null {
   const own = (input.caption ?? "").split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "";
-  if (own) return { text: own.length > 140 ? `${own.slice(0, 139).trimEnd()}…` : own, quoted: true };
+  if (own) return { text: Array.from(own).length > 140 ? `${cutWhole(own, 139)}…` : own, quoted: true };
   if (input.productCount <= 0) return null;
   const products = `${input.productCount} ${input.productCount === 1 ? "product" : "products"} from this ${input.fromVideo ? "video" : "post"}`;
   const pr = input.prCount > 0 ? ` · ${input.prCount} ${input.prCount === 1 ? "is" : "are"} sponsored` : "";
@@ -226,4 +226,10 @@ export function peopleForSearch<P extends { name: string; looks: number }>(searc
     })
     .sort((a, b) => b.looks - a.looks || a.name.localeCompare(b.name))
     .slice(0, 3);
+}
+
+/** Cuts text to `max` whole characters (code points, as the database counts them), never half an emoji. */
+export function cutWhole(text: string, max: number): string {
+  const chars = Array.from(text);
+  return chars.length <= max ? text : chars.slice(0, max).join("").trimEnd();
 }

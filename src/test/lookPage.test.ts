@@ -112,3 +112,14 @@ describe("people in Tea search", () => {
     expect(peopleForSearch("zendaya", people)).toEqual([]);
   });
 });
+
+describe("cutting a page name", () => {
+  it("never leaves half an emoji", async () => {
+    const { cutWhole } = await import("@/lib/lookPage");
+    const cut = cutWhole("a".repeat(119) + "😀x", 120);
+    expect(Array.from(cut)).toHaveLength(120);
+    expect(cut.endsWith("😀")).toBe(true);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(cut)).toBe(false);
+    expect(cutWhole("short ", 120)).toBe("short ");
+  });
+});

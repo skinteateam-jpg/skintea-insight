@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { addLookItemsToShelf, ratedShelfSources, undoShelfAdds } from "@/lib/shelfFromPost";
 import { classifyPost, productDepartment, showTipChip, type LinkOwner } from "@/lib/postKind";
 import { cleanSimilar, syncRoutineOrder } from "@/lib/postRoutine";
-import { canCreatePersonName, cleanCredits, CREDIT_ROLES, lookPageTitle, peopleForSearch, personNameKey, personSlug, splitPersonFromName, type CreditKey } from "@/lib/lookPage";
+import { canCreatePersonName, cleanCredits, cutWhole, CREDIT_ROLES, lookPageTitle, peopleForSearch, personNameKey, personSlug, splitPersonFromName, type CreditKey } from "@/lib/lookPage";
 import { autoPageKindForQuote, existingPageLine, canCreatePageName, cleanPageName, connectionIsTip, connectionLine, pageNameKey, type ConnectionLine, type LookIntent, type TriedResult, parseConnectRequest } from "@/lib/postPages";
 import PostConnectPicker, { type DraftConnection } from "@/components/PostConnectPicker";
 import { insteadOfOptions, type InsteadOfOption } from "@/lib/postInsteadOf";
@@ -1297,8 +1297,8 @@ function ComposeSheet({
         if (found.data?.id) return found.data.id as string;
         const made = await (supabase as any).from("post_pages")
           .insert({
-            kind, name: cleanPageName(name).slice(0, 120), source_url: sourceUrl, created_by: viewer.userId,
-            ...(kind === "look" ? { person_id: personId, occasion: personId && occasion?.trim() ? occasion.replace(/\s+/g, " ").trim().slice(0, 80) : null } : {}),
+            kind, name: cutWhole(cleanPageName(name), 120), source_url: sourceUrl, created_by: viewer.userId,
+            ...(kind === "look" ? { person_id: personId, occasion: personId && occasion?.trim() ? cutWhole(occasion.replace(/\s+/g, " ").trim(), 80) : null } : {}),
           })
           .select("id").single();
         if (!made.error && made.data?.id) return made.data.id as string;
@@ -1315,7 +1315,7 @@ function ComposeSheet({
         if (autoKind === "look") {
           const person = await findOrCreatePerson(lookPerson);
           // A page name holds 120 characters; a long person plus occasion is cut there, never dropped.
-          const name = cleanPageName(lookPageTitle(person?.name, lookOccasion, lookTitle)).slice(0, 120).trimEnd();
+          const name = cutWhole(cleanPageName(lookPageTitle(person?.name, lookOccasion, lookTitle)), 120);
           if (canCreatePageName(name)) {
             // A page made earlier by name with the same name takes this link (2026-12-12 design: the official list
             // joins the same page). Only when no page has this link yet.

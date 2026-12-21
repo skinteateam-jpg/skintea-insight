@@ -58,3 +58,14 @@ describe("link details read on the server", () => {
     expect(tiktokHandle("nope")).toBeNull();
   });
 });
+
+describe("link reading details (2026-12-20)", () => {
+  it("reads an Instagram handle from the page address and spots TikTok's generic titles", async () => {
+    const { instagramHandle, isGenericTikTokTitle } = await import("@/lib/postLinkMeta.server");
+    expect(instagramHandle("https://www.instagram.com/rhode/reel/ABC123/")).toBe("@rhode");
+    expect(instagramHandle("https://www.instagram.com/reel/ABC123/")).toBeNull();
+    expect(instagramHandle("not a url")).toBeNull();
+    expect(isGenericTikTokTitle("Watch the full video now! TikTok · Selcan Gürel")).toBe(true);
+    expect(isGenericTikTokTitle("My 5 minute glow routine")).toBe(false);
+  });
+});

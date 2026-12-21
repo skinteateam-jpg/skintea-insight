@@ -26,7 +26,7 @@ import { insteadOfOptions, type InsteadOfOption } from "@/lib/postInsteadOf";
 import { linkProblem, parsePostLink, LINK_OTHER_X_THREADS, LINK_UNSUPPORTED, PLATFORM_LABEL } from "@/lib/postLink";
 import { SKIN_TYPES } from "@/lib/opinionAggregate";
 import { useServerFn } from "@tanstack/react-start";
-import { fetchPostLinkDetails } from "@/lib/postLinks.functions";
+import { fetchPostLinkDetails, resolvePostLink } from "@/lib/postLinks.functions";
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
 import { normalizeHashtag } from "@/lib/lookSlots";
 import { LOOK_INPUT, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
@@ -34,6 +34,7 @@ import PostGrid from "@/components/PostGrid";
 import { GRID_CHIPS, chipOf, matchesSearch, type GridChip } from "@/lib/teaGrid";
 import { useTrendData } from "@/lib/useTrendData";
 import { trendForSearch } from "@/lib/trends";
+import { linkMediaRef } from "@/lib/postLink";
 import { readAllPages } from "@/lib/pagedRead";
 import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, slotForProduct, type LookDraftItem, type LookProduct, type LookSlotKey } from "@/lib/lookSlots";
 
@@ -1113,6 +1114,7 @@ function ComposeSheet({
   const [creditsOpen, setCreditsOpen] = React.useState(false);
   const [people, setPeople] = React.useState<{ id: string; name: string; name_key: string; looks: number }[]>([]);
   const fetchLinkDetails = useServerFn(fetchPostLinkDetails);
+  const resolveLink = useServerFn(resolvePostLink);
   const [skinSaving, setSkinSaving] = React.useState(false);
   const [skinError, setSkinError] = React.useState<string | null>(null);
   const [photos, setPhotos] = React.useState<ComposePhoto[]>([]);
@@ -1332,6 +1334,11 @@ function ComposeSheet({
     // an own post joins the page or tip the poster linked, and a new look page is made by name here.
     let pageId: string | null = null;
     let triedPostId: string | null = null;
+    // A short TikTok link is stored as the video's own link, so a short and a full link of one video share a page.
+    let linkUrl: string | null = link.status === "ok" ? link.url : null;
+    if (link.status === "ok" && link.platform === "tiktok" && !linkMediaRef(link.url, "tiktok")) {
+      try { linkUrl = (await resolveLink({ data: { url: link.url } })).url || link.url; } catch { linkUrl = link.url; }
+    }
     let attachSourceTo: string | null = null;
     let attachPerson: { id: string; occasion: string | null } | null = null;
     try {
@@ -1393,7 +1400,7 @@ function ComposeSheet({
           if (canCreatePageName(name)) {
             // A page made earlier by name with the same name takes this link (2026-12-12 design: the official list
             // joins the same page). Only when no page has this link yet.
-            const byLink = await (supabase as any).from("post_pages").select("id").eq("kind", "look").eq("source_url", link.url).maybeSingle();
+            const byLink = await (supabase as any).from("post_pages").select("id").eq("kind", "look").eq("source_url", linkUrl!).maybeSingle();
             if (byLink.error) throw byLink.error;
             if (byLink.data?.id) pageId = byLink.data.id as string;
             else {
@@ -1405,12 +1412,12 @@ function ComposeSheet({
                 // The page also takes whose look and when / where, if it has no person yet (stage 9, #28).
                 attachPerson = person ? { id: person.id, occasion: lookOccasion.trim() || null } : null;
               }
-              else pageId = await findOrCreate("look", name, link.url, person?.id ?? null, lookOccasion);
+              else pageId = await findOrCreate("look", name, linkUrl!, person?.id ?? null, lookOccasion);
             }
           }
         } else {
           const name = cleanPageName(lookTitle);
-          if (autoKind && canCreatePageName(name)) pageId = await findOrCreate(autoKind, name, link.url);
+          if (autoKind && canCreatePageName(name)) pageId = await findOrCreate(autoKind, name, linkUrl!);
         }
       } else if (activeConnection?.type === "page") {
         pageId = activeConnection.pageId;
@@ -1446,7 +1453,7 @@ function ComposeSheet({
       steps: [],
       photo_urls: postPhotos.map((photo) => photo.publicUrl),
       quoted_post_id: quotedPostId ?? null,
-      link_url: link.status === "ok" ? link.url : null,
+      link_url: linkUrl,
       link_platform: link.status === "ok" ? link.platform : null,
       link_owner: postLinkOwner,
       is_tip: tipOn,
@@ -1674,6 +1681,7 @@ function ComposeSheet({
     caption: text,
     isTip: tipOn,
     clientWork: clientWorkOn,
+    fromReview: !!initialProduct,
     hasSimilar: similarClean.some((item) => item.similarTo !== null),
     hasRoutine: routineOrder !== null,
     connection: !activeConnection ? null : connectedTip ? { kind: "tip" } : { kind: "look", intent: lookIntent },
@@ -2020,7 +2028,7 @@ function ComposeSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className={`mx-auto max-w-[480px] overflow-hidden border-0 p-0 ${stage === "look-add" || stage === "look-rate" ? "h-dvh" : "h-[90vh] rounded-t-3xl"}`}
+        className={`mx-auto max-w-[480px] overflow-hidden border-0 p-0 [&>button.absolute]:hidden ${stage === "look-add" || stage === "look-rate" ? "h-dvh" : "h-[90vh] rounded-t-3xl"}`}
         style={{ background: WARM_WHITE }}
       >
         {/* Read by screen readers only; the visible headings are inside each step. */}

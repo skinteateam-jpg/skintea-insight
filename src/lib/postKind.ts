@@ -36,6 +36,8 @@ export type ClassifyInput = {
   connection?: { kind: "look"; intent: "tried" | "guess" } | { kind: "tip" } | null;
   /** 2026-12-20: a makeup professional (profile setting) marked the post "This is my work on a client". */
   clientWork?: boolean;
+  /** Opened from a product page's "Review this" (2026-12-20): one product is a review (C1), even a makeup one. */
+  fromReview?: boolean;
 };
 
 /** Breakdowns of a look: someone else's link with the list (quote) or a makeup artist's own client work (A1). */
@@ -64,6 +66,7 @@ const RULES: readonly (readonly [PostKind, (facts: Facts) => boolean])[] = [
   // A tip stays a tip with products in it (C5: "商品は任意", 2026-12-20 audit).
   ["C5", (f) => f.isTip && !endsWithQuestion(f.title)],
   ["C3", (f) => !!f.hasSimilar && f.departments.length >= 2],
+  ["C1", (f) => !!f.fromReview && f.departments.length === 1],
   ["B1", (f) => f.departments.includes("Makeup")],
   ["C4", (f) => !!f.hasRoutine && f.departments.filter((d) => d === "Skincare").length >= 2],
   ["C1", (f) => f.departments.length === 1],

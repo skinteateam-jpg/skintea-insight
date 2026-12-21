@@ -122,9 +122,11 @@ async function readPageTags(url: string): Promise<Record<string, string> | null>
 
 /** vm.tiktok.com and tiktok.com/t/ links: follow at most 3 redirects, TikTok hosts only. */
 async function resolveTikTok(url: string): Promise<string> {
+  // Always hand back the cleaned link (no sharer code or tracking query), 2026-12-20.
+  const clean = (u: string) => { const parsed = parsePostLink(u); return parsed.status === "ok" ? parsed.url : u; };
   let current = url;
   for (let hop = 0; hop < 3; hop++) {
-    if (linkMediaRef(current, "tiktok")) return current;
+    if (linkMediaRef(current, "tiktok")) return clean(current);
     const res = await get(current, { redirect: "manual", headers: { "user-agent": PREVIEW_AGENT } });
     const location = res?.headers.get("location");
     if (!res || res.status < 300 || res.status >= 400 || !location) break;
@@ -135,6 +137,29 @@ async function resolveTikTok(url: string): Promise<string> {
   }
   const cleaned = parsePostLink(current);
   return cleaned.status === "ok" && cleaned.platform === "tiktok" && linkMediaRef(cleaned.url, "tiktok") ? cleaned.url : url;
+}
+
+/** The link a post and its page are stored under: a short TikTok link becomes the video's own cleaned link, so a
+ *  short and a full link of one video share one page. Other links are returned as they are. Never throws. */
+export async function resolveLinkUrl(url: string, platform: LinkPlatform): Promise<string> {
+  try { return platform === "tiktok" ? await resolveTikTok(url) : url; } catch { return url; }
+}
+
+/** TikTok's page title when it has nothing real to say ("Watch the full video now! TikTok · Name"). Pure. */
+export function isGenericTikTokTitle(title: string | null | undefined): boolean {
+  const text = (title ?? "").trim();
+  return !text || /^watch the full video/i.test(text) || /^TikTok\s*[·-]/i.test(text) || /^TikTok\s*-\s*Make Your Day$/i.test(text);
+}
+
+/** An Instagram handle from the page's own address ("https://www.instagram.com/rhode/reel/…" → "@rhode"). Pure. */
+export function instagramHandle(url: string | null | undefined): string | null {
+  try {
+    const first = new URL(url ?? "").pathname.split("/").filter(Boolean)[0] ?? "";
+    if (!first || ["p", "reel", "reels", "tv", "stories", "explore"].includes(first.toLowerCase())) return null;
+    return /^[A-Za-z0-9._]{1,30}$/.test(first) ? `@${first}` : null;
+  } catch {
+    return null;
+  }
 }
 
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
@@ -170,7 +195,7 @@ export async function fetchLinkDetails(storedUrl: string, platform: LinkPlatform
         const name = short(text(oembed.data["author_unique_id"]), 40);
         return {
           url, author: tiktokHandle(url) ?? (name ? `@${name}` : short(text(oembed.data["author_name"]), 80)),
-          title: short(text(oembed.data["title"]), 300), thumbnailUrl: oThumb, isShort: false,
+          title: isGenericTikTokTitle(text(oembed.data["title"])) ? null : short(text(oembed.data["title"]), 300), thumbnailUrl: oThumb, isShort: false,
           status: linkStatusFromCheck({ platform, httpStatus: oembed.httpStatus, hasDetails: true }), source: "oembed",
         };
       }
@@ -181,8 +206,9 @@ export async function fetchLinkDetails(storedUrl: string, platform: LinkPlatform
       const tags = await readPageTags(url);
       const image = tags?.["image"] ?? null;
       if (!tags || !isAllowedCoverUrl(image)) return none(url);
+      const pageTitle = [tags["description"], tags["title"]].find((value) => !isGenericTikTokTitle(value)) ?? null;
       return {
-        url, author: tiktokHandle(url), title: short(tags["description"] ?? tags["title"], 300), thumbnailUrl: image,
+        url, author: tiktokHandle(url) ?? tiktokHandle(tags["url"] ?? ""), title: short(pageTitle, 300), thumbnailUrl: image,
         isShort: false, status: "ok", source: "page",
       };
     }
@@ -192,7 +218,8 @@ export async function fetchLinkDetails(storedUrl: string, platform: LinkPlatform
     const image = tags?.["image"] ?? null;
     if (!tags || !isAllowedCoverUrl(image)) return none(storedUrl);
     const split = splitInstagramTitle(tags["title"]);
-    return { url: storedUrl, author: split.author, title: split.title, thumbnailUrl: image, isShort: false, status: "ok", source: "page" };
+    // The handle (@rhode) when the page names it; else the display name as Instagram shows it, never with an "@".
+    return { url: storedUrl, author: instagramHandle(tags["url"]) ?? split.author, title: split.title, thumbnailUrl: image, isShort: false, status: "ok", source: "page" };
   } catch (error) {
     console.error("link details read failed", error instanceof Error ? error.message : error);
     return none(storedUrl);

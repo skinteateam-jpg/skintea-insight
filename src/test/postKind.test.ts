@@ -137,3 +137,12 @@ describe("A1: a makeup artist's client work", () => {
     expect(classifyPost(post({ clientWork: true, linkOwner: "other", products: [blush] }))).toBe("quote");
   });
 });
+
+describe("Review this", () => {
+  it("one product opened from a product page is a review, even a makeup one", () => {
+    const lip = { category: "Lip" } as ClassifyProduct;
+    expect(classifyPost(post({ fromReview: true, products: [lip] }))).toBe("C1");
+    expect(classifyPost(post({ fromReview: false, products: [lip] }))).toBe("B1");
+    expect(classifyPost(post({ fromReview: true, products: [lip, { category: "Base Makeup" } as ClassifyProduct] }))).toBe("B1");
+  });
+});

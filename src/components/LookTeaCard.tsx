@@ -22,7 +22,7 @@ import {
 import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots";
 import { reboughtPositions } from "@/lib/shelfFromPost";
 import { productBoxSections } from "@/lib/postRoutine";
-import { connectionThumbnail, triedTipLabel, type ConnectionLine } from "@/lib/postPages";
+import { connectionThumbnail, creatorName, triedTipLabel, type ConnectionLine } from "@/lib/postPages";
 import { inheritedTrend } from "@/lib/trends";
 import { loadTrendData } from "@/lib/useTrendData";
 import { gridPicture } from "@/components/PostGrid";
@@ -846,7 +846,7 @@ export default function LookTeaCard({
   const trendLine = useTrendLine(post.id, post.kind, post.connection);
   // Someone else's tip shared (C5 shared): "Shared by @me" and "from @creator" in the header (design mock).
   const sharedTip = post.kind === "quote" && post.connection?.to === "tip";
-  const sharedFrom = (post.link_author ?? "").trim().replace(/^@/, "") || null;
+  const sharedFrom = creatorName(post.link_author);
   const videoSlide = layout.slides.find((slide) => slide.type === "video");
   const showCarousel = photos.length > 0 || !!videoSlide;
   const loved = clean(post.loved);
@@ -968,7 +968,7 @@ export default function LookTeaCard({
             </div>
             {/* A1: the artist's own work on a client (official side), not the poster's own face. */}
             {post.kind === "A1" && <div style={{ marginTop: 1, color: CRIMSON, fontSize: 12 }}>Makeup artist · their work</div>}
-            {sharedTip && sharedFrom && <div style={{ marginTop: 1, color: CRIMSON, fontSize: 12, overflowWrap: "anywhere" }}>from @{sharedFrom}</div>}
+            {sharedTip && sharedFrom && <div style={{ marginTop: 1, color: CRIMSON, fontSize: 12, overflowWrap: "anywhere" }}>from {sharedFrom}</div>}
             {full && plainLine && (
               <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>{plainLine}</div>
             )}

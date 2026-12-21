@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  autoPageKindForQuote, canCreatePageName, triedTipLabel, connectionThumbnail, existingPageLine, onlyGuesses, cleanPageName, connectionIsTip, connectionLine, countTriedResults, pageNameKey, pageSections,
+  autoPageKindForQuote, canCreatePageName, creatorName, triedTipLabel, connectionThumbnail, existingPageLine, onlyGuesses, cleanPageName, connectionIsTip, connectionLine, countTriedResults, pageNameKey, pageSections,
 } from "@/lib/postPages";
 
 describe("page names", () => {
@@ -54,6 +54,8 @@ describe("connectionLine", () => {
     expect(connectionLine({ kind: "C5T", page: tip, triedPost: null, triedResult: "Worked" })).toEqual({ label: "Tried Blush placement tip · Worked", to: "tip", id: "g2", triedResult: "Worked" });
     expect(triedTipLabel("@creator", "Worked")).toBe("Tried @creator's tip · Worked");
     expect(triedTipLabel("", "Worked")).toBeNull();
+    expect(triedTipLabel("Michelle Monroy", "Kind of")).toBe("Tried Michelle Monroy's tip · Kind of");
+    expect(creatorName("rhode")).toBe("@rhode");
   });
   it("points a tried own tip at the tip post", () => {
     expect(connectionLine({ kind: "C5T", page: null, triedPost: { id: "p9", title: "Liner trick" }, triedResult: "Kind of" }))

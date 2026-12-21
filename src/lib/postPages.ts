@@ -66,10 +66,18 @@ export type ConnectionLine = {
 
 /** "Tried @creator's tip · Worked" (design 2026-12-13). Null when the creator is unknown. */
 export function triedTipLabel(creator: string | null | undefined, result: string | null | undefined): string | null {
-  const who = (creator ?? "").trim().replace(/^@/, "");
-  if (!who) return null;
+  const name = creatorName(creator);
+  if (!name) return null;
   const done = result && (TRIED_RESULTS as readonly string[]).includes(result) ? ` · ${result}` : "";
-  return `Tried @${who}'s tip${done}`;
+  return `Tried ${name}'s tip${done}`;
+}
+
+/** "@handle" for a handle, a display name ("Michelle Monroy") as it is: never "@" in front of a full name. Pure. */
+export function creatorName(author: string | null | undefined): string | null {
+  const text = (author ?? "").trim();
+  if (!text) return null;
+  const bare = text.replace(/^@/, "");
+  return text.startsWith("@") || /^[A-Za-z0-9._]{1,40}$/.test(bare) ? `@${bare}` : text;
 }
 
 /** The card's connection line (⑤), or null. Trends add a second line in a later stage. */

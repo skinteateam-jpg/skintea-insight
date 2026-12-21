@@ -113,7 +113,7 @@ export function pageSections<T extends PagePost>(pageKind: PageKind, posts: read
   const of = (kind: string) => posts.filter((post) => post.kind === kind);
   const sections = pageKind === "look"
     ? [
-        { label: "Breakdowns", posts: of("quote").sort(newest) },
+        { label: "Breakdowns", posts: posts.filter((post) => post.kind === "quote" || post.kind === "A1").sort(newest) },
         { label: "Guesses", posts: of("A2").sort((a, b) => (b.fires ?? 0) - (a.fires ?? 0) || newest(a, b)) },
         // Recreations by popularity (fires), like guesses (2026-12-12 design: "再現を人気順").
         { label: "Recreations", posts: of("B3").sort((a, b) => (b.fires ?? 0) - (a.fires ?? 0) || newest(a, b)) },
@@ -128,7 +128,7 @@ export function pageSections<T extends PagePost>(pageKind: PageKind, posts: read
 /** A look page with guesses and no breakdown says so once at the top (2026-12-12 design). */
 export const GUESSES_ONLY_NOTE = "No official list yet · guessed by the community";
 export function onlyGuesses(posts: readonly { kind: string | null }[]): boolean {
-  return posts.some((post) => post.kind === "A2") && !posts.some((post) => post.kind === "quote");
+  return posts.some((post) => post.kind === "A2") && !posts.some((post) => post.kind === "quote" || post.kind === "A1");
 }
 
 export type ThumbCandidate = { id: string; kind: string | null; fires: number | null; createdAt: string; picture: string | null };
@@ -136,7 +136,7 @@ export type ThumbCandidate = { id: string; kind: string | null; fires: number | 
  *  Top = the original breakdown first, then most fires, then newest. None means the line shows its name only. */
 export function connectionThumbnail(candidates: readonly ThumbCandidate[], currentPostId: string | null): string | null {
   const ranked = [...candidates].sort((a, b) =>
-    Number(b.kind === "quote") - Number(a.kind === "quote") || (b.fires ?? 0) - (a.fires ?? 0) || b.createdAt.localeCompare(a.createdAt));
+    Number(b.kind === "quote" || b.kind === "A1") - Number(a.kind === "quote" || a.kind === "A1") || (b.fires ?? 0) - (a.fires ?? 0) || b.createdAt.localeCompare(a.createdAt));
   return ranked.find((post) => post.id !== currentPostId && post.picture)?.picture ?? null;
 }
 

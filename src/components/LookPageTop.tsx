@@ -48,7 +48,7 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
   const [open, setOpen] = React.useState<Set<string>>(new Set());
 
   // Breakdowns (someone else's link with the list), newest first; the first one is the page's original.
-  const breakdowns = React.useMemo(() => posts.filter((post) => post.kind === "quote").sort((a, b) => b.created_at.localeCompare(a.created_at)), [posts]);
+  const breakdowns = React.useMemo(() => posts.filter((post) => post.kind === "quote" || post.kind === "A1").sort((a, b) => b.created_at.localeCompare(a.created_at)), [posts]);
   const guesses = React.useMemo(() => posts.filter((post) => post.kind === "A2"), [posts]);
   const original = breakdowns.find((post) => post.link_url) ?? null;
   // Added by: whoever first brought the list (the oldest breakdown).

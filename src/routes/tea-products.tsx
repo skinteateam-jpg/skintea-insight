@@ -243,6 +243,8 @@ export type ViewerProfile = {
   avatarUrl: string | null;
   /** As stored on the profile ("Combination"). Never normalised into a guess, never invented. */
   skinType: string | null;
+  /** 2026-12-20: turned on in the profile ("I do makeup professionally"); shows the client-work chip. */
+  isMakeupPro: boolean;
 };
 
 function useViewerProfile(): { viewer: ViewerProfile | null; loaded: boolean; setViewerSkinType: (skinType: string) => void } {
@@ -259,17 +261,18 @@ function useViewerProfile(): { viewer: ViewerProfile | null; loaded: boolean; se
       }
       const { data, error } = await supabase
         .from("profiles")
-        .select("username, avatar_url, skin_type")
+        .select("username, avatar_url, skin_type, is_makeup_pro")
         .eq("user_id", userId)
         .maybeSingle();
       if (cancelled) return;
       if (error) console.error("viewer profile fetch failed", error);
-      const row = data as { username: string | null; avatar_url: string | null; skin_type: string | null } | null;
+      const row = data as { username: string | null; avatar_url: string | null; skin_type: string | null; is_makeup_pro?: boolean | null } | null;
       setViewer({
         userId,
         username: row?.username ?? null,
         avatarUrl: row?.avatar_url ?? null,
         skinType: row?.skin_type ?? null,
+        isMakeupPro: !!row?.is_makeup_pro,
       });
       setLoaded(true);
     };
@@ -1095,6 +1098,8 @@ function ComposeSheet({
   const [linkInput, setLinkInput] = React.useState("");
   const [linkOwner, setLinkOwner] = React.useState<LinkOwner | null>(null);
   const [isTip, setIsTip] = React.useState(false);
+  // 2026-12-20: a makeup professional's own work on a client (A1); the chip shows only for them.
+  const [clientWork, setClientWork] = React.useState(false);
   // "In this order" (stage 3a): the routine's draft item ids in order, or null when the poster has not turned it on.
   const [routineOrderRaw, setRoutineOrder] = React.useState<string[] | null>(null);
   // Stage 3b: what an own post is connected to (a look page, a tip page or an own tip post), and how.
@@ -1165,6 +1170,7 @@ function ComposeSheet({
     setLinkInput("");
     setLinkOwner(null);
     setIsTip(false);
+    setClientWork(false);
     setConnection(initialConnection?.connection ?? null);
     setLookIntent(initialConnection?.intent ?? "tried");
     setTriedResult(null);
@@ -1624,6 +1630,10 @@ function ComposeSheet({
   const ratingsOptional = postLinkOwner === "other" || guessing;
   const tipOffered = showTipChip({ linkOwner: postLinkOwner, productCount: lookItems.length, title: lookTitle, caption: text });
   const tipOn = tipOffered && isTip;
+  // Only a makeup professional sees it, only on their own post with makeup in it; nobody else gets an extra choice.
+  const clientWorkOffered = !!viewer?.isMakeupPro && postLinkOwner !== "other" && orderedLookItems.some((item) =>
+    productDepartment({ category: item.product?.category ?? null, subcategory: item.product?.subcategory ?? null, slot: item.slot, typed: !item.product }) === "Makeup");
+  const clientWorkOn = clientWorkOffered && clientWork;
   // Someone else's link joins its page automatically, so a manual connection only counts on an own post.
   const activeConnection = postLinkOwner === "other" ? null : connection;
   const connectedTip = !!activeConnection && activeConnection.type !== "new-look" && connectionIsTip(activeConnection);
@@ -1663,6 +1673,7 @@ function ComposeSheet({
     title: lookTitle,
     caption: text,
     isTip: tipOn,
+    clientWork: clientWorkOn,
     hasSimilar: similarClean.some((item) => item.similarTo !== null),
     hasRoutine: routineOrder !== null,
     connection: !activeConnection ? null : connectedTip ? { kind: "tip" } : { kind: "look", intent: lookIntent },
@@ -1926,6 +1937,16 @@ function ComposeSheet({
             style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 14px", marginBottom: 18, borderRadius: 999, border: `1px ${isTip ? "solid" : "dashed"} ${isTip ? ESPRESSO : BORDER}`, background: isTip ? ESPRESSO : "#fff", color: isTip ? WARM_WHITE : ESPRESSO, fontSize: 13, fontWeight: 500, fontFamily: SANS, cursor: "pointer" }}
           >
             This is a tip
+          </button>
+        )}
+        {clientWorkOffered && (
+          <button
+            type="button"
+            aria-pressed={clientWork}
+            onClick={() => setClientWork((on) => !on)}
+            style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 14px", marginBottom: 18, marginLeft: tipOffered ? 8 : 0, borderRadius: 999, border: `1px ${clientWork ? "solid" : "dashed"} ${clientWork ? ESPRESSO : BORDER}`, background: clientWork ? ESPRESSO : "#fff", color: clientWork ? WARM_WHITE : ESPRESSO, fontSize: 13, fontWeight: 500, fontFamily: SANS, cursor: "pointer" }}
+          >
+            This is my work on a client
           </button>
         )}
         {postLinkOwner !== "other" && (

@@ -63,7 +63,7 @@ describe("classifyPost", () => {
     for (const verdict of [null, "Just got it", "Repurchased", "Wouldn't repurchase"]) {
       expect(classifyPost(post({ products: [{ ...cat("Skincare"), verdict }] }))).toBe("C1");
     }
-    expect([...POST_KINDS].sort()).toEqual(["A2", "B1", "B3", "C1", "C2", "C3", "C4", "C5", "C5T", "D1", "D2", "quote"]);
+    expect([...POST_KINDS].sort()).toEqual(["A1", "A2", "B1", "B3", "C1", "C2", "C3", "C4", "C5", "C5T", "D1", "D2", "quote"]);
   });
 });
 
@@ -125,5 +125,15 @@ describe("classifyPost stage 3b connections", () => {
   });
   it("ignores a null connection", () => {
     expect(classifyPost(post({ connection: null, products: [cat("Lip")] }))).toBe("B1");
+  });
+});
+
+describe("A1: a makeup artist's client work", () => {
+  it("is A1 only when marked and with makeup; otherwise the usual kind", () => {
+    const blush = { category: "Lip" } as ClassifyProduct;
+    expect(classifyPost(post({ clientWork: true, products: [blush] }))).toBe("A1");
+    expect(classifyPost(post({ clientWork: true, products: [] }))).not.toBe("A1");
+    expect(classifyPost(post({ clientWork: false, products: [blush] }))).toBe("B1");
+    expect(classifyPost(post({ clientWork: true, linkOwner: "other", products: [blush] }))).toBe("quote");
   });
 });

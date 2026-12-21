@@ -842,7 +842,7 @@ export default function LookTeaCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [photos.join("|"), post.link_url, post.link_platform, post.link_owner, linkStatus, post.link_cover_path, post.link_author, post.link_title]);
   const hasTile = layout.slides.some((slide) => slide.type === "tile");
-  const productsHeading = layout.productsHeading ?? (post.kind === "A2" ? "Guessed" : null);
+  const productsHeading = layout.productsHeading ?? (post.kind === "A2" ? "Guessed" : post.kind === "A1" ? "Used in this look" : null);
   const trendLine = useTrendLine(post.id, post.kind, post.connection);
   // Someone else's tip shared (C5 shared): "Shared by @me" and "from @creator" in the header (design mock).
   const sharedTip = post.kind === "quote" && post.connection?.to === "tip";
@@ -966,6 +966,8 @@ export default function LookTeaCard({
                 </span>
               )}
             </div>
+            {/* A1: the artist's own work on a client (official side), not the poster's own face. */}
+            {post.kind === "A1" && <div style={{ marginTop: 1, color: CRIMSON, fontSize: 12 }}>Makeup artist · their work</div>}
             {sharedTip && sharedFrom && <div style={{ marginTop: 1, color: CRIMSON, fontSize: 12, overflowWrap: "anywhere" }}>from @{sharedFrom}</div>}
             {full && plainLine && (
               <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>{plainLine}</div>

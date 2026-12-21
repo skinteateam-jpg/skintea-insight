@@ -3,7 +3,7 @@
 // POST_KINDS (and the database CHECK) and a rule to RULES, in the order it should win.
 import { departmentOf, departmentOfTyped, type Department } from "./productDepartments";
 
-export const POST_KINDS = ["quote", "A2", "B1", "B3", "C1", "C2", "C3", "C4", "C5", "C5T", "D1", "D2"] as const;
+export const POST_KINDS = ["quote", "A1", "A2", "B1", "B3", "C1", "C2", "C3", "C4", "C5", "C5T", "D1", "D2"] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 export type LinkOwner = "mine" | "other";
 
@@ -34,7 +34,14 @@ export type ClassifyInput = {
    * a look page makes it a recreation (B3) or, when the poster is guessing the products, A2.
    */
   connection?: { kind: "look"; intent: "tried" | "guess" } | { kind: "tip" } | null;
+  /** 2026-12-20: a makeup professional (profile setting) marked the post "This is my work on a client". */
+  clientWork?: boolean;
 };
+
+/** Breakdowns of a look: someone else's link with the list (quote) or a makeup artist's own client work (A1). */
+export function isBreakdownKind(kind: string | null | undefined): boolean {
+  return kind === "quote" || kind === "A1";
+}
 
 export function endsWithQuestion(text: string | null | undefined): boolean {
   return /[?？]$/.test((text ?? "").trim());
@@ -49,6 +56,8 @@ type Facts = ClassifyInput & { departments: Department[]; asksQuestion: boolean 
 /** First matching rule wins. */
 const RULES: readonly (readonly [PostKind, (facts: Facts) => boolean])[] = [
   ["quote", (f) => f.linkOwner === "other"],
+  // A1: a makeup artist's own work on a client (the face is the client's), only with makeup in it.
+  ["A1", (f) => !!f.clientWork && f.departments.includes("Makeup")],
   ["C5T", (f) => f.connection?.kind === "tip"],
   ["A2", (f) => f.connection?.kind === "look" && f.connection.intent === "guess"],
   ["B3", (f) => f.connection?.kind === "look" && f.connection.intent === "tried"],

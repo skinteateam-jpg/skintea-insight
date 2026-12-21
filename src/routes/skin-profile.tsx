@@ -431,6 +431,7 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
                 )}
               </div>
               {userId && profile && !profile.username && <UsernameSetter userId={userId} />}
+              {userId && <MakeupProToggle userId={userId} />}
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, flexShrink: 0 }}>
             <button
@@ -514,6 +515,36 @@ function UsernameSetter({ userId }: { userId: string }) {
       {state === "invalid" && <div style={{ fontSize: 11, color: "#A8001C", marginTop: 4 }}>3 to 20 characters: lowercase letters, numbers and underscores.</div>}
       {state === "taken" && <div style={{ fontSize: 11, color: "#A8001C", marginTop: 4 }}>That username is taken.</div>}
       {state === "error" && <div style={{ fontSize: 11, color: "#A8001C", marginTop: 4 }}>Couldn't save. Try again.</div>}
+    </div>
+  );
+}
+
+// 2026-12-20: asked once here, never in the post form. Only people who turn it on see "This is my work on a client"
+// when they post their own makeup; Skintea then files that post as A1 (the artist's work on a client).
+function MakeupProToggle({ userId }: { userId: string }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void (supabase as any).from("profiles").select("is_makeup_pro").eq("user_id", userId).maybeSingle()
+      .then((res: any) => { if (alive) setOn(res.error ? null : !!res.data?.is_makeup_pro); });
+    return () => { alive = false; };
+  }, [userId]);
+  if (on === null) return null;
+  async function toggle() {
+    const next = !on;
+    setOn(next);
+    setError(false);
+    const res = await (supabase as any).from("profiles").update({ is_makeup_pro: next }).eq("user_id", userId);
+    if (res.error) { setOn(!next); setError(true); }
+  }
+  return (
+    <div style={{ marginTop: 8 }}>
+      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 44, fontSize: 13, color: C.textMid, cursor: "pointer" }}>
+        <input type="checkbox" checked={on} onChange={() => void toggle()} style={{ width: 18, height: 18, accentColor: "#A8001C" }} />
+        I do makeup professionally
+      </label>
+      {error && <div style={{ fontSize: 11, color: "#A8001C" }}>Couldn't save. Try again.</div>}
     </div>
   );
 }

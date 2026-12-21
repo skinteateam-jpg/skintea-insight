@@ -34,7 +34,8 @@ export function personSlug(name: string): string | null {
 /** A person name a member may add: 2 to 80 characters with at least two letters or digits. */
 export function canCreatePersonName(name: string): boolean {
   const clean = name.replace(/\s+/g, " ").trim();
-  return clean.length >= 2 && clean.length <= 80 && personNameKey(clean).length >= 2;
+  const count = Array.from(clean).length;
+  return count >= 2 && count <= 80 && personNameKey(clean).length >= 2;
 }
 
 /** "Sabrina" from "Sabrina Carpenter", for "See all of Sabrina's looks". */

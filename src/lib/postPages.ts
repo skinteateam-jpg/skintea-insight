@@ -30,7 +30,9 @@ export function pageNameKey(name: string): string {
 /** A name a member may create a page with: 2 to 120 characters and at least one letter or digit. */
 export function canCreatePageName(name: string): boolean {
   const clean = cleanPageName(name);
-  return clean.length >= 2 && clean.length <= 120 && pageNameKey(clean) !== "";
+  // Whole characters, as the database counts them: an emoji is one, not two.
+  const count = Array.from(clean).length;
+  return count >= 2 && count <= 120 && pageNameKey(clean) !== "";
 }
 
 /** The page someone else's link joins automatically, by link: makeup → a look page; no products → a tip page. */

@@ -123,3 +123,12 @@ describe("cutting a page name", () => {
     expect(cutWhole("short ", 120)).toBe("short ");
   });
 });
+
+describe("a cut page name is still a valid page name", () => {
+  it("accepts 119 letters plus one emoji (120 whole characters)", async () => {
+    const { cutWhole } = await import("@/lib/lookPage");
+    const { canCreatePageName } = await import("@/lib/postPages");
+    for (const n of [118, 119, 120]) expect(canCreatePageName(cutWhole("a".repeat(n) + "😀tail", 120))).toBe(true);
+    expect(canCreatePageName("a".repeat(121))).toBe(false);
+  });
+});

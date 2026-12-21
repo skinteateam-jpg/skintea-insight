@@ -1127,6 +1127,13 @@ function ComposeSheet({
   const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [lookTitle, setLookTitle] = React.useState("");
   const [lookItems, setLookItems] = React.useState<LookItem[]>([]);
+  // "Reached the rating step" = the form holds a product to rate, whichever way it got there (Add products, or a
+  // product page's "Review this", which rates on the main form).
+  React.useEffect(() => {
+    if (!open || ratedLogged.current || lookItems.length === 0 || !formSession.current) return;
+    ratedLogged.current = true;
+    logFormStep(formSession.current, "rate");
+  }, [open, lookItems.length]);
   const [selectedLookItemId, setSelectedLookItemId] = React.useState<string | null>(null);
   // Which of the look's photos the composer is showing; number pins are placed on this one.
   const [activeLookPhoto, setActiveLookPhoto] = React.useState(0);
@@ -1171,8 +1178,10 @@ function ComposeSheet({
     if (!postingRef.current) discardUploadedPhotos();
     if (!open) return;
     formSession.current = crypto.randomUUID();
-    ratedLogged.current = false;
+    ratedLogged.current = !!initialProduct;
     logFormStep(formSession.current, "open");
+    // "Review this" opens with its product already there to rate: that is reaching the rating step.
+    if (initialProduct) logFormStep(formSession.current, "rate");
     releasePhotoPreviews();
     setStage("look-tea");
     setText("");
@@ -2029,7 +2038,7 @@ function ComposeSheet({
         items={lookItems}
         onToggle={toggleLookPick}
         onRemove={removeLookItem}
-        onNext={() => { setLookAddStart(null); setStage("look-rate"); if (!ratedLogged.current) { ratedLogged.current = true; logFormStep(formSession.current, "rate"); } }}
+        onNext={() => { setLookAddStart(null); setStage("look-rate"); }}
         startSlot={lookAddStart}
       />
     </div>

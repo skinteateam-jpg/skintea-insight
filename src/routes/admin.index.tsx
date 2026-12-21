@@ -147,7 +147,9 @@ function FormFunnel() {
           <div>Reached the rating step: {counts.rated} (then posted: {counts.ratedPosted})</div>
           <div>Posted: {counts.posted}</div>
           <div style={{ color: MUTED, fontSize: 13, marginTop: 6 }}>
-            {summary?.quitAtRating === null || !summary ? "Shares appear after 20 openings." : `Left at the rating step: ${summary.quitAtRating}%`}
+            {!summary || summary.postedShare === null
+              ? "Shares appear after 20 openings."
+              : `Posted: ${summary.postedShare}% of openings${summary.quitAtRating === null ? " · nobody reached the rating step yet" : ` · Left at the rating step: ${summary.quitAtRating}%`}`}
           </div>
         </div>
       )}

@@ -11,7 +11,7 @@ describe("tea grid", () => {
     expect(chipOf("C5", [])).toBeNull();
     expect(chipOf("C1", [{ productId: "a", category: "Fragrance" }])).toBeNull();
   });
-  it("labels: Question always, others only without a picture", () => {
+  it("labels: only Question, with or without a picture", () => {
     expect(tileLabel("D1", true)).toBe("Question");
     expect(tileLabel("D1", false)).toBe("Question");
     for (const kind of ["D2", "C4", "C5", "C5T", "C1", "C3", "B1", "A2", "quote", null]) expect(tileLabel(kind, false, "tip")).toBeNull();

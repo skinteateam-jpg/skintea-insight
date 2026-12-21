@@ -1907,6 +1907,8 @@ function ComposeSheet({
                 ))}
               </div>
             )}
+          </div>
+        )}
 
         <textarea
           value={text}
@@ -1947,9 +1949,6 @@ function ComposeSheet({
           hasPhotos={photos.length > 0}
           ratingsOptional={ratingsOptional}
         />
-
-          </div>
-        )}
 
         <LookHashtagField hashtags={hashtags} setHashtags={setHashtags} />
       </div>

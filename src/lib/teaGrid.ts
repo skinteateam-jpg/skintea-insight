@@ -2,7 +2,7 @@
 // Chips are Makeup / Skincare / Spill. Makeup or Skincare comes from the products in the post (any Makeup product makes it
 // Makeup, as a mixed post is a look); Spill is the conversation posts (question and spill). A post with neither products
 // nor a conversation kind (a tip with no products, say) only shows with no chip selected.
-// A post without a picture is a text tile with one of five labels; a picture tile has no label, except Question.
+// A post without a picture is a text tile; the only label is Question (2026-12-20).
 import { departmentOf, departmentOfTyped } from "./productDepartments";
 
 export const GRID_CHIPS = ["Makeup", "Skincare", "Spill"] as const;
@@ -21,9 +21,7 @@ export function chipOf(kind: string | null | undefined, items: readonly GridItem
   return null;
 }
 
-/** The label a tile shows: always Question on a question; otherwise only on a tile without a picture, and only when
- *  one of the five fits. Someone else's link (quote) is a Tip when it joined a tip page, nothing when it joined a look
- *  page, a Review when it has no page (a review link). Looks (B1, B3, A2) carry no label: none of the five fits. */
+/** The label a tile shows: Question on a question (with or without a picture), nothing on any other post. */
 export function tileLabel(kind: string | null | undefined, _hasPicture?: boolean, _pageKind?: string | null): TileLabel | null {
   return kind === "D1" ? "Question" : null;
 }

@@ -1259,6 +1259,7 @@ function ComposeSheet({
     let pageId: string | null = null;
     let triedPostId: string | null = null;
     let attachSourceTo: string | null = null;
+    let attachPerson: { id: string; occasion: string | null } | null = null;
     try {
       const findOrCreatePerson = async (typed: string): Promise<{ id: string; name: string } | null> => {
         const clean = typed.replace(/\s+/g, " ").trim();
@@ -1323,7 +1324,12 @@ function ComposeSheet({
             else {
               const byName = await (supabase as any).from("post_pages").select("id").eq("kind", "look").is("source_url", null).eq("name_key", pageNameKey(name)).maybeSingle();
               if (byName.error) throw byName.error;
-              if (byName.data?.id) { pageId = byName.data.id as string; attachSourceTo = pageId; }
+              if (byName.data?.id) {
+                pageId = byName.data.id as string;
+                attachSourceTo = pageId;
+                // The page also takes whose look and when / where, if it has no person yet (stage 9, #28).
+                attachPerson = person ? { id: person.id, occasion: lookOccasion.trim() || null } : null;
+              }
               else pageId = await findOrCreate("look", name, link.url, person?.id ?? null, lookOccasion);
             }
           }
@@ -1428,7 +1434,9 @@ function ComposeSheet({
 
     // Stage 9: the name-made page this link joined takes it as its original (only while it has none).
     if (attachSourceTo) {
-      const attached = await (supabase as any).rpc("attach_page_source", { p_page_id: attachSourceTo, p_post_id: insertedPost.id });
+      const attached = await (supabase as any).rpc("attach_page_source", {
+        p_page_id: attachSourceTo, p_post_id: insertedPost.id, p_person_id: attachPerson?.id ?? null, p_occasion: attachPerson?.occasion ?? null,
+      });
       if (attached.error || attached.data !== true) {
         console.error("attach page source failed", attached.error);
         toast("Posted. The look page couldn't take this link, so it stays on your post.");

@@ -139,7 +139,7 @@ function PublicProfilePage() {
     (async () => {
       setGridState("loading");
       const { data, error } = await (supabase as any).from("product_posts")
-        .select("id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform")
+        .select("id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, page:post_pages!product_posts_page_id_fkey(kind)")
         // Only posts published under a name: a post stored without a username stays unattributed (no author on the Tea page),
         // so it is never listed here and its products never count toward "Knows about".
         .eq("user_id", uid).not("username", "is", null).is("hidden_at", null).order("created_at", { ascending: false }).limit(200);
@@ -149,6 +149,7 @@ function PublicProfilePage() {
       setGridPosts(rows.map((row) => ({
         id: row.id, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
         linkCoverPath: row.link_cover_path ?? null, linkStatus: row.link_status ?? null, linkPlatform: row.link_platform ?? null,
+        pageKind: (Array.isArray(row.page) ? row.page[0] : row.page)?.kind ?? null,
       })));
       setGridState("ready");
       if (rows.length) {

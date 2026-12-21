@@ -141,6 +141,8 @@ export type ProductPost = {
   linkStatus: string | null;
   /** product_posts.kind (classifyPost) and the stage 3b connection line, or null. */
   kind: string | null;
+  /** The kind of page the post joined (look / tip), for the grid label of someone else's link. */
+  pageKind: string | null;
   connection: ConnectionLine | null;
   /** The author's own skin type, read from their profile at post time. null when unknown. */
   skinType: string | null;
@@ -163,7 +165,7 @@ export type ProductPost = {
 };
 
 export const PRODUCT_POST_COLS =
-  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, link_owner, link_author, link_title, link_cover_path, link_status, kind, page_id, tried_post_id, tried_result, hidden_at, page:post_pages!product_posts_page_id_fkey(id, kind, name), tried:tried_post_id(id, title), products(id, name, brand, image_url)";
+  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, link_owner, link_author, link_title, link_cover_path, link_status, kind, page_id, tried_post_id, tried_result, hidden_at, page:post_pages!product_posts_page_id_fkey(id, kind, name), tried:tried_post_id(id, title, username), products(id, name, brand, image_url)";
 
 export function mapProductPost(row: any): ProductPost {
   const p = row?.products ?? null;
@@ -184,6 +186,7 @@ export function mapProductPost(row: any): ProductPost {
     linkCoverPath: row.link_cover_path ?? null,
     linkStatus: row.link_status ?? null,
     kind: row.kind ?? null,
+    pageKind: ((Array.isArray(row.page) ? row.page[0] : row.page) ?? null)?.kind ?? null,
     connection: connectionLine({
       kind: row.kind ?? null,
       page: (Array.isArray(row.page) ? row.page[0] : row.page) ?? null,
@@ -284,26 +287,32 @@ function useViewerProfile(): { viewer: ViewerProfile | null; loaded: boolean; se
   return { viewer, loaded, setViewerSkinType };
 }
 
+const TEA_PAGE_SIZE = 60;
+
 function useProductPosts() {
   const [posts, setPosts] = React.useState<ProductPost[]>([]);
   const [itemsByPost, setItemsByPost] = React.useState<Map<string, LookTeaItem[]>>(new Map());
   const [loading, setLoading] = React.useState(true);
   const [failed, setFailed] = React.useState(false);
+  // Stage 2026-12-20: the Tea page keeps loading older posts as the viewer scrolls (it read only the newest 100).
+  const [hasMore, setHasMore] = React.useState(false);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [moreFailed, setMoreFailed] = React.useState(false);
+  const busy = React.useRef(false);
+  const generation = React.useRef(0);
 
-  const load = React.useCallback(async () => {
-    const { data, error } = await (supabase as any)
+  const fetchPage = React.useCallback(async (before: { createdAt: string; id: string } | null) => {
+    let query = (supabase as any)
       .from("product_posts")
       .select(PRODUCT_POST_COLS)
       .is("hidden_at", null)
       .order("created_at", { ascending: false })
-      .limit(100);
-    if (error) {
-      console.error("product_posts fetch failed", error);
-      setFailed(true);
-      setLoading(false);
-      return;
-    }
-
+      .order("id", { ascending: false })
+      .limit(TEA_PAGE_SIZE);
+    // Strictly older than the last post shown (ties on the same moment broken by id), so nothing repeats or is skipped.
+    if (before) query = query.or(`created_at.lt."${before.createdAt}",and(created_at.eq."${before.createdAt}",id.lt.${before.id})`);
+    const { data, error } = await query;
+    if (error) return { error };
     const mappedPosts = ((data ?? []) as any[]).map(mapProductPost);
     const ids = mappedPosts.map((post) => post.id);
     const grouped = new Map<string, LookTeaItem[]>();
@@ -325,14 +334,63 @@ function useProductPosts() {
         }
       }
     }
-    setPosts(mappedPosts);
-    setItemsByPost(grouped);
-    setFailed(false);
-    setLoading(false);
+    return { posts: mappedPosts, grouped, full: mappedPosts.length === TEA_PAGE_SIZE };
   }, []);
 
+  const load = React.useCallback(async () => {
+    const gen = ++generation.current;
+    const res = await fetchPage(null);
+    if (gen !== generation.current) return;
+    if ("error" in res) {
+      console.error("product_posts fetch failed", res.error);
+      setFailed(true);
+      setLoading(false);
+      return;
+    }
+    setPosts(res.posts);
+    setItemsByPost(res.grouped);
+    setHasMore(res.full);
+    setMoreFailed(false);
+    setFailed(false);
+    setLoading(false);
+  }, [fetchPage]);
+
+  const loadMore = React.useCallback(async () => {
+    if (busy.current || !hasMore) return;
+    const last = posts[posts.length - 1];
+    if (!last) return;
+    busy.current = true;
+    setLoadingMore(true);
+    const gen = generation.current;
+    const res = await fetchPage({ createdAt: last.createdAt, id: last.id });
+    busy.current = false;
+    setLoadingMore(false);
+    if (gen !== generation.current) return;
+    if ("error" in res) { console.error("more product_posts failed", res.error); setMoreFailed(true); return; }
+    setMoreFailed(false);
+    setPosts((now) => {
+      const seen = new Set(now.map((post) => post.id));
+      return [...now, ...res.posts.filter((post) => !seen.has(post.id))];
+    });
+    setItemsByPost((now) => new Map([...now, ...res.grouped]));
+    setHasMore(res.full);
+  }, [fetchPage, hasMore, posts]);
+
   React.useEffect(() => { void load(); }, [load]);
-  return { posts, itemsByPost, loading, failed, reload: load, setPosts };
+  return { posts, itemsByPost, loading, failed, reload: load, setPosts, hasMore, loadingMore, moreFailed, loadMore };
+}
+
+/** Calls `onVisible` when the element scrolls near the screen (the Tea page's "load older posts"). */
+function LoadMoreSentinel({ onVisible, active }: { onVisible: () => void; active: boolean }) {
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || !active || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) onVisible(); }, { rootMargin: "600px 0px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onVisible, active]);
+  return <div ref={ref} aria-hidden="true" style={{ height: 1 }} />;
 }
 
 /* ---------- Page ---------- */
@@ -359,7 +417,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
     return () => { alive = false; };
   }, []);
   const searchedPeople = search.trim() ? peopleForSearch(search, searchPeople) : [];
-  const { posts, itemsByPost, loading, failed, reload, setPosts } = useProductPosts();
+  const { posts, itemsByPost, loading, failed, reload, setPosts, hasMore, loadingMore, moreFailed, loadMore } = useProductPosts();
   const { viewer, loaded: viewerLoaded, setViewerSkinType } = useViewerProfile();
   // Stage 3b: "I tried this" / "Guess the products" on a look or tip page opens the sheet already linked.
   const [composeConnection, setComposeConnection] = React.useState<{ connection: DraftConnection; intent: LookIntent } | null>(null);
@@ -623,7 +681,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             </div>
           ) : !hasFeed ? (
             <div style={{ background: "#fff", border: CARD_BORDER, borderRadius: 12, padding: 24, textAlign: "center", fontSize: 13, color: CAPTION }}>
-              {posts.length === 0 ? "No product talk yet. Be the first to post." : "No posts match."}
+              {posts.length === 0 ? "No product talk yet. Be the first to post." : hasMore ? "Looking through older posts…" : "No posts match."}
             </div>
           ) : null}
           {hasFeed && (
@@ -632,8 +690,18 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
               posts={filtered.map((post) => ({
                 id: post.id, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photoUrls,
                 linkCoverPath: post.linkCoverPath, linkStatus: post.linkStatus, linkPlatform: post.linkPlatform,
+                pageKind: post.pageKind,
               }))}
             />
+          )}
+          {/* Older posts load as the viewer nears the end; with a chip or a search on, it keeps going until matches show. */}
+          {!loading && !failed && hasMore && <LoadMoreSentinel onVisible={() => void loadMore()} active={!loadingMore && !moreFailed} />}
+          {loadingMore && <p style={{ textAlign: "center", fontSize: 13, color: CAPTION, margin: "12px 0" }}>Loading more…</p>}
+          {moreFailed && (
+            <button type="button" onClick={() => void loadMore()}
+              style={{ display: "block", margin: "12px auto", minHeight: 44, padding: "0 16px", border: CARD_BORDER, borderRadius: 999, background: "#fff", color: ESPRESSO, fontSize: 13, cursor: "pointer" }}>
+              Couldn't load more. Try again
+            </button>
           )}
         </section>
       </div>
@@ -1807,6 +1875,39 @@ function ComposeSheet({
           style={{ ...LOOK_INPUT, marginBottom: 12 }}
         />
 
+        {askLookDetails && (
+          <div style={{ marginBottom: 12 }}>
+            <label htmlFor="look-person" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>Whose look?</label>
+            <input id="look-person" list="look-person-list" value={lookPerson} maxLength={80} onChange={(e) => setLookPerson(e.target.value)}
+              placeholder="Sabrina Carpenter" autoComplete="off" style={{ ...LOOK_INPUT, marginBottom: 10 }} />
+            <datalist id="look-person-list">
+              {/* Only people who already have a look: a name left by a post that failed never shows up. */}
+              {people.filter((person) => person.looks > 0).slice(0, 500).map((person) => <option key={person.id} value={person.name} />)}
+            </datalist>
+            {/* When / where belongs to a person's look, so it opens once a name is typed (never dropped silently). */}
+            {lookPerson.trim() && (
+              <>
+                <label htmlFor="look-occasion" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>When / where</label>
+                <input id="look-occasion" value={lookOccasion} maxLength={80} onChange={(e) => setLookOccasion(e.target.value)}
+                  placeholder="Coachella 2024" style={{ ...LOOK_INPUT, marginBottom: 6 }} />
+                <div style={{ fontSize: 13, color: CAPTION, marginBottom: 8, overflowWrap: "anywhere" }}>Page: {lookPageTitle(lookPerson, lookOccasion, lookTitle)}</div>
+              </>
+            )}
+            {!creditsOpen ? (
+              <button type="button" onClick={() => setCreditsOpen(true)}
+                style={{ minHeight: 44, padding: 0, border: "none", background: "transparent", color: CRIMSON, fontSize: 13, fontFamily: SANS, cursor: "pointer" }}>
+                + Add credits from the caption
+              </button>
+            ) : (
+              <div role="group" aria-label="Credits" style={{ marginTop: 4 }}>
+                {CREDIT_ROLES.map((role) => (
+                  <input key={role.key} aria-label={role.label} value={credits[role.key]} maxLength={80}
+                    onChange={(e) => setCredits((now) => ({ ...now, [role.key]: e.target.value }))}
+                    placeholder={`${role.label} @name`} style={{ ...LOOK_INPUT, marginBottom: 8 }} />
+                ))}
+              </div>
+            )}
+
         <textarea
           value={text}
           maxLength={2200}
@@ -1847,38 +1948,6 @@ function ComposeSheet({
           ratingsOptional={ratingsOptional}
         />
 
-        {askLookDetails && (
-          <div style={{ marginTop: 14 }}>
-            <label htmlFor="look-person" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>Whose look?</label>
-            <input id="look-person" list="look-person-list" value={lookPerson} maxLength={80} onChange={(e) => setLookPerson(e.target.value)}
-              placeholder="Sabrina Carpenter" autoComplete="off" style={{ ...LOOK_INPUT, marginBottom: 10 }} />
-            <datalist id="look-person-list">
-              {/* Only people who already have a look: a name left by a post that failed never shows up. */}
-              {people.filter((person) => person.looks > 0).slice(0, 500).map((person) => <option key={person.id} value={person.name} />)}
-            </datalist>
-            {/* When / where belongs to a person's look, so it opens once a name is typed (never dropped silently). */}
-            {lookPerson.trim() && (
-              <>
-                <label htmlFor="look-occasion" style={{ display: "block", fontSize: 15, fontWeight: 600, color: ESPRESSO, marginBottom: 6 }}>When / where</label>
-                <input id="look-occasion" value={lookOccasion} maxLength={80} onChange={(e) => setLookOccasion(e.target.value)}
-                  placeholder="Coachella 2024" style={{ ...LOOK_INPUT, marginBottom: 6 }} />
-                <div style={{ fontSize: 13, color: CAPTION, marginBottom: 8, overflowWrap: "anywhere" }}>Page: {lookPageTitle(lookPerson, lookOccasion, lookTitle)}</div>
-              </>
-            )}
-            {!creditsOpen ? (
-              <button type="button" onClick={() => setCreditsOpen(true)}
-                style={{ minHeight: 44, padding: 0, border: "none", background: "transparent", color: CRIMSON, fontSize: 13, fontFamily: SANS, cursor: "pointer" }}>
-                + Add credits from the caption
-              </button>
-            ) : (
-              <div role="group" aria-label="Credits" style={{ marginTop: 4 }}>
-                {CREDIT_ROLES.map((role) => (
-                  <input key={role.key} aria-label={role.label} value={credits[role.key]} maxLength={80}
-                    onChange={(e) => setCredits((now) => ({ ...now, [role.key]: e.target.value }))}
-                    placeholder={`${role.label} @name`} style={{ ...LOOK_INPUT, marginBottom: 8 }} />
-                ))}
-              </div>
-            )}
           </div>
         )}
 

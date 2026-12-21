@@ -657,13 +657,14 @@ function TeaTab({ userId, posts, topPicks, loadingPosts, loadingTopPicks, topPic
     setGridState("loading");
     void (async () => {
       const { data, error } = await (supabase as any).from("product_posts")
-        .select("id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, hidden_at")
+        .select("id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, page:post_pages!product_posts_page_id_fkey(kind), hidden_at")
         .eq("user_id", userId).order("created_at", { ascending: false }).limit(200);
       if (!alive) return;
       if (error) { setGridState("failed"); return; }
       setGridPosts(((data ?? []) as any[]).map((row) => ({
         id: row.id, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
         linkCoverPath: row.link_cover_path ?? null, linkStatus: row.link_status ?? null, linkPlatform: row.link_platform ?? null,
+        pageKind: (Array.isArray(row.page) ? row.page[0] : row.page)?.kind ?? null,
         hidden: !!row.hidden_at,
       })));
       setGridState("ready");

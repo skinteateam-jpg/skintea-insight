@@ -5,6 +5,8 @@ import LookTextTile from "@/components/LookTextTile";
  * that wrote it and the page rendered `helped` / `saved` counters that nothing measured. Both are
  * gone: the row comes from the table, and the card is the same TalkPostCard the feed renders. */
 import * as React from "react";
+import { postShare } from "@/lib/shareData";
+import { shareMeta } from "@/lib/shareMeta";
 import { createFileRoute, useParams, useNavigate, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,6 +30,9 @@ import ReportPost from "@/components/ReportPost";
 import { TriedCountsRow } from "@/components/PostPageView";
 
 export const Route = createFileRoute("/tea-products/$postId")({
+  // Share card (2026-12-20): title, a line and the picture, in the HTML for Instagram, LINE and iMessage.
+  loader: ({ params }) => postShare(params.postId),
+  head: ({ loaderData }) => ({ meta: shareMeta(loaderData ?? { title: "Tea" }) }),
   component: PostDetailPage,
 });
 
@@ -137,6 +142,7 @@ function PostDetailPage() {
       setOtherTakes(rows.slice(0, 9).map((row) => ({
         id: row.id, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
         linkCoverPath: row.link_cover_path ?? null, linkStatus: row.link_status ?? null, linkPlatform: row.link_platform ?? null,
+        pageKind: "look",
       })));
     })();
     return () => { alive = false; };
@@ -260,7 +266,10 @@ function PostDetailPage() {
       error={voteError?.postId === post.id ? voteError.message : null}
     />
   );
-  const voteBlock = isLook ? (
+  // "Tried this look? Same for me / Not for me" is for a person's own look (B1, B3) only: not on questions, spills,
+  // tips, reviews, guesses or someone else's link, whose face is not the poster's (2026-12-20 audit).
+  const showVote = post.kind ? post.kind === "B1" || post.kind === "B3" : true;
+  const voteBlock = !showVote ? null : isLook ? (
     <>
       <div style={{ marginTop: 12, fontSize: 14, fontWeight: 600, color: ESPRESSO }}>Tried this look?</div>
       {agreementVote}

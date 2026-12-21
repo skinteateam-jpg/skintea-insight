@@ -52,13 +52,14 @@ const RULES: readonly (readonly [PostKind, (facts: Facts) => boolean])[] = [
   ["C5T", (f) => f.connection?.kind === "tip"],
   ["A2", (f) => f.connection?.kind === "look" && f.connection.intent === "guess"],
   ["B3", (f) => f.connection?.kind === "look" && f.connection.intent === "tried"],
+  // A tip stays a tip with products in it (C5: "商品は任意", 2026-12-20 audit).
+  ["C5", (f) => f.isTip && !endsWithQuestion(f.title)],
   ["C3", (f) => !!f.hasSimilar && f.departments.length >= 2],
   ["B1", (f) => f.departments.includes("Makeup")],
   ["C4", (f) => !!f.hasRoutine && f.departments.filter((d) => d === "Skincare").length >= 2],
   ["C1", (f) => f.departments.length === 1],
   ["C2", (f) => f.departments.length >= 2],
   ["D1", (f) => f.asksQuestion],
-  ["C5", (f) => f.isTip],
 ];
 
 /** Pure. */
@@ -71,7 +72,8 @@ export function classifyPost(input: ClassifyInput): PostKind {
   return RULES.find(([, matches]) => matches(facts))?.[0] ?? "D2";
 }
 
-/** "This is a tip" is offered only on an own post with no products that does not read as a question. Pure. */
-export function showTipChip(input: { linkOwner: LinkOwner | null; productCount: number; title: string; caption: string }): boolean {
-  return input.linkOwner !== "other" && input.productCount === 0 && !endsWithQuestion(input.title) && !endsWithQuestion(input.caption);
+/** "This is a tip" is offered on an own post whose title does not end with "?", with or without products
+ *  (design: only when it does not end with "?"; a tip's products are optional). Pure. */
+export function showTipChip(input: { linkOwner: LinkOwner | null; productCount?: number; title: string; caption?: string }): boolean {
+  return input.linkOwner !== "other" && !endsWithQuestion(input.title);
 }

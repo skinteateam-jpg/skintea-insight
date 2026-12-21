@@ -1543,7 +1543,9 @@ function SimilarSection({ productId }: { productId: string }) {
     let alive = true;
     setRows(null);
     void (async () => {
-      const mine = await supabase.from("product_post_items").select("post_id").eq("product_id", productId).limit(1000);
+      // Only visible posts count (stage 8): a hidden post never adds to "People say similar".
+      const mine = await (supabase as any).from("product_post_items").select("post_id, product_posts!inner(hidden_at)")
+        .eq("product_id", productId).is("product_posts.hidden_at", null).limit(1000);
       const postIds = [...new Set((mine.data ?? []).map((row: { post_id: string }) => row.post_id))];
       if (!postIds.length || mine.error) { if (alive) setRows([]); return; }
       const all = await (supabase as any).from("product_post_items").select("post_id, position, product_id, similar_to_position").in("post_id", postIds).limit(5000);

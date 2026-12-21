@@ -54,6 +54,8 @@ describe("classifyPost", () => {
     expect(classifyPost(post({ title: "Why? Because it works" }))).toBe("D2");
     expect(classifyPost(post({ title: "Does retinol purge?", isTip: true }))).toBe("D1");
     expect(classifyPost(post({ isTip: true }))).toBe("C5");
+    // A tip with products is still a tip (2026-12-20).
+    expect(classifyPost(post({ isTip: true, products: [{ category: "Blush" } as ClassifyProduct] }))).toBe("C5");
     expect(classifyPost(post())).toBe("D2");
   });
 
@@ -71,9 +73,9 @@ describe("This is a tip chip", () => {
     expect(showTipChip(base)).toBe(true);
     expect(showTipChip({ ...base, linkOwner: "mine" })).toBe(true);
     expect(showTipChip({ ...base, linkOwner: "other" })).toBe(false);
-    expect(showTipChip({ ...base, productCount: 1 })).toBe(false);
+    expect(showTipChip({ ...base, productCount: 1 })).toBe(true);
     expect(showTipChip({ ...base, title: "Thin to thick?" })).toBe(false);
-    expect(showTipChip({ ...base, caption: "Right? " })).toBe(false);
+    expect(showTipChip({ ...base, caption: "Right? " })).toBe(true);
   });
 });
 

@@ -116,7 +116,12 @@ export default function PostConnectPicker({
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 44, marginBottom: 10, padding: 0, border: "none", background: "transparent", color: ESPRESSO, fontSize: 14, fontWeight: 500, cursor: "pointer", fontFamily: SANS }}>
-        <Link2 size={16} aria-hidden="true" /> Link to a look or tip
+        <Link2 size={16} aria-hidden="true" />
+        <span style={{ textAlign: "left" }}>
+          Link to a look or tip
+          {/* A guess is reached here, so say so (2026-12-20 audit). */}
+          <span style={{ display: "block", fontSize: 12, fontWeight: 400, color: "#7a6a60" }}>Recreated a look, guessing its products, or tried a tip?</span>
+        </span>
       </button>
     );
   }

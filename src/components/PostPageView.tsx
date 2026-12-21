@@ -93,6 +93,7 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
                   posts={section.posts.map((post) => ({
                     id: post.id, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photo_urls,
                     linkCoverPath: post.link_cover_path, linkStatus: post.link_status, linkPlatform: post.link_platform,
+                    pageKind: page.kind,
                   }))}
                 />
               </section>

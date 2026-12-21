@@ -15,6 +15,7 @@ describe("post link", () => {
     ["instagram.com/p/Cabc123/", "https://instagram.com/p/Cabc123", "instagram"],
     ["https://www.tiktok.com/@someone/video/7300000000000000000?is_from_webapp=1&sender_device=pc", "https://www.tiktok.com/@someone/video/7300000000000000000", "tiktok"],
     ["https://vm.tiktok.com/ZMabcdef/", "https://vm.tiktok.com/ZMabcdef", "tiktok"],
+    ["https://vt.tiktok.com/ZSabcdef/", "https://vt.tiktok.com/ZSabcdef", "tiktok"],
     ["https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=tracking&t=42", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube"],
     ["https://m.youtube.com/watch?v=dQw4w9WgXcQ", "https://m.youtube.com/watch?v=dQw4w9WgXcQ", "youtube"],
     ["https://youtu.be/dQw4w9WgXcQ?si=abc", "https://youtu.be/dQw4w9WgXcQ", "youtube"],

@@ -18,7 +18,13 @@ describe("tea grid", () => {
     expect(tileLabel("C4", false)).toBe("Routine");
     expect(tileLabel("C5T", false)).toBe("Tip");
     expect(tileLabel("C1", false)).toBe("Review");
-    expect(tileLabel(null, false)).toBe("Review");
+    expect(tileLabel(null, false)).toBeNull();
+    expect(tileLabel("B1", false)).toBeNull();
+    expect(tileLabel("A2", false)).toBeNull();
+    expect(tileLabel("quote", false, "tip")).toBe("Tip");
+    expect(tileLabel("quote", false, "look")).toBeNull();
+    expect(tileLabel("quote", false, null)).toBe("Review");
+    expect(tileLabel("C3", false)).toBe("Review");
   });
   it("tile text and source", () => {
     expect(tileText("  Hi ", "body")).toBe("Hi");

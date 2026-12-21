@@ -55,22 +55,36 @@ export function connectionIsTip(connection: Connection | null): boolean {
 export type ConnectionLineInput = {
   kind: string | null;
   page: { id: string; kind: string; name: string } | null;
-  triedPost: { id: string; title: string | null } | null;
+  triedPost: { id: string; title: string | null; username?: string | null } | null;
   triedResult: string | null;
 };
-export type ConnectionLine = { label: string; to: "look" | "tip" | "post"; id: string };
+export type ConnectionLine = {
+  label: string; to: "look" | "tip" | "post"; id: string;
+  /** A tried tip on a tip page: the card names the tip's creator once it knows them ("Tried @x's tip · Worked"). */
+  triedResult?: string;
+};
+
+/** "Tried @creator's tip · Worked" (design 2026-12-13). Null when the creator is unknown. */
+export function triedTipLabel(creator: string | null | undefined, result: string | null | undefined): string | null {
+  const who = (creator ?? "").trim().replace(/^@/, "");
+  if (!who) return null;
+  const done = result && (TRIED_RESULTS as readonly string[]).includes(result) ? ` · ${result}` : "";
+  return `Tried @${who}'s tip${done}`;
+}
 
 /** The card's connection line (⑤), or null. Trends add a second line in a later stage. */
 export function connectionLine(input: ConnectionLineInput): ConnectionLine | null {
   const result = input.triedResult && (TRIED_RESULTS as readonly string[]).includes(input.triedResult) ? ` · ${input.triedResult}` : "";
   if (input.triedPost) {
+    const byCreator = triedTipLabel(input.triedPost.username, input.triedResult);
+    if (byCreator) return { label: byCreator, to: "post", id: input.triedPost.id };
     const name = input.triedPost.title?.trim() || "this tip";
     return { label: `Tried ${name}${result}`, to: "post", id: input.triedPost.id };
   }
   const page = input.page;
   if (!page) return null;
   const to = page.kind === "tip" ? "tip" : "look";
-  if (input.kind === "C5T") return { label: `Tried ${page.name}${result}`, to, id: page.id };
+  if (input.kind === "C5T") return { label: `Tried ${page.name}${result}`, to, id: page.id, triedResult: input.triedResult ?? "" };
   if (input.kind === "B3") return { label: `Recreating ${page.name}`, to, id: page.id };
   if (input.kind === "A2") return { label: `Guessing ${page.name}`, to, id: page.id };
   return { label: `More on ${page.name}`, to, id: page.id };

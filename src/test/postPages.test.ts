@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  autoPageKindForQuote, canCreatePageName, connectionThumbnail, existingPageLine, onlyGuesses, cleanPageName, connectionIsTip, connectionLine, countTriedResults, pageNameKey, pageSections,
+  autoPageKindForQuote, canCreatePageName, triedTipLabel, connectionThumbnail, existingPageLine, onlyGuesses, cleanPageName, connectionIsTip, connectionLine, countTriedResults, pageNameKey, pageSections,
 } from "@/lib/postPages";
 
 describe("page names", () => {
@@ -51,12 +51,15 @@ describe("connectionLine", () => {
     expect(connectionLine({ kind: "B3", page: look, triedPost: null, triedResult: null })).toEqual({ label: "Recreating Zendaya Met Gala 2026", to: "look", id: "g1" });
     expect(connectionLine({ kind: "A2", page: look, triedPost: null, triedResult: null })?.label).toBe("Guessing Zendaya Met Gala 2026");
     expect(connectionLine({ kind: "quote", page: look, triedPost: null, triedResult: null })?.label).toBe("More on Zendaya Met Gala 2026");
-    expect(connectionLine({ kind: "C5T", page: tip, triedPost: null, triedResult: "Worked" })).toEqual({ label: "Tried Blush placement tip · Worked", to: "tip", id: "g2" });
+    expect(connectionLine({ kind: "C5T", page: tip, triedPost: null, triedResult: "Worked" })).toEqual({ label: "Tried Blush placement tip · Worked", to: "tip", id: "g2", triedResult: "Worked" });
+    expect(triedTipLabel("@creator", "Worked")).toBe("Tried @creator's tip · Worked");
+    expect(triedTipLabel("", "Worked")).toBeNull();
   });
   it("points a tried own tip at the tip post", () => {
     expect(connectionLine({ kind: "C5T", page: null, triedPost: { id: "p9", title: "Liner trick" }, triedResult: "Kind of" }))
       .toEqual({ label: "Tried Liner trick · Kind of", to: "post", id: "p9" });
     expect(connectionLine({ kind: "C5T", page: null, triedPost: { id: "p9", title: null }, triedResult: null })?.label).toBe("Tried this tip");
+    expect(connectionLine({ kind: "C5T", page: null, triedPost: { id: "p9", title: "Liner trick", username: "mia" }, triedResult: "Worked" })?.label).toBe("Tried @mia's tip · Worked");
   });
   it("is null with no connection and ignores unknown results", () => {
     expect(connectionLine({ kind: "B1", page: null, triedPost: null, triedResult: null })).toBeNull();

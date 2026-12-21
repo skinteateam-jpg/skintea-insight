@@ -19,14 +19,18 @@ export function chipOf(kind: string | null | undefined, items: readonly GridItem
   return null;
 }
 
-/** The label a tile shows: always Question on a question; otherwise only on a tile without a picture. */
-export function tileLabel(kind: string | null | undefined, hasPicture: boolean): TileLabel | null {
+/** The label a tile shows: always Question on a question; otherwise only on a tile without a picture, and only when
+ *  one of the five fits. Someone else's link (quote) is a Tip when it joined a tip page, nothing when it joined a look
+ *  page, a Review when it has no page (a review link). Looks (B1, B3, A2) carry no label: none of the five fits. */
+export function tileLabel(kind: string | null | undefined, hasPicture: boolean, pageKind?: string | null): TileLabel | null {
   if (kind === "D1") return "Question";
   if (hasPicture) return null;
   if (kind === "D2") return "Spill";
   if (kind === "C4") return "Routine";
   if (kind === "C5" || kind === "C5T") return "Tip";
-  return "Review";
+  if (kind === "C1" || kind === "C2" || kind === "C3") return "Review";
+  if (kind === "quote") return pageKind === "tip" ? "Tip" : pageKind === "look" ? null : "Review";
+  return null;
 }
 
 /** The words on a text tile: the title, else the start of the post's own text. Never invented. */

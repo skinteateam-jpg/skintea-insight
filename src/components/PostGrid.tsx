@@ -17,6 +17,8 @@ export type GridPost = {
   linkCoverPath?: string | null;
   linkStatus?: string | null;
   linkPlatform?: string | null;
+  /** The kind of page the post joined (look / tip), for someone else's link's label. */
+  pageKind?: string | null;
   /** Stage 8: shown only on the author's own grid; Skintea hid it after a report. */
   hidden?: boolean;
 };
@@ -37,7 +39,7 @@ function LabelChip({ label, onPicture }: { label: string; onPicture: boolean }) 
 
 export function PostTile({ post }: { post: GridPost }) {
   const picture = gridPicture(post);
-  const label = tileLabel(post.kind, !!picture);
+  const label = tileLabel(post.kind, !!picture, post.pageKind);
   const text = tileText(post.title, post.body);
   const source = tileSource(post.linkPlatform);
   return (

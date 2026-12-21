@@ -1,4 +1,5 @@
 import LookTextTile from "@/components/LookTextTile";
+import { tileLabel } from "@/lib/teaGrid";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flame, Link2, MessageCircle, Share2, Tag } from "lucide-react";
@@ -21,7 +22,7 @@ import {
 import { captionFirstLine, groupItemsBySlot, orderBySlot } from "@/lib/lookSlots";
 import { reboughtPositions } from "@/lib/shelfFromPost";
 import { productBoxSections } from "@/lib/postRoutine";
-import { connectionThumbnail, type ConnectionLine } from "@/lib/postPages";
+import { connectionThumbnail, triedTipLabel, type ConnectionLine } from "@/lib/postPages";
 import { inheritedTrend } from "@/lib/trends";
 import { loadTrendData } from "@/lib/useTrendData";
 import { gridPicture } from "@/components/PostGrid";
@@ -595,7 +596,29 @@ function TrendRow({ trend }: { trend: TrendLine }) {
   );
 }
 
-function ConnectionRow({ line, postId }: { line: ConnectionLine; postId: string }) {
+/** Who made a tip page's tip: the original link's author (someone else's tip shared), else the first own tip's poster. */
+function useTipCreator(line: ConnectionLine): string | null {
+  const [creator, setCreator] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    setCreator(null);
+    if (line.to !== "tip" || line.triedResult === undefined) return;
+    void supabase.from("product_posts").select("kind, username, link_owner, link_author").eq("page_id", line.id).is("hidden_at", null)
+      .neq("kind", "C5T").order("created_at", { ascending: true }).limit(1)
+      .then(({ data, error }: { data: any; error: unknown }) => {
+        if (!alive || error || !data?.[0]) return;
+        const first = data[0];
+        setCreator(first.link_owner === "other" ? first.link_author ?? null : first.username ?? null);
+      });
+    return () => { alive = false; };
+  }, [line.to, line.id, line.triedResult]);
+  return creator;
+}
+
+function ConnectionRow({ line: given, postId }: { line: ConnectionLine; postId: string }) {
+  const creator = useTipCreator(given);
+  const byCreator = given.triedResult !== undefined ? triedTipLabel(creator, given.triedResult) : null;
+  const line = byCreator ? { ...given, label: byCreator } : given;
   const thumb = useConnectionThumb(line, postId);
   const style: React.CSSProperties = { display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 6, color: CAPTION, fontSize: 13, textDecoration: "none", overflow: "hidden" };
   const content = <>{thumb
@@ -821,6 +844,9 @@ export default function LookTeaCard({
   const hasTile = layout.slides.some((slide) => slide.type === "tile");
   const productsHeading = layout.productsHeading ?? (post.kind === "A2" ? "Guessed" : null);
   const trendLine = useTrendLine(post.id, post.kind, post.connection);
+  // Someone else's tip shared (C5 shared): "Shared by @me" and "from @creator" in the header (design mock).
+  const sharedTip = post.kind === "quote" && post.connection?.to === "tip";
+  const sharedFrom = (post.link_author ?? "").trim().replace(/^@/, "") || null;
   const videoSlide = layout.slides.find((slide) => slide.type === "video");
   const showCarousel = photos.length > 0 || !!videoSlide;
   const loved = clean(post.loved);
@@ -904,6 +930,7 @@ export default function LookTeaCard({
           })()}
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: 7 }}>
+              {sharedTip && handle && <span style={{ color: CAPTION, fontSize: 13 }}>Shared by</span>}
               {handle && (href ? (
                 <a
                   href={href}
@@ -939,6 +966,7 @@ export default function LookTeaCard({
                 </span>
               )}
             </div>
+            {sharedTip && sharedFrom && <div style={{ marginTop: 1, color: CRIMSON, fontSize: 12, overflowWrap: "anywhere" }}>from @{sharedFrom}</div>}
             {full && plainLine && (
               <div style={{ marginTop: 2, color: CAPTION, fontSize: 13 }}>{plainLine}</div>
             )}
@@ -947,7 +975,7 @@ export default function LookTeaCard({
         </div>
 
         {!hasTile && title && <h2 style={{ margin: 0, padding: showCarousel ? "0 14px 12px" : "0 14px 2px", color: ESPRESSO, fontFamily: "Georgia, serif", fontSize: full ? 20 : 18, fontWeight: 500, lineHeight: 1.35, overflowWrap: "anywhere" }}>{title}</h2>}
-        {hasTile && <div style={{ aspectRatio: "4 / 5" }}><LookTextTile title={title} fontSize={full ? 24 : 22} heading /></div>}
+        {hasTile && <div style={{ aspectRatio: "4 / 5" }}><LookTextTile title={title} fontSize={full ? 24 : 22} heading label={tileLabel(post.kind, false, post.connection?.to === "tip" ? "tip" : post.connection?.to === "look" ? "look" : null)} /></div>}
         {layout.note && <p role="note" style={{ margin: 0, padding: "10px 14px 0", color: CAPTION, fontSize: 13 }}>{layout.note}</p>}
         {showCarousel && (
           <PhotoCarousel

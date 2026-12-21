@@ -13,6 +13,7 @@ const HOST_PLATFORM: Readonly<Record<string, LinkPlatform>> = {
   "instagram.com": "instagram",
   "tiktok.com": "tiktok",
   "vm.tiktok.com": "tiktok",
+  "vt.tiktok.com": "tiktok",
   "youtube.com": "youtube",
   "youtu.be": "youtube",
   "x.com": "x",

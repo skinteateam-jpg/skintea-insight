@@ -1,4 +1,5 @@
 import { coverUrl, gridThumbnail } from "@/lib/postMedia";
+import { readAllPages } from "@/lib/pagedRead";
 import { connectionThumbnail } from "@/lib/postPages";
 import { lookPageTitle } from "@/lib/lookPage";
 import LookTextTile from "@/components/LookTextTile";
@@ -1325,8 +1326,8 @@ function SavedTab({ userId }: { userId: string | null }) {
         let pictures = new Map<string, string | null>();
         let withPosts = new Set<string>();
         if (pages.length) {
-          const postRes = await (supabase as any).from("product_posts").select("id, page_id, kind, created_at, photo_urls, link_cover_path, link_status")
-            .in("page_id", pages.map((page: any) => page.id)).is("hidden_at", null).limit(2000);
+          const postRes = await readAllPages<any>((from, to) => (supabase as any).from("product_posts").select("id, page_id, kind, created_at, photo_urls, link_cover_path, link_status")
+            .in("page_id", pages.map((page: any) => page.id)).is("hidden_at", null).order("id").range(from, to)).then((r) => ({ data: r.rows, error: r.error }));
           const rows = ((postRes.error ? [] : postRes.data) ?? []) as any[];
           // If the posts can't be read, keep every saved look (no pictures) rather than showing none.
           withPosts = postRes.error ? new Set(pages.map((page: any) => page.id as string)) : new Set(rows.map((row) => row.page_id as string));

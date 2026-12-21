@@ -1,6 +1,7 @@
 /* The top of a look page (stage 9, 2026-12-19): person and occasion, the original, source line with View original,
  * team credits, Added by with the adder's line, Save look and I tried this, then the products step by step.
  * Rules: src/lib/lookPage.ts. Shop all and Cheaper ways are not built (Chi, 2026-12-18). */
+import { readAllPages } from "@/lib/pagedRead";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -62,7 +63,8 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
       setUserId(id);
       if (!id) { setSaved(false); return; }
       void (supabase as any).from("saved_looks").select("page_id").eq("user_id", id).eq("page_id", page.id).maybeSingle()
-        .then((res: any) => { if (alive) setSaved(res.error ? null : !!res.data); });
+        // If the saved state can't be read, the button still works (saving twice is treated as saved).
+        .then((res: any) => { if (alive) setSaved(res.error ? false : !!res.data); });
     });
     return () => { alive = false; };
   }, [page.id]);
@@ -71,9 +73,10 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
     let alive = true;
     if (!listIds.length) { setItems([]); return; }
     void (async () => {
-      const res = await (supabase as any).from("product_post_items")
+      // Read in pages: one request returns at most 1,000 rows.
+      const res = await readAllPages<any>((from, to) => (supabase as any).from("product_post_items")
         .select("post_id, position, slot, product_id, free_name, shade, is_pr, products!product_id(id, name, brand, image_url, category, subcategory)")
-        .in("post_id", listIds).limit(2000);
+        .in("post_id", listIds).order("post_id").order("position").range(from, to)).then((r) => ({ data: r.rows, error: r.error }));
       if (!alive) return;
       if (res.error) { setItems([]); setItemsFailed(true); return; }
       setItemsFailed(false);
@@ -89,10 +92,10 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
       const ids = [...new Set(rows.map((row) => row.productId).filter((id): id is string => !!id))];
       if (!ids.length) return;
       const [rated, answers] = await Promise.all([
-        (supabase as any).from("product_post_items").select("product_id, post_id, verdict, product_posts!inner(hidden_at)")
-          .in("product_id", ids).not("verdict", "is", null).is("product_posts.hidden_at", null).limit(5000),
-        (supabase as any).from("product_post_comments").select("id, product_id, verdict, product_posts!inner(kind, hidden_at)")
-          .in("product_id", ids).is("parent_id", null).not("verdict", "is", null).is("product_posts.hidden_at", null).eq("product_posts.kind", "D1").limit(5000),
+        readAllPages<any>((from, to) => (supabase as any).from("product_post_items").select("product_id, post_id, position, verdict, product_posts!inner(hidden_at)")
+          .in("product_id", ids).not("verdict", "is", null).is("product_posts.hidden_at", null).order("post_id").order("position").range(from, to)).then((r) => ({ data: r.rows, error: r.error })),
+        readAllPages<any>((from, to) => (supabase as any).from("product_post_comments").select("id, product_id, verdict, product_posts!inner(kind, hidden_at)")
+          .in("product_id", ids).is("parent_id", null).not("verdict", "is", null).is("product_posts.hidden_at", null).eq("product_posts.kind", "D1").order("id").range(from, to)).then((r) => ({ data: r.rows, error: r.error })),
       ]);
       if (!alive) return;
       if (rated.error || answers.error) { setCountsFailed(true); return; }
@@ -146,7 +149,7 @@ export default function LookPageTop({ page, posts }: { page: LookTopPage; posts:
     const res = was
       ? await (supabase as any).from("saved_looks").delete().eq("user_id", userId).eq("page_id", page.id)
       : await (supabase as any).from("saved_looks").insert({ user_id: userId, page_id: page.id });
-    if (res.error) { setSaved(was); toast.error("Couldn't save this look. Try again."); return; }
+    if (res.error && !(!was && res.error.code === "23505")) { setSaved(was); toast.error("Couldn't save this look. Try again."); return; }
     toast(was ? "Removed from Saved" : "Saved to your Looks");
   }
 

@@ -1314,7 +1314,8 @@ function ComposeSheet({
         });
         if (autoKind === "look") {
           const person = await findOrCreatePerson(lookPerson);
-          const name = cleanPageName(lookPageTitle(person?.name, lookOccasion, lookTitle));
+          // A page name holds 120 characters; a long person plus occasion is cut there, never dropped.
+          const name = cleanPageName(lookPageTitle(person?.name, lookOccasion, lookTitle)).slice(0, 120).trimEnd();
           if (canCreatePageName(name)) {
             // A page made earlier by name with the same name takes this link (2026-12-12 design: the official list
             // joins the same page). Only when no page has this link yet.

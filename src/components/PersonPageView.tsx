@@ -1,6 +1,7 @@
 /* A person page (stage 9, 2026-12-19): /people/$slug. Every look page of one person ("Sabrina Carpenter"), newest
  * first; each tile is the page's top picture (the original first, then the post with most fires) and its occasion.
  * Reached from "See all of <name>'s looks" and from Tea search. Nothing is invented: no looks says so. */
+import { readAllPages } from "@/lib/pagedRead";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,8 +41,8 @@ export default function PersonPageView({ slug }: { slug: string }) {
       const rows = ((pageRes.data ?? []) as any[]).map((row) => ({ id: row.id, name: row.name, occasion: row.occasion, createdAt: row.created_at }));
       let postRows: PostTile[] = [];
       if (rows.length) {
-        const postRes = await db.from("product_posts").select("id, page_id, kind, created_at, photo_urls, link_cover_path, link_status")
-          .in("page_id", rows.map((row: PageTile) => row.id)).is("hidden_at", null).limit(2000);
+        const postRes = await readAllPages<any>((from, to) => db.from("product_posts").select("id, page_id, kind, created_at, photo_urls, link_cover_path, link_status")
+          .in("page_id", rows.map((row: PageTile) => row.id)).is("hidden_at", null).order("id").range(from, to)).then((r) => ({ data: r.rows, error: r.error }));
         if (!alive) return;
         if (postRes.error) { setState("failed"); return; }
         postRows = ((postRes.data ?? []) as any[]).map((row) => ({

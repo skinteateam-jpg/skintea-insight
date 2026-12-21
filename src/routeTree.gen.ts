@@ -40,6 +40,12 @@ import { Route as LooksPageIdRouteImport } from './routes/looks.$pageId'
 import { Route as PeopleSlugRouteImport } from './routes/people.$slug'
 import { Route as ProductDetailIdRouteImport } from './routes/product-detail.$id'
 import { Route as ProfileUsernameRouteImport } from './routes/profile.$username'
+import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsLoginRouteImport } from './routes/settings.login'
+import { Route as SettingsMakeupRouteImport } from './routes/settings.makeup'
+import { Route as SettingsPrivacyRouteImport } from './routes/settings.privacy'
+import { Route as SettingsSkinTypeRouteImport } from './routes/settings.skin-type'
+import { Route as SettingsUsernameRouteImport } from './routes/settings.username'
 import { Route as SurgeryTalkPostIdRouteImport } from './routes/surgery-talk_.$postId'
 import { Route as TeaProductsPostIdRouteImport } from './routes/tea-products.$postId'
 import { Route as TipsPageIdRouteImport } from './routes/tips.$pageId'
@@ -207,6 +213,36 @@ const ProfileUsernameRoute = ProfileUsernameRouteImport.update({
   path: '/profile/$username',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsLoginRoute = SettingsLoginRouteImport.update({
+  id: '/settings/login',
+  path: '/settings/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsMakeupRoute = SettingsMakeupRouteImport.update({
+  id: '/settings/makeup',
+  path: '/settings/makeup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsPrivacyRoute = SettingsPrivacyRouteImport.update({
+  id: '/settings/privacy',
+  path: '/settings/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsSkinTypeRoute = SettingsSkinTypeRouteImport.update({
+  id: '/settings/skin-type',
+  path: '/settings/skin-type',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsUsernameRoute = SettingsUsernameRouteImport.update({
+  id: '/settings/username',
+  path: '/settings/username',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SurgeryTalkPostIdRoute = SurgeryTalkPostIdRouteImport.update({
   id: '/surgery-talk_/$postId',
   path: '/surgery-talk/$postId',
@@ -296,6 +332,11 @@ export interface FileRoutesByFullPath {
   '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
+  '/settings/login': typeof SettingsLoginRoute
+  '/settings/makeup': typeof SettingsMakeupRoute
+  '/settings/privacy': typeof SettingsPrivacyRoute
+  '/settings/skin-type': typeof SettingsSkinTypeRoute
+  '/settings/username': typeof SettingsUsernameRoute
   '/surgery-talk/$postId': typeof SurgeryTalkPostIdRoute
   '/tea-products/$postId': typeof TeaProductsPostIdRoute
   '/tips/$pageId': typeof TipsPageIdRoute
@@ -304,6 +345,7 @@ export interface FileRoutesByFullPath {
   '/trends/$slug': typeof TrendsSlugRoute
   '/admin/': typeof AdminIndexRoute
   '/clinics/': typeof ClinicsIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/treatments/': typeof TreatmentsIndexRoute
   '/api/public/cache-clinic-video-thumbnail': typeof ApiPublicCacheClinicVideoThumbnailRoute
   '/api/public/cache-social-thumbnail': typeof ApiPublicCacheSocialThumbnailRoute
@@ -340,6 +382,11 @@ export interface FileRoutesByTo {
   '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
+  '/settings/login': typeof SettingsLoginRoute
+  '/settings/makeup': typeof SettingsMakeupRoute
+  '/settings/privacy': typeof SettingsPrivacyRoute
+  '/settings/skin-type': typeof SettingsSkinTypeRoute
+  '/settings/username': typeof SettingsUsernameRoute
   '/surgery-talk/$postId': typeof SurgeryTalkPostIdRoute
   '/tea-products/$postId': typeof TeaProductsPostIdRoute
   '/tips/$pageId': typeof TipsPageIdRoute
@@ -348,6 +395,7 @@ export interface FileRoutesByTo {
   '/trends/$slug': typeof TrendsSlugRoute
   '/admin': typeof AdminIndexRoute
   '/clinics': typeof ClinicsIndexRoute
+  '/settings': typeof SettingsIndexRoute
   '/treatments': typeof TreatmentsIndexRoute
   '/api/public/cache-clinic-video-thumbnail': typeof ApiPublicCacheClinicVideoThumbnailRoute
   '/api/public/cache-social-thumbnail': typeof ApiPublicCacheSocialThumbnailRoute
@@ -385,6 +433,11 @@ export interface FileRoutesById {
   '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
+  '/settings/login': typeof SettingsLoginRoute
+  '/settings/makeup': typeof SettingsMakeupRoute
+  '/settings/privacy': typeof SettingsPrivacyRoute
+  '/settings/skin-type': typeof SettingsSkinTypeRoute
+  '/settings/username': typeof SettingsUsernameRoute
   '/surgery-talk_/$postId': typeof SurgeryTalkPostIdRoute
   '/tea-products/$postId': typeof TeaProductsPostIdRoute
   '/tips/$pageId': typeof TipsPageIdRoute
@@ -393,6 +446,7 @@ export interface FileRoutesById {
   '/trends/$slug': typeof TrendsSlugRoute
   '/admin/': typeof AdminIndexRoute
   '/clinics/': typeof ClinicsIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/treatments/': typeof TreatmentsIndexRoute
   '/api/public/cache-clinic-video-thumbnail': typeof ApiPublicCacheClinicVideoThumbnailRoute
   '/api/public/cache-social-thumbnail': typeof ApiPublicCacheSocialThumbnailRoute
@@ -431,6 +485,11 @@ export interface FileRouteTypes {
     | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
+    | '/settings/login'
+    | '/settings/makeup'
+    | '/settings/privacy'
+    | '/settings/skin-type'
+    | '/settings/username'
     | '/surgery-talk/$postId'
     | '/tea-products/$postId'
     | '/tips/$pageId'
@@ -439,6 +498,7 @@ export interface FileRouteTypes {
     | '/trends/$slug'
     | '/admin/'
     | '/clinics/'
+    | '/settings/'
     | '/treatments/'
     | '/api/public/cache-clinic-video-thumbnail'
     | '/api/public/cache-social-thumbnail'
@@ -475,6 +535,11 @@ export interface FileRouteTypes {
     | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
+    | '/settings/login'
+    | '/settings/makeup'
+    | '/settings/privacy'
+    | '/settings/skin-type'
+    | '/settings/username'
     | '/surgery-talk/$postId'
     | '/tea-products/$postId'
     | '/tips/$pageId'
@@ -483,6 +548,7 @@ export interface FileRouteTypes {
     | '/trends/$slug'
     | '/admin'
     | '/clinics'
+    | '/settings'
     | '/treatments'
     | '/api/public/cache-clinic-video-thumbnail'
     | '/api/public/cache-social-thumbnail'
@@ -519,6 +585,11 @@ export interface FileRouteTypes {
     | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
+    | '/settings/login'
+    | '/settings/makeup'
+    | '/settings/privacy'
+    | '/settings/skin-type'
+    | '/settings/username'
     | '/surgery-talk_/$postId'
     | '/tea-products/$postId'
     | '/tips/$pageId'
@@ -527,6 +598,7 @@ export interface FileRouteTypes {
     | '/trends/$slug'
     | '/admin/'
     | '/clinics/'
+    | '/settings/'
     | '/treatments/'
     | '/api/public/cache-clinic-video-thumbnail'
     | '/api/public/cache-social-thumbnail'
@@ -564,6 +636,11 @@ export interface RootRouteChildren {
   PeopleSlugRoute: typeof PeopleSlugRoute
   ProductDetailIdRoute: typeof ProductDetailIdRoute
   ProfileUsernameRoute: typeof ProfileUsernameRoute
+  SettingsLoginRoute: typeof SettingsLoginRoute
+  SettingsMakeupRoute: typeof SettingsMakeupRoute
+  SettingsPrivacyRoute: typeof SettingsPrivacyRoute
+  SettingsSkinTypeRoute: typeof SettingsSkinTypeRoute
+  SettingsUsernameRoute: typeof SettingsUsernameRoute
   SurgeryTalkPostIdRoute: typeof SurgeryTalkPostIdRoute
   TipsPageIdRoute: typeof TipsPageIdRoute
   TreatmentTalkPostIdRoute: typeof TreatmentTalkPostIdRoute
@@ -571,6 +648,7 @@ export interface RootRouteChildren {
   TrendsSlugRoute: typeof TrendsSlugRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ClinicsIndexRoute: typeof ClinicsIndexRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
   TreatmentsIndexRoute: typeof TreatmentsIndexRoute
   ApiPublicCacheClinicVideoThumbnailRoute: typeof ApiPublicCacheClinicVideoThumbnailRoute
   ApiPublicCacheSocialThumbnailRoute: typeof ApiPublicCacheSocialThumbnailRoute
@@ -797,6 +875,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileUsernameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/login': {
+      id: '/settings/login'
+      path: '/settings/login'
+      fullPath: '/settings/login'
+      preLoaderRoute: typeof SettingsLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/makeup': {
+      id: '/settings/makeup'
+      path: '/settings/makeup'
+      fullPath: '/settings/makeup'
+      preLoaderRoute: typeof SettingsMakeupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/privacy': {
+      id: '/settings/privacy'
+      path: '/settings/privacy'
+      fullPath: '/settings/privacy'
+      preLoaderRoute: typeof SettingsPrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/skin-type': {
+      id: '/settings/skin-type'
+      path: '/settings/skin-type'
+      fullPath: '/settings/skin-type'
+      preLoaderRoute: typeof SettingsSkinTypeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/username': {
+      id: '/settings/username'
+      path: '/settings/username'
+      fullPath: '/settings/username'
+      preLoaderRoute: typeof SettingsUsernameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/surgery-talk_/$postId': {
       id: '/surgery-talk_/$postId'
       path: '/surgery-talk/$postId'
@@ -919,6 +1039,11 @@ const rootRouteChildren: RootRouteChildren = {
   PeopleSlugRoute: PeopleSlugRoute,
   ProductDetailIdRoute: ProductDetailIdRoute,
   ProfileUsernameRoute: ProfileUsernameRoute,
+  SettingsLoginRoute: SettingsLoginRoute,
+  SettingsMakeupRoute: SettingsMakeupRoute,
+  SettingsPrivacyRoute: SettingsPrivacyRoute,
+  SettingsSkinTypeRoute: SettingsSkinTypeRoute,
+  SettingsUsernameRoute: SettingsUsernameRoute,
   SurgeryTalkPostIdRoute: SurgeryTalkPostIdRoute,
   TipsPageIdRoute: TipsPageIdRoute,
   TreatmentTalkPostIdRoute: TreatmentTalkPostIdRoute,
@@ -926,6 +1051,7 @@ const rootRouteChildren: RootRouteChildren = {
   TrendsSlugRoute: TrendsSlugRoute,
   AdminIndexRoute: AdminIndexRoute,
   ClinicsIndexRoute: ClinicsIndexRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
   TreatmentsIndexRoute: TreatmentsIndexRoute,
   ApiPublicCacheClinicVideoThumbnailRoute:
     ApiPublicCacheClinicVideoThumbnailRoute,

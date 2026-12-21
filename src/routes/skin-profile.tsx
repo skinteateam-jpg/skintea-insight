@@ -6,7 +6,8 @@ import { lookPageTitle } from "@/lib/lookPage";
 import LookTextTile from "@/components/LookTextTile";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
-import { Pencil, Plus, Lock, Star, X, Bookmark, Link2, Download, Heart, ArrowRight, User } from "lucide-react";
+import { Plus, Lock, Star, X, Bookmark, Link2, Download, Heart, ArrowRight, User, Settings } from "lucide-react";
+import { UsernameSetter } from "@/components/SettingsParts";
 import BottomNav from "@/components/BottomNav";
 import AppFrame from "@/components/AppFrame";
 import { ClinicImage } from "@/components/ClinicImage";
@@ -367,20 +368,6 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
   userId: string | null;
   profile: UserProfile | null;
 }) {
-  const navigate = useNavigate();
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState<string | null>(null);
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    setSignOutError(null);
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      setSigningOut(false);
-      setSignOutError(`Could not sign out: ${error.message}`);
-      return;
-    }
-    navigate({ to: "/" }).catch(() => {});
-  };
   const tabs: Array<{ id: Tab; icon: string; label: string; private?: boolean }> = [
     { id: "tea", icon: "☕", label: "Posts" },
     { id: "shelf", icon: "🧴", label: "My Shelf" },
@@ -423,26 +410,12 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
                   </Link>
                 )}
               </div>
-              {userId && profile && !profile.username && <UsernameSetter userId={userId} />}
+              {userId && profile && !profile.username && <UsernameSetter userId={userId} compact />}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, flexShrink: 0 }}>
-            <button
-              type="button"
-              disabled
-              title="Editing your profile isn't available yet"
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 8, background: C.surface, color: C.textLight, fontSize: 12, fontWeight: 600, border: `1px solid ${C.border}`, cursor: "not-allowed", flexShrink: 0 }}>
-              <Pencil size={12} /> Edit · not yet
-            </button>
-            <button
-              type="button"
-              onClick={() => { void handleSignOut(); }}
-              disabled={signingOut}
-              style={{ background: "none", border: "none", padding: 0, color: C.textMid, fontSize: 12, fontWeight: 600, textDecoration: "underline", cursor: signingOut ? "default" : "pointer" }}>
-              {signingOut ? "Signing out…" : "Sign out"}
-            </button>
-            {signOutError && <div role="alert" style={{ fontSize: 11, color: C.bad, maxWidth: 180, textAlign: "right" }}>{signOutError}</div>}
-            {userId && <ProfileSettings userId={userId} />}
-            </div>
+            {/* Settings (Chi, 2026-12-20): sign out, username, skin type, makeup artist setting and privacy live on /settings. */}
+            <Link to="/settings" aria-label="Settings" style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", alignSelf: "flex-start", flexShrink: 0, color: C.ink }}>
+              <Settings size={24} strokeWidth={1.8} aria-hidden />
+            </Link>
           </div>
         )}
 
@@ -474,93 +447,6 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
 }
 
 // ---------- Reusable bits ----------
-// A member sets a username here; without one nobody can post under their name, and /profile/$username cannot exist.
-// Lowercase letters, numbers and underscores, 3 to 20 characters. Unique in the database (profiles_username_key).
-function UsernameSetter({ userId }: { userId: string }) {
-  const [value, setValue] = useState("");
-  const [state, setState] = useState<"idle" | "saving" | "taken" | "invalid" | "error">("idle");
-  const [saved, setSaved] = useState<string | null>(null);
-  if (saved) return <div style={{ fontSize: 12, marginTop: 6 }}>Saved as <strong>@{saved}</strong></div>;
-  async function save() {
-    const name = value.trim().toLowerCase();
-    if (!/^[a-z0-9_]{3,20}$/.test(name)) { setState("invalid"); return; }
-    setState("saving");
-    const { error, count } = await supabase.from("profiles").update({ username: name }, { count: "exact" }).eq("user_id", userId);
-    let err = error;
-    if (!err && count === 0) err = (await supabase.from("profiles").insert({ user_id: userId, username: name })).error;
-    if (err) { setState((err as any).code === "23505" ? "taken" : "error"); return; }
-    setSaved(name);
-  }
-  return (
-    <div style={{ marginTop: 8 }}>
-      <label htmlFor="username-input" style={{ display: "block", fontSize: 11, fontWeight: 700, color: "#999999", marginBottom: 4 }}>
-        Choose a username to post under your name
-      </label>
-      <div style={{ display: "flex", gap: 6 }}>
-        <input id="username-input" value={value} onChange={(e) => { setValue(e.target.value); setState("idle"); }} placeholder="username"
-          maxLength={20} autoCapitalize="none" autoComplete="off"
-          style={{ flex: 1, minWidth: 0, fontSize: 13, padding: "6px 10px", border: "1px solid #E8DDD4", borderRadius: 8, background: "#fff" }} />
-        <button type="button" onClick={() => void save()} disabled={state === "saving" || value.trim() === ""}
-          style={{ fontSize: 12, fontWeight: 700, padding: "6px 12px", borderRadius: 8, border: "none", background: "#1C0A00", color: "#fff", opacity: state === "saving" ? 0.6 : 1 }}>
-          {state === "saving" ? "Saving" : "Save"}
-        </button>
-      </div>
-      {state === "invalid" && <div style={{ fontSize: 11, color: "#A8001C", marginTop: 4 }}>3 to 20 characters: lowercase letters, numbers and underscores.</div>}
-      {state === "taken" && <div style={{ fontSize: 11, color: "#A8001C", marginTop: 4 }}>That username is taken.</div>}
-      {state === "error" && <div style={{ fontSize: 11, color: "#A8001C", marginTop: 4 }}>Couldn't save. Try again.</div>}
-    </div>
-  );
-}
-
-// 2026-12-20: asked once here, never in the post form. Only people who turn it on see "This is my work on a client"
-// when they post their own makeup; Skintea then files that post as A1 (the artist's work on a client).
-// Quiet on purpose (Chi, 2026-12-20): a small "Settings" link on your own profile; never shown to anyone else.
-function ProfileSettings({ userId }: { userId: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((on) => !on)}
-        style={{ background: "none", border: "none", padding: "4px 0", minHeight: 32, color: C.textLight, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-        Settings
-      </button>
-      {open && (
-        <div style={{ maxWidth: 220, textAlign: "left" }}>
-          <MakeupProToggle userId={userId} />
-          <div style={{ fontSize: 11, color: C.textLight, lineHeight: 1.4 }}>Only you see this. Turn it on if you do makeup for clients.</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MakeupProToggle({ userId }: { userId: string }) {
-  const [on, setOn] = useState<boolean | null>(null);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void (supabase as any).from("profiles").select("is_makeup_pro").eq("user_id", userId).maybeSingle()
-      .then((res: any) => { if (alive) setOn(res.error ? null : !!res.data?.is_makeup_pro); });
-    return () => { alive = false; };
-  }, [userId]);
-  if (on === null) return null;
-  async function toggle() {
-    const next = !on;
-    setOn(next);
-    setError(false);
-    const res = await (supabase as any).from("profiles").update({ is_makeup_pro: next }).eq("user_id", userId);
-    if (res.error) { setOn(!next); setError(true); }
-  }
-  return (
-    <div style={{ marginTop: 8 }}>
-      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 44, fontSize: 13, color: C.textMid, cursor: "pointer" }}>
-        <input type="checkbox" checked={on} onChange={() => void toggle()} style={{ width: 18, height: 18, accentColor: "#A8001C" }} />
-        I do makeup professionally
-      </label>
-      {error && <div style={{ fontSize: 11, color: "#A8001C" }}>Couldn't save. Try again.</div>}
-    </div>
-  );
-}
-
 function PrivateLabel() {
   return (
     <div style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: C.textLight, fontWeight: 700, letterSpacing: 0.5, marginBottom: 16 }}>

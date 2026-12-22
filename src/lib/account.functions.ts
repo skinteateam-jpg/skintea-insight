@@ -36,7 +36,7 @@ export const claimQuizResult = createServerFn({ method: "POST" })
 // Delete account (Chi, 2026-12-21): the signed-in member deletes their own account and everything they posted.
 // 1. delete_account_data(p_user) (SECURITY DEFINER, service_role only, migration 0025) removes their rows in tables
 //    without a foreign key to auth.users and detaches shared rows (reports they filed, people and trends they added).
-// 2. Their photos in post-photos/<user id>/ and avatars/<user id>/ are removed.
+// 2. Their photos in post-photos/<user id>/ (post photos and their profile photo, avatar-*.jpg) are removed.
 // 3. auth.admin.deleteUser removes the login; tables with ON DELETE CASCADE / SET NULL to auth.users follow.
 // The caller can only delete themselves: the user id comes from the verified token, never from the request body.
 export const deleteMyAccount = createServerFn({ method: "POST" })
@@ -51,7 +51,7 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     const { error: dataError } = await supabaseAdmin.rpc("delete_account_data", { p_user: userId });
     if (dataError) throw new Error(`Could not delete your data: ${dataError.message}`);
 
-    for (const bucket of ["post-photos", "avatars"]) {
+    for (const bucket of ["post-photos"]) {
       // Files sit directly under <user id>/; list in pages of 100 until empty.
       for (let round = 0; round < 50; round++) {
         const { data: files, error: listError } = await admin.storage.from(bucket).list(userId, { limit: 100 });

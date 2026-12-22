@@ -33,6 +33,7 @@ function SettingsPage() {
     <SettingsShell title="Settings" back={{ to: "/skin-profile", label: "Back to your profile" }} userId={userId}>
       <SectionLabel>Your account</SectionLabel>
       <RowGroup>
+        <SettingsRow to="/settings/photo" label="Profile photo" />
         <SettingsRow to="/settings/username" label="Username" value={username} />
         <SettingsRow to="/settings/skin-type" label="Skin type" value={skin} />
         <SettingsRow to="/settings/login" label="Email and password" />

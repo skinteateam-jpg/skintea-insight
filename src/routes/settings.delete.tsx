@@ -19,7 +19,7 @@ function DeleteAccount() {
   const [typed, setTyped] = useState("");
   const [state, setState] = useState<"idle" | "deleting" | "error">("idle");
   const [err, setErr] = useState<string | null>(null);
-  const ready = typed.trim() === "DELETE";
+  const ready = typed === "DELETE";
 
   async function run() {
     if (!ready || state === "deleting") return;

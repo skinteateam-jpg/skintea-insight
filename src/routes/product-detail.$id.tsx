@@ -1420,7 +1420,7 @@ function TeaTab({
     <div>
       <section className="p-4 border-b border-brand-border">
         <h2 className="text-[13px] font-semibold text-brand-espresso mb-3">Looks with this product</h2>
-        {loading ? <div role="status" className="text-[13px] text-brand-muted">Loading looks…</div>
+        {loading || !blocksReadyFor(viewerId) ? <div role="status" className="text-[13px] text-brand-muted">Loading looks…</div>
           : looksError ? <div role="alert" className="text-[13px] text-brand-crimson">{looksError}</div>
           : looks.length === 0 ? <div className="text-[13px] text-brand-muted">No looks with this product yet.</div>
           : <div className="grid grid-cols-3 gap-2">
@@ -1439,7 +1439,7 @@ function TeaTab({
       <SimilarSection productId={productId} />
 
       <div className="px-4 py-3 border-b border-brand-border flex items-center justify-between">
-        <span className="text-xs text-brand-muted">{reviews.length} {reviews.length === 1 ? "review" : "reviews"} on Skintea</span>
+        <span className="text-xs text-brand-muted">{blocksReadyFor(viewerId) && !loading ? `${reviews.length} ${reviews.length === 1 ? "review" : "reviews"} on Skintea` : "Reviews on Skintea"}</span>
         <a
           href={`/tea-products?review=${productId}`}
           onClick={(event) => { if (!userId) { event.preventDefault(); navigate({ to: "/login" }); } }}

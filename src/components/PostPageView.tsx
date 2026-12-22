@@ -3,7 +3,7 @@
  * Shows the page name, the cover of the first shared original (when there is one), "I tried this" (and, on a
  * look, "Guess the products"), the tip results as plain counts, then the posts connected to it in the order
  * pageSections decides. Nothing here is invented: an empty page says so. */
-import { useBlockedIds } from "@/lib/blocks";
+import { blocksReadyFor, useBlockedIds } from "@/lib/blocks";
 import { useSessionUser } from "@/lib/session";
 import * as React from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -69,10 +69,10 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
   return (
     <div style={{ background: WARM_WHITE, fontFamily: SANS }} className="min-h-screen">
       <main className="mx-auto max-w-[480px] px-4 pb-32 pt-5">
-        {state === "loading" && <p style={{ fontSize: 13, color: CAPTION }}>Loading…</p>}
+        {(state === "loading" || (state === "ready" && !blocksReadyFor(viewerId))) && <p style={{ fontSize: 13, color: CAPTION }}>Loading…</p>}
         {state === "failed" && <p style={{ fontSize: 13, color: CAPTION }}>Couldn't load this page. Reload to try again.</p>}
         {state === "missing" && <p style={{ fontSize: 13, color: CAPTION }}>This page doesn't exist.</p>}
-        {state === "ready" && page && (
+        {state === "ready" && page && blocksReadyFor(viewerId) && (
           <>
             <p style={{ margin: 0, fontSize: 11, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: CRIMSON }}>{kind === "tip" ? "Tip" : "Look"}</p>
             <h1 style={{ margin: "4px 0 12px", fontFamily: "Georgia, serif", fontSize: 26, fontWeight: 500, color: ESPRESSO, lineHeight: 1.25, overflowWrap: "anywhere" }}>{kind === "look" ? lookPageTitle(page.person?.name, page.occasion, page.name) : page.name}</h1>

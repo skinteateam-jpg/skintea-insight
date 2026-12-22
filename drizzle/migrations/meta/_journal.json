@@ -169,6 +169,13 @@
       "when": 1797830325419,
       "tag": "0023_post_form_funnel",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797899769927,
+      "tag": "0024_makeup_pro_owner_only",
+      "breakpoints": true
     }
   ]
 }

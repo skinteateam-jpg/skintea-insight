@@ -1819,3 +1819,29 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Generated database types refreshed. No app code changes.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0023_post_form_funnel.sql`.
+
+## 2026-12-22: makeup_pro_owner_only
+
+- Who: Lovable agent, on owner Chi's approval.
+- What:
+  - `REVOKE SELECT (is_makeup_pro) ON public.profiles` from PUBLIC, anon and authenticated. The column's
+    INSERT and UPDATE grants for authenticated are unchanged; the existing UPDATE policy
+    (`auth.uid() = user_id`) still limits writes to the owner.
+  - New function `my_makeup_pro() RETURNS boolean`, LANGUAGE sql, STABLE, SECURITY DEFINER, search_path
+    public: `COALESCE((SELECT is_makeup_pro FROM profiles WHERE user_id = auth.uid()), false)`. Revoked
+    from PUBLIC and anon; EXECUTE to authenticated.
+  - `NOTIFY pgrst, 'reload schema'`.
+- Why: `profiles.is_makeup_pro` must be readable only by its owner. Before, any signed-in member could
+  read every member's value (column grant plus the policy "Profiles are viewable by everyone").
+- Confirmed before applying: `profiles` has column-level grants only, so the revoke takes effect; an
+  update of a column with UPDATE but no SELECT, filtered by `user_id`, with no returning, is accepted (HTTP
+  204, tried on `name` with a filter matching no row); `product_posts_a1_guard` is SECURITY DEFINER (owner
+  postgres) and still reads the column; no other function, view, materialized view or policy reads it.
+- Checked after applying (read-only): selecting or filtering on `is_makeup_pro` is refused for anon (401)
+  and for a signed-in member (403); `username, avatar_url, skin_type` still 200 for both; `my_makeup_pro`
+  is refused for anon (401) and returns the caller's own value for a member (false); a member's update of
+  `is_makeup_pro` filtered by `user_id` is still accepted (204, filter matching no row).
+- Data: no rows changed (3 profiles, none with the setting on, newest `updated_at` unchanged) and no test
+  data created. A real switch of the setting was not exercised.
+- Generated database types refreshed (adds `my_makeup_pro`). No app code changes.
+- Migration: `drizzle/migrations/0024_makeup_pro_owner_only.sql`.

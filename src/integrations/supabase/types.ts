@@ -4042,6 +4042,7 @@ export type Database = {
           post_id: string
         }[]
       }
+      my_makeup_pro: { Args: Record<PropertyKey, never>; Returns: boolean }
       my_talk_post_ids: { Args: { p_post_type: string }; Returns: string[] }
       post_vote_split: {
         Args: { p_post_ids: string[]; p_post_type: string }

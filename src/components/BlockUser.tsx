@@ -35,6 +35,7 @@ export default function BlockUser({ me, them, username, style }: { me: string | 
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.6 }}>
               <li>You won't see their posts, comments or answers.</li>
               <li>They can't comment on or answer your posts.</li>
+              <li>You stop following each other.</li>
               <li>They aren't told you blocked them.</li>
             </ul>
             {err && <div role="alert" style={{ fontSize: 13, color: S.accent }}>Couldn't block: {err}</div>}

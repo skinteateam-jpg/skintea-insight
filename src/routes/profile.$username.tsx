@@ -1,4 +1,5 @@
 import BlockUser from "@/components/BlockUser";
+import { ProfileFollow } from "@/components/FollowParts";
 import { useBlockedIds } from "@/lib/blocks";
 import { useSessionUser } from "@/lib/session";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -270,8 +271,9 @@ function PublicProfilePage() {
               )}
             </div>
           </div>
+          <ProfileFollow me={viewerId} them={profile.user_id} username={profile.username} blocked={blockedIds.has(profile.user_id)} />
           {viewerId && viewerId !== profile.user_id && (
-            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: -8 }}>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <BlockUser me={viewerId} them={profile.user_id} username={profile.username} />
             </div>
           )}

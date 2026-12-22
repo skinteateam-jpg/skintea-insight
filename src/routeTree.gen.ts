@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as DisclosureRouteImport } from './routes/disclosure'
+import { Route as FollowsRouteImport } from './routes/follows'
 import { Route as ForClinicsRouteImport } from './routes/for-clinics'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as NotificationsRouteImport } from './routes/notifications'
@@ -85,6 +86,11 @@ const BrowseRoute = BrowseRouteImport.update({
 const DisclosureRoute = DisclosureRouteImport.update({
   id: '/disclosure',
   path: '/disclosure',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FollowsRoute = FollowsRouteImport.update({
+  id: '/follows',
+  path: '/follows',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForClinicsRoute = ForClinicsRouteImport.update({
@@ -361,6 +367,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/browse': typeof BrowseRoute
   '/disclosure': typeof DisclosureRoute
+  '/follows': typeof FollowsRoute
   '/for-clinics': typeof ForClinicsRoute
   '/login': typeof LoginRoute
   '/notifications': typeof NotificationsRoute
@@ -420,6 +427,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/browse': typeof BrowseRoute
   '/disclosure': typeof DisclosureRoute
+  '/follows': typeof FollowsRoute
   '/for-clinics': typeof ForClinicsRoute
   '/login': typeof LoginRoute
   '/notifications': typeof NotificationsRoute
@@ -480,6 +488,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/browse': typeof BrowseRoute
   '/disclosure': typeof DisclosureRoute
+  '/follows': typeof FollowsRoute
   '/for-clinics': typeof ForClinicsRoute
   '/login': typeof LoginRoute
   '/notifications': typeof NotificationsRoute
@@ -541,6 +550,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/browse'
     | '/disclosure'
+    | '/follows'
     | '/for-clinics'
     | '/login'
     | '/notifications'
@@ -600,6 +610,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/browse'
     | '/disclosure'
+    | '/follows'
     | '/for-clinics'
     | '/login'
     | '/notifications'
@@ -659,6 +670,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/browse'
     | '/disclosure'
+    | '/follows'
     | '/for-clinics'
     | '/login'
     | '/notifications'
@@ -719,6 +731,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   BrowseRoute: typeof BrowseRoute
   DisclosureRoute: typeof DisclosureRoute
+  FollowsRoute: typeof FollowsRoute
   ForClinicsRoute: typeof ForClinicsRoute
   LoginRoute: typeof LoginRoute
   NotificationsRoute: typeof NotificationsRoute
@@ -801,6 +814,13 @@ declare module '@tanstack/react-router' {
       path: '/disclosure'
       fullPath: '/disclosure'
       preLoaderRoute: typeof DisclosureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/follows': {
+      id: '/follows'
+      path: '/follows'
+      fullPath: '/follows'
+      preLoaderRoute: typeof FollowsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/for-clinics': {
@@ -1194,6 +1214,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   BrowseRoute: BrowseRoute,
   DisclosureRoute: DisclosureRoute,
+  FollowsRoute: FollowsRoute,
   ForClinicsRoute: ForClinicsRoute,
   LoginRoute: LoginRoute,
   NotificationsRoute: NotificationsRoute,

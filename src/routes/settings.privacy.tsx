@@ -11,7 +11,7 @@ export const Route = createFileRoute("/settings/privacy")({
 // Describes what the app does today; it changes nothing by itself.
 // treatment_logs.is_public (per item, new ones private), shelf_items.is_public (per item, "Hide from my public profile"),
 // clinic_who_visited.is_public (ticked on each clinic review), gift_wishlist (always public: no switch, Chi 2026-12-20),
-// Saved and Skin Chart are owner-only.
+// Saved, Skin Chart and clinic_follows are owner-only; follower and following totals are public (follow_counts).
 function PrivacySettings() {
   const { userId } = useSessionUser();
   return (
@@ -19,6 +19,7 @@ function PrivacySettings() {
       <div style={{ padding: "20px 16px", display: "grid", gap: 20 }}>
         <div style={{ fontSize: 14, lineHeight: 1.5 }}>Your profile shows your posts. These parts follow the rules below.</div>
         <Group label="Always private">
+          <Card title="Clinics you follow" sub="Clinics see how many people follow them, never who." to="/follows" />
           <Card title="Saved" />
           <Card title="Skin Chart" />
         </Group>
@@ -28,6 +29,7 @@ function PrivacySettings() {
           <Card title="Clinic visits" sub={'Chosen on each review: "Show my name on this clinic\'s page."'} />
         </Group>
         <Group label="Always shown">
+          <Card title="Follower and following totals" sub="Only the numbers. The lists are yours to see." />
           <Card title="Gift Me" sub="It's a list for others to see." />
         </Group>
       </div>

@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import BottomNav from "@/components/BottomNav";
 import AppFrame from "@/components/AppFrame";
 import { Search, SlidersHorizontal, Map, Bell, MapPin, Sparkles, X } from "lucide-react";
-import { IconBookmark } from "@tabler/icons-react";
+import { FollowClinicButton } from "@/components/FollowParts";
+import { useSessionUser } from "@/lib/session";
 import { ClinicImage } from "@/components/ClinicImage";
 import { CATEGORY_LABELS, clinicPhotos, type ClinicCategory } from "@/lib/clinicPhotos";
 import { MIN_TAGGED } from "@/lib/opinionAggregate";
@@ -362,7 +363,7 @@ function ClinicsPage() {
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [showAllBestFor, setShowAllBestFor] = useState(false);
   const [savedConfirm, setSavedConfirm] = useState(false);
-  const [savedClinics, setSavedClinics] = useState<string[]>([]);
+  const { userId: viewerId } = useSessionUser();
 
   useEffect(() => {
     let alive = true;
@@ -426,19 +427,7 @@ function ClinicsPage() {
         if (typeof saved.sortBy === "string" && saved.sortBy !== "nearest") setSortBy(saved.sortBy as SortKey);
       }
     } catch {}
-    try {
-      const arr = JSON.parse(localStorage.getItem("skintea.savedClinics") || "[]");
-      if (Array.isArray(arr)) setSavedClinics(arr);
-    } catch {}
   }, []);
-
-  const toggleSaveClinic = (id: string) => {
-    setSavedClinics((prev) => {
-      const next = prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id];
-      try { localStorage.setItem("skintea.savedClinics", JSON.stringify(next)); } catch {}
-      return next;
-    });
-  };
 
   const requestLocation = (thenSort: boolean) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) { setGeoState("unsupported"); return; }
@@ -731,7 +720,7 @@ function ClinicsPage() {
         {picks.length > 0 ? (
           <ClinicCard clinic={picks[0]} hero skinType={skinType} origin={origin}
             onOpen={() => navigate({ to: "/clinics/$id", params: { id: picks[0].id } }).catch(() => {})}
-            isSaved={savedClinics.includes(picks[0].id)} onToggleSave={() => toggleSaveClinic(picks[0].id)} />
+            me={viewerId} />
         ) : (
           <div style={{ border: `1px dashed ${CRIMSON}`, borderRadius: 14, padding: "12px 13px", background: "#FFFFFF" }}>
             <span style={{ display: "inline-block", background: CRIMSON, color: WARM_WHITE, fontSize: 9, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", borderRadius: 4, padding: "3px 8px" }}>☕ Skintea Pick</span>
@@ -765,7 +754,7 @@ function ClinicsPage() {
           filtered.map((c) => (
             <ClinicCard key={c.id} clinic={c} skinType={skinType} origin={origin}
               onOpen={() => navigate({ to: "/clinics/$id", params: { id: c.id } }).catch(() => {})}
-              isSaved={savedClinics.includes(c.id)} onToggleSave={() => toggleSaveClinic(c.id)} />
+              me={viewerId} />
           ))
         )}
       </div>
@@ -996,17 +985,6 @@ function Pill({ label, active, onClick, disabled, count, note, gap }: { label: s
   );
 }
 
-function SaveBtn({ isSaved, onToggleSave }: { isSaved: boolean; onToggleSave: () => void }) {
-  const [pop, setPop] = useState(false);
-  return (
-    <button type="button" aria-label={isSaved ? "Unsave clinic" : "Save clinic"}
-      onClick={(e) => { e.stopPropagation(); onToggleSave(); setPop(true); setTimeout(() => setPop(false), 220); }}
-      style={{ background: "transparent", border: "none", padding: 0, marginLeft: 4, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", transform: pop ? "scale(1.2)" : "scale(1)", transition: "transform 180ms ease" }}>
-      <IconBookmark size={20} color={isSaved ? CRIMSON : MUTED} fill={isSaved ? CRIMSON : "none"} />
-    </button>
-  );
-}
-
 // Horizontal photo strip (HPB pattern). Only the clinic's own photos: never a stock or category image, not even as a
 // placeholder. With none, one plain neutral tile says so.
 function PhotoStrip({ clinic, height }: { clinic: Clinic; height: number }) {
@@ -1023,7 +1001,7 @@ function PhotoStrip({ clinic, height }: { clinic: Clinic; height: number }) {
   );
 }
 
-function ClinicCard({ clinic, hero, skinType, origin, onOpen, isSaved, onToggleSave }: { clinic: Enriched; hero?: boolean; skinType: string; origin: Origin | null; onOpen: () => void; isSaved: boolean; onToggleSave: () => void }) {
+function ClinicCard({ clinic, hero, skinType, origin, onOpen, me }: { clinic: Enriched; hero?: boolean; skinType: string; origin: Origin | null; onOpen: () => void; me: string | null | undefined }) {
   const tags = clinic.best_for ?? [];
   const visibleTags = tags.slice(0, 3);
   const extra = tags.length - visibleTags.length;
@@ -1077,7 +1055,7 @@ function ClinicCard({ clinic, hero, skinType, origin, onOpen, isSaved, onToggleS
           </div>
         </div>
 
-        {/* Footer: open status (computed from hours) · listed price · bookmark */}
+        {/* Footer: open status (computed from hours) · listed price · Follow */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 9, gap: 8 }}>
           <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
             {clinic.open ? (
@@ -1104,7 +1082,7 @@ function ClinicCard({ clinic, hero, skinType, origin, onOpen, isSaved, onToggleS
               </span>
             )}
           </div>
-          <SaveBtn isSaved={isSaved} onToggleSave={onToggleSave} />
+          <FollowClinicButton me={me} clinicId={clinic.id} name={clinic.name} small />
         </div>
       </div>
     </div>

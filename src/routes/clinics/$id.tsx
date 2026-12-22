@@ -8,12 +8,14 @@ import { logClinicIntent, previousTreatmentSlug, websiteChannel } from "@/lib/cl
 import { classifyWebsite, isBookingPath, websiteLinkLabel } from "@/lib/bookingPath";
 import { ClinicImage } from "@/components/ClinicImage";
 import Footer from "@/components/Footer";
+import { FollowClinicButton } from "@/components/FollowParts";
+import { countLabel, fetchClinicFollowerCount } from "@/lib/follows";
 import { clinicPhotos, displayImages, useCategoryImages, type ClinicPhoto } from "@/lib/clinicPhotos";
 import { shownPrice } from "@/lib/clinicPrices";
 // The app-wide floor under any displayed percentage. It lives in exactly one place.
 import { MIN_TAGGED } from "@/lib/opinionAggregate";
 import {
-  ArrowLeft, Heart, Share2, MapPin, Sparkles, FileText,
+  ArrowLeft, Lock, Share2, MapPin, Sparkles, FileText,
   Phone, Car, Map as MapIcon, ChevronLeft, ChevronRight, Camera, Play, Globe2,
 } from "lucide-react";
 
@@ -474,16 +476,14 @@ function ClinicDetailPage() {
 
   const [activeGallerySection, setActiveGallerySection] = useState<Exclude<PhotoSection, "parking">>("outside");
   const [activeThumbIndex, setActiveThumbIndex] = useState(0);
-  const [pageTab, setPageTab] = useState<"info" | "tea">("info");
-  // Saved state comes from saved_clinics (RLS: a user reads and writes only their own rows). Signed out it is false.
-  const [saved, setSaved] = useState(false);
-  const [savePending, setSavePending] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [pageTab, setPageTab] = useState<"info" | "tea" | "posts">("info");
+  // Followers is a public total; who follows is never readable (clinic_follows, src/lib/follows.ts). null = not loaded.
+  const [followers, setFollowers] = useState<number | null>(null);
   const [inquireFor, setInquireFor] = useState<CTreatment | null>(null);
   const [userSkin, setUserSkin] = useState<string | null>(null);
   const [reviewFilter, setReviewFilter] = useState<string>("all");
-  const [activeVideoTab, setActiveVideoTab] = useState<"about" | "official">("about");
   const [showAllVideos, setShowAllVideos] = useState(false);
+  const [showAllPosts, setShowAllPosts] = useState(false);
   const [activeVideo, setActiveVideo] = useState<any | null>(null);
   const [videoEmbedFailed, setVideoEmbedFailed] = useState(false);
   // Who goes here: opted-in visits (RLS "Public sees opted-in visits": is_public), their profiles, the signed-in
@@ -492,7 +492,7 @@ function ClinicDetailPage() {
   const [visitorProfile, setVisitorProfile] = useState<Record<string, number> | null>(null);
   // Review submission. clinic_reviews already accepts a signed-in author's own row (RLS "Users can create reviews":
   // auth.uid() = user_id, plus the signed-in-author and integrity triggers), so no schema or policy change is needed.
-  const [userId, setUserId] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null | undefined>(undefined);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewSurprised, setReviewSurprised] = useState("");
   const [reviewWish, setReviewWish] = useState("");
@@ -518,23 +518,11 @@ function ClinicDetailPage() {
   }, []);
 
   useEffect(() => {
-    setSaved(false);
-    setSaveError(null);
-    if (!userId) return;
     let alive = true;
-    (async () => {
-      const { data, error } = await supabase
-        .from("saved_clinics")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("clinic_id", id)
-        .maybeSingle();
-      if (!alive) return;
-      if (error) { setSaveError("Could not check whether this clinic is saved."); return; }
-      setSaved(!!data);
-    })();
+    setFollowers(null);
+    void fetchClinicFollowerCount(id).then((n) => { if (alive) setFollowers(n); });
     return () => { alive = false; };
-  }, [userId, id]);
+  }, [id]);
 
   // The signed-in visitor's own visits to this clinic (RLS "Users see only their own visits"). Private to them.
   useEffect(() => {
@@ -547,23 +535,6 @@ function ClinicDetailPage() {
     })();
     return () => { alive = false; };
   }, [userId, id]);
-
-  // The heart only changes after the write succeeds; on failure it stays as it was and says so.
-  async function toggleSaved() {
-    if (!userId) { navigate({ to: "/login" }).catch(() => {}); return; }
-    if (savePending) return;
-    setSavePending(true);
-    setSaveError(null);
-    const { error } = saved
-      ? await supabase.from("saved_clinics").delete().eq("user_id", userId).eq("clinic_id", id)
-      : await supabase.from("saved_clinics").insert({ user_id: userId, clinic_id: id });
-    setSavePending(false);
-    if (error) {
-      setSaveError(saved ? "Could not remove from saved. Try again." : "Could not save. Try again.");
-      return;
-    }
-    setSaved(!saved);
-  }
 
   useEffect(() => {
     try {
@@ -639,9 +610,8 @@ function ClinicDetailPage() {
   }, [id]);
 
   useEffect(() => {
-    const aboutCount = videos.filter((v) => v.relationship !== "official").length;
-    setActiveVideoTab(aboutCount > 0 ? "about" : "official");
     setShowAllVideos(false);
+    setShowAllPosts(false);
   }, [videos]);
 
   useEffect(() => {
@@ -903,9 +873,13 @@ function ClinicDetailPage() {
   const hasYelp = clinic.yelp_rating != null && sourced(clinic, "yelp_rating");
   const aboutVideos = videos.filter((v) => v.relationship !== "official");
   const officialVideos = videos.filter((v) => v.relationship === "official");
-  const visibleVideos = activeVideoTab === "about" ? aboutVideos : officialVideos;
   const videoPlatform = activeVideo?.platform === "tiktok" ? "tiktok" : "instagram";
   const videoPlatformLabel = videoPlatform === "tiktok" ? "TikTok" : "Instagram";
+
+  const videoGrid = (list: any[], all: boolean, showAll: () => void, empty: string) => list.length === 0 ? <EmptyState>{empty}</EmptyState> : <>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 7 }}>{list.slice(0, all ? list.length : 6).map((v) => <VideoCard key={v.id} v={v} onPlay={() => { setActiveVideo(v); logIntent("video_play", v.platform === "tiktok" ? "tiktok" : "instagram", "clinic_posts"); }} />)}</div>
+    {list.length > 6 && !all && <button type="button" onClick={showAll} style={{ display: "block", margin: "12px auto 0", minHeight: 44, background: "none", border: `0.5px solid ${BORDER}`, borderRadius: 6, color: ESPRESSO, fontSize: 10.5, fontWeight: 700, padding: "6px 12px", cursor: "pointer" }}>See all {list.length}</button>}
+  </>;
 
   const sectionNodes: { key: string; hasData: boolean; node: React.ReactNode }[] = [
     {
@@ -947,18 +921,9 @@ function ClinicDetailPage() {
       ),
     },
     {
-      key: "videos", hasData: videos.length > 0, node: (
+      key: "videos", hasData: aboutVideos.length > 0, node: (
         <Section title="Videos">
-          <div role="tablist" aria-label="Clinic videos" style={{ display: "flex", borderBottom: `0.5px solid ${BORDER}`, marginBottom: 10 }}>
-            {(["about", "official"] as const).map((tab) => {
-              const count = tab === "about" ? aboutVideos.length : officialVideos.length;
-              return <button key={tab} type="button" role="tab" aria-selected={activeVideoTab === tab} onClick={() => { setActiveVideoTab(tab); setShowAllVideos(false); }} style={{ flex: 1, background: "none", border: "none", borderBottom: activeVideoTab === tab ? `2px solid ${CRIMSON}` : "2px solid transparent", color: activeVideoTab === tab ? ESPRESSO : MUTED, fontSize: 10.5, fontWeight: activeVideoTab === tab ? 700 : 600, padding: "8px 3px 6px", cursor: "pointer" }}>{tab === "about" ? "About this clinic" : "From the clinic"}{count > 0 ? ` (${count})` : ""}</button>;
-            })}
-          </div>
-          {visibleVideos.length > 0 ? <>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 7 }}>{visibleVideos.slice(0, showAllVideos ? visibleVideos.length : 6).map((v) => <VideoCard key={v.id} v={v} onPlay={() => { setActiveVideo(v); logIntent("video_play", v.platform === "tiktok" ? "tiktok" : "instagram", "clinic_posts"); }} />)}</div>
-            {visibleVideos.length > 6 && !showAllVideos && <button type="button" onClick={() => setShowAllVideos(true)} style={{ display: "block", margin: "12px auto 0", background: "none", border: `0.5px solid ${BORDER}`, borderRadius: 6, color: ESPRESSO, fontSize: 10.5, fontWeight: 700, padding: "6px 12px", cursor: "pointer" }}>See all {visibleVideos.length}</button>}
-          </> : <EmptyState>{activeVideoTab === "about" ? "Videos about this clinic from people who went and from creators. Each card says who posted it and carries a paid-partnership label where one was disclosed. None collected yet." : "Posts from this clinic's own Instagram and TikTok accounts. None recorded yet."}</EmptyState>}
+          {videoGrid(aboutVideos, showAllVideos, () => setShowAllVideos(true), "Videos about this clinic from people who went and from creators. Each card says who posted it and carries a paid-partnership label where one was disclosed. None collected yet.")}
         </Section>
       ),
     },
@@ -1012,19 +977,7 @@ function ClinicDetailPage() {
         }}>
           <ArrowLeft size={16} /> Clinics
         </Link>
-        {saveError && (
-          <span role="alert" style={{ flex: 1, textAlign: "right", marginRight: 12, fontSize: 11, color: CRIMSON }}>{saveError}</span>
-        )}
         <div style={{ display: "flex", gap: 14 }}>
-          <button
-            onClick={() => { void toggleSaved(); }}
-            disabled={savePending}
-            aria-label={saved ? "Remove from saved clinics" : "Save clinic"}
-            aria-pressed={saved}
-            style={{ background: "none", border: "none", cursor: savePending ? "default" : "pointer", padding: 0, opacity: savePending ? 0.5 : 1 }}
-          >
-            <Heart size={18} color={saved ? CRIMSON : ESPRESSO} fill={saved ? CRIMSON : "none"} />
-          </button>
           <button
             onClick={() => { if (navigator.share) navigator.share({ title: clinic.name, url: window.location.href }).catch(() => {}); }}
             style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}
@@ -1089,6 +1042,14 @@ function ClinicDetailPage() {
           {/* Distance needs an origin; there is none, so it stays off (see userOrigin). */}
           <span>{clinic.neighborhood ?? ""}{userOrigin && clinic.distance_miles != null ? ` · ${clinic.distance_miles} mi` : ""}</span>
         </div>
+        {followers !== null && (
+          <div style={{ fontSize: 13, color: ESPRESSO, marginBottom: 10 }}><b>{followers}</b> {countLabel(followers, "follower", "followers")}</div>
+        )}
+        <FollowClinicButton me={userId} clinicId={id} name={clinic.name} style={{ width: "100%" }}
+          onChanged={(on) => setFollowers((n) => (n === null ? n : Math.max(0, n + (on ? 1 : -1))))} />
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 8, fontSize: 12, color: "#6B5A4E" }}>
+          <Lock size={12} aria-hidden /> Private. The clinic never sees your name.
+        </div>
         {/* The figure always carries its sample size and states no verdict of its own. */}
         {userSkin && userSkinScore && (
           <div style={{
@@ -1123,7 +1084,7 @@ function ClinicDetailPage() {
 
       {/* Shared page tabs; local state only. */}
       <div role="tablist" aria-label="Clinic details" style={{ display: "flex", borderBottom: `0.5px solid ${BORDER}` }}>
-        {(["info", "tea"] as const).map((tab) => (
+        {(["info", "tea", "posts"] as const).map((tab) => (
           <button
             key={tab}
             type="button"
@@ -1143,7 +1104,12 @@ function ClinicDetailPage() {
         ))}
       </div>
 
-      {pageTab === "info" ? (
+      {pageTab === "posts" ? (
+        <Section title="Posts">
+          <div style={{ fontSize: 12, color: "#6B5A4E", marginBottom: 10 }}>Written by the clinic. These are not reviews.</div>
+          {videoGrid(officialVideos, showAllPosts, () => setShowAllPosts(true), "Posts from this clinic's own Instagram and TikTok accounts. None recorded yet.")}
+        </Section>
+      ) : pageTab === "info" ? (
         <>
           {sortedSectionNodes.map((section) => <div key={section.key}>{section.node}</div>)}
 

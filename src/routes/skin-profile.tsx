@@ -6,13 +6,13 @@ import { lookPageTitle } from "@/lib/lookPage";
 import LookTextTile from "@/components/LookTextTile";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
-import { Plus, Lock, Star, X, Bookmark, Link2, Download, Heart, ArrowRight, User, Settings, Bell } from "lucide-react";
+import { Plus, Lock, Star, X, Bookmark, Link2, Download, ArrowRight, User, Settings, Bell } from "lucide-react";
 import { useUnreadCount } from "@/lib/notifications";
 import { UsernameSetter } from "@/components/SettingsParts";
+import { Stat } from "@/components/FollowParts";
+import { countLabel, fetchFollowCounts, useClinicFollows, type FollowCounts } from "@/lib/follows";
 import BottomNav from "@/components/BottomNav";
 import AppFrame from "@/components/AppFrame";
-import { ClinicImage } from "@/components/ClinicImage";
-import { displayImages, useCategoryImages } from "@/lib/clinicPhotos";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchSavedPosts, fetchUserPosts, USER_POST_LABEL, type UserPost } from "@/lib/userPosts";
 import PostGrid, { type GridPost } from "@/components/PostGrid";
@@ -425,6 +425,8 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
           </div>
         )}
 
+        {userId && <OwnFollows userId={userId} username={profile?.username ?? null} />}
+
         {/* WHAT I'VE DONE strip — an account's own treatment log, so it only renders when signed in. */}
         {userId && <WhatIveDoneStrip logs={logs} onTogglePublic={onTogglePublic} onAdd={onAddLog} />}
 
@@ -449,6 +451,33 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
         )}
       </div>
     </header>
+  );
+}
+
+// Followers, following and, for the owner only, the clinics they follow (Chi, 2026-12-21). Each opens its list.
+function OwnFollows({ userId, username }: { userId: string; username: string | null }) {
+  const navigate = useNavigate();
+  const clinics = useClinicFollows(userId);
+  const [counts, setCounts] = useState<FollowCounts | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetchFollowCounts(userId).then((c) => { if (alive) setCounts(c); });
+    return () => { alive = false; };
+  }, [userId]);
+  const open = (tab: "followers" | "following" | "clinics") => () => { navigate({ to: "/follows", search: { tab } }).catch(() => {}); };
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div style={{ display: "flex" }}>
+        <Stat value={counts?.followers ?? null} label={countLabel(counts?.followers ?? 0, "follower", "followers")} onClick={open("followers")} />
+        <Stat value={counts?.following ?? null} label="following" onClick={open("following")} />
+        <Stat value={clinics?.size ?? null} label={<><Lock size={11} aria-label="Only you can see" /> {countLabel(clinics?.size ?? 0, "clinic", "clinics")}</>} onClick={open("clinics")} />
+      </div>
+      {username && (
+        <Link to="/profile/$username" params={{ username }} style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 44, marginTop: 8, borderRadius: 999, border: `1px solid ${C.ink}`, color: C.ink, fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
+          See what others see
+        </Link>
+      )}
+    </div>
   );
 }
 
@@ -1220,11 +1249,8 @@ function CrimsonLabel({ children }: { children: ReactNode }) {
 
 function SavedTab({ userId }: { userId: string | null }) {
   const [active, setActive] = useState("Recently Saved");
-  const navigate = useNavigate();
   const [savedProducts, setSavedProducts] = useState<SavedProductRow[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
-  const categoryImages = useCategoryImages();
-  const [savedClinics, setSavedClinics] = useState<Array<{ id: string; name: string; neighborhood: string | null; best_for: string[] | null; photos: unknown; category: string | null; }>>([]);
   const [savedPosts, setSavedPosts] = useState<UserPost[]>([]);
   const [savedPostsError, setSavedPostsError] = useState(false);
   // Sub-tab inside Saved Posts. null = not chosen yet: the default is Looks when the person has at least one
@@ -1248,12 +1274,6 @@ function SavedTab({ userId }: { userId: string | null }) {
       finally { if (alive) setLoadingProducts(false); }
     })();
     (async () => {
-      const { data: scs } = await supabase
-        .from("saved_clinics")
-        .select("clinic_id, clinics!inner(id,name,neighborhood,best_for,photos,category,listing_filter)")
-        .eq("user_id", userId)
-        .eq("clinics.listing_filter", "passed");
-      if (alive) setSavedClinics(((scs as any[]) ?? []).map(r => r.clinics).filter(Boolean));
       const lookRes = await (supabase as any).from("saved_looks")
         .select("page_id, created_at, post_pages!saved_looks_page_id_fkey(id, name, occasion, person:people!post_pages_person_id_fkey(name))")
         .eq("user_id", userId).order("created_at", { ascending: false }).limit(200);
@@ -1328,12 +1348,6 @@ function SavedTab({ userId }: { userId: string | null }) {
     } catch {}
   };
 
-  const unsaveClinic = async (id: string) => {
-    setSavedClinics(cs => cs.filter(c => c.id !== id));
-    if (userId) await supabase.from("saved_clinics").delete().eq("user_id", userId).eq("clinic_id", id);
-  };
-
-
   return (
     <>
       <PrivateLabel />
@@ -1373,46 +1387,9 @@ function SavedTab({ userId }: { userId: string | null }) {
         </div>
       )}
 
-      {/* Section 2 — Saved Clinics */}
-      <CrimsonLabel>Saved Clinics</CrimsonLabel>
-      {savedClinics.length === 0 ? (
-        <div style={{ fontSize: 12, color: C.textLight, textAlign: "center", padding: "16px 8px", border: `0.5px solid #E8DDD4`, borderRadius: 10, background: "#FFFFFF" }}>
-          No saved clinics yet. Tap ♥ on any clinic to save it.
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {savedClinics.map(cl => {
-            const tags = (cl.best_for ?? []).slice(0, 3);
-            return (
-              <div key={cl.id}
-                onClick={() => navigate({ to: "/clinics/$id", params: { id: cl.id } })}
-                style={{ background: "#FFFFFF", border: `0.5px solid #E8DDD4`, borderRadius: 12, overflow: "hidden", cursor: "pointer" }}>
-                {/* One image path for every clinic surface. No clinic has photos, so this is the category image
-                    marked "Photo coming soon" — never tan tiles posing as extra photos. */}
-                <ClinicImage images={displayImages(cl, categoryImages)} height={96} />
-                <div style={{ padding: 10, position: "relative" }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#1C0A00" }}>{cl.name}</div>
-                  {cl.neighborhood && <div style={{ fontSize: 10, color: "#999", marginTop: 2 }}>{cl.neighborhood}</div>}
-                  {tags.length > 0 && (
-                    <div style={{ display: "flex", gap: 4, marginTop: 6, flexWrap: "wrap" }}>
-                      {tags.map((t, i) => (
-                        <span key={i} style={{ background: "#F0E8E0", color: "#1C0A00", fontSize: 9, fontWeight: 600, padding: "2px 6px", borderRadius: 3 }}>{t}</span>
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    onClick={(e) => { e.stopPropagation(); unsaveClinic(cl.id); }}
-                    style={{ position: "absolute", bottom: 8, right: 10, background: "transparent", border: "none", padding: 4, cursor: "pointer" }}>
-                    <Heart size={16} color="#A8001C" fill="#A8001C" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {/* Clinics are followed, not saved (Chi, 2026-12-21): they are on /follows, opened from the profile header. */}
 
-      {/* Section 3 — Saved Posts: saved Product Talk posts (saved_posts, post_type 'product', 2026-12-06), Treatment
+      {/* Section 2 — Saved Posts: saved Product Talk posts (saved_posts, post_type 'product', 2026-12-06), Treatment
           Talk saves (saved_posts, post_type 'treatment') and Surgery Talk saves (surgery_saves), each with its post's
           content. The section always renders; with nothing saved it says so. Looks (photo-first) and Posts (the rows
           this section has always shown) are two views of the same list. */}

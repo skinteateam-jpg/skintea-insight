@@ -6,7 +6,8 @@ import { lookPageTitle } from "@/lib/lookPage";
 import LookTextTile from "@/components/LookTextTile";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
-import { Plus, Lock, Star, X, Bookmark, Link2, Download, Heart, ArrowRight, User, Settings } from "lucide-react";
+import { Plus, Lock, Star, X, Bookmark, Link2, Download, Heart, ArrowRight, User, Settings, Bell } from "lucide-react";
+import { useUnreadCount } from "@/lib/notifications";
 import { UsernameSetter } from "@/components/SettingsParts";
 import BottomNav from "@/components/BottomNav";
 import AppFrame from "@/components/AppFrame";
@@ -375,6 +376,7 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
     { id: "saved", icon: "🔖", label: "Saved", private: true },
     { id: "chart", icon: "📋", label: "Skin Chart", private: true },
   ];
+  const unreadCount = useUnreadCount(userId);
   return (
     <header style={{ position: "sticky", top: 0, zIndex: 30, background: C.surface, borderBottom: `1px solid ${C.border}` }}>
       <div style={{ maxWidth: 960, margin: "0 auto", padding: userId ? "16px 16px 0" : "16px 16px 16px" }}>
@@ -413,6 +415,10 @@ function Header({ persona, tab, setTab, logs, onTogglePublic, onAddLog, userId, 
               {userId && profile && !profile.username && <UsernameSetter userId={userId} compact />}
             </div>
             {/* Settings (Chi, 2026-12-20): sign out, username, skin type, makeup artist setting and privacy live on /settings. */}
+            <Link to="/notifications" aria-label={(unreadCount ?? 0) > 0 ? "Notifications, new" : "Notifications"} style={{ position: "relative", width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", alignSelf: "flex-start", flexShrink: 0, color: C.ink }}>
+              <Bell size={24} strokeWidth={1.8} aria-hidden />
+              {(unreadCount ?? 0) > 0 && <span style={{ position: "absolute", top: 9, right: 10, width: 9, height: 9, borderRadius: 999, background: "#A8001C", border: "2px solid #FFFCF8" }} />}
+            </Link>
             <Link to="/settings" aria-label="Settings" style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", alignSelf: "flex-start", flexShrink: 0, color: C.ink }}>
               <Settings size={24} strokeWidth={1.8} aria-hidden />
             </Link>

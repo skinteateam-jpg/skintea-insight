@@ -2,6 +2,8 @@
  * the top-level comment. Names and avatars come from the commenter's own profile; a commenter without a
  * username is shown without one, never with an invented name. The input is fixed to the bottom of the screen;
  * the post page has no bottom navigation bar, so it sits on the bottom edge. */
+import { isBlockedError, useBlockedIds } from "@/lib/blocks";
+import { isInviteOnlyError } from "@/lib/invites";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -53,7 +55,14 @@ export default function LookComments({
   const [fireCounts, setFireCounts] = React.useState<Map<string, number>>(new Map());
   const [myFires, setMyFires] = React.useState<Set<string>>(new Set());
   const firing = React.useRef(new Set<string>());
-  const [comments, setComments] = React.useState<LookComment[]>([]);
+  const [allComments, setComments] = React.useState<LookComment[]>([]);
+  // Blocks (2026-12-21): comments and answers by people the reader blocked, and replies under them, are not shown.
+  const blocked = useBlockedIds(userId);
+  const comments = React.useMemo(() => {
+    if (blocked.size === 0) return allComments;
+    const gone = new Set(allComments.filter((c) => blocked.has(c.userId)).map((c) => c.id));
+    return allComments.filter((c) => !gone.has(c.id) && !(c.parentId && gone.has(c.parentId)));
+  }, [allComments, blocked]);
   const [profiles, setProfiles] = React.useState<Map<string, Profile>>(new Map());
   const [state, setState] = React.useState<"loading" | "ready" | "failed">("loading");
   const [text, setText] = React.useState("");
@@ -170,7 +179,7 @@ export default function LookComments({
       .select(COLS).single();
     setPosting(false);
     if (insertError || !data) {
-      setError(`Couldn't post your ${isQuestion ? "answer" : "comment"}: ${insertError?.message ?? "nothing was saved"}`);
+      setError(isBlockedError(insertError) ? "You can't comment here." : isInviteOnlyError(insertError) ? "Rating a product in an answer is for Founding Members. You can still answer without a rating." : `Couldn't post your ${isQuestion ? "answer" : "comment"}: ${insertError?.message ?? "nothing was saved"}`);
       return;
     }
     const row = mapRow(data as Row);

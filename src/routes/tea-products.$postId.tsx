@@ -27,6 +27,8 @@ import { countTriedResults } from "@/lib/postPages";
 import { isQuestionPost } from "@/lib/postAnswers";
 import PostGrid, { type GridPost } from "@/components/PostGrid";
 import ReportPost from "@/components/ReportPost";
+import BlockUser from "@/components/BlockUser";
+import EditPostSheet from "@/components/EditPostSheet";
 import { TriedCountsRow } from "@/components/PostPageView";
 
 export const Route = createFileRoute("/tea-products/$postId")({
@@ -41,6 +43,7 @@ function PostDetailPage() {
   const navigate = useNavigate();
   const [post, setPost] = React.useState<ProductPost | null>(null);
   const [items, setItems] = React.useState<LookTeaItem[]>([]);
+  const [editing, setEditing] = React.useState(false);
   const [state, setState] = React.useState<"loading" | "ready" | "missing" | "failed">("loading");
   const [userId, setUserId] = React.useState<string | null>(null);
   const [rowError, setRowError] = React.useState<string | null>(null);
@@ -298,6 +301,28 @@ function PostDetailPage() {
         </div>
       )}
       {!isOwn && !post.hiddenAt && <ReportPost postId={post.id} userId={userId} />}
+      {!isOwn && userId && post.authorUsername && (
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <BlockUser me={userId} them={post.userId} username={post.authorUsername} />
+        </div>
+      )}
+      {isOwn && !post.hiddenAt && (
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          style={{ width: "100%", marginTop: 12, background: "#fff", border: CARD_BORDER, borderRadius: 12, minHeight: 44, fontSize: 13, color: ESPRESSO, cursor: "pointer", fontFamily: SANS }}
+        >
+          Edit post
+        </button>
+      )}
+      {editing && isOwn && (
+        <EditPostSheet
+          postId={post.id} title={post.title} body={post.body} hashtags={post.hashtags} items={items}
+          allowJustGot={isLook}
+          onClose={() => setEditing(false)}
+          onSaved={() => { setEditing(false); window.location.reload(); }}
+        />
+      )}
       {isLook && isOwn && (
         <button
           type="button"
@@ -352,6 +377,7 @@ function PostDetailPage() {
             tag: post.tag,
             hashtags: post.hashtags,
             created_at: post.createdAt,
+            edited_at: post.editedAt,
             link_url: post.linkUrl,
             link_platform: post.linkPlatform,
             link_owner: post.linkOwner,

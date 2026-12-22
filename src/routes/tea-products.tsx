@@ -1,3 +1,4 @@
+import { INVITE_ONLY_MESSAGE, isInviteOnlyError } from "@/lib/invites";
 import * as React from "react";
 import { createFileRoute, useNavigate, Outlet, useMatchRoute, Link } from "@tanstack/react-router";
 import BottomNav from "@/components/BottomNav";
@@ -5,6 +6,9 @@ import Footer from "@/components/Footer";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { fetchOwnMakeupPro } from "@/lib/makeupPro";
 import { useCurrentAvatar } from "@/lib/currentAvatars";
+import { useIsMember } from "@/lib/invites";
+import { useBlockedIds } from "@/lib/blocks";
+import InviteOnlySheet from "@/components/InviteOnlySheet";
 import { supabase } from "@/integrations/supabase/client";
 import { X, Plus, Search } from "lucide-react";
 import TalkPostCard, {
@@ -166,11 +170,12 @@ export type ProductPost = {
   hashtags: string[];
   steps: { num: number; label: string; product: string }[];
   createdAt: string;
+  editedAt: string | null;
   product: TaggedProduct | null;
 };
 
 export const PRODUCT_POST_COLS =
-  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, link_owner, link_author, link_title, link_cover_path, link_status, kind, page_id, tried_post_id, tried_result, hidden_at, page:post_pages!product_posts_page_id_fkey(id, kind, name), tried:tried_post_id(id, title, username), products(id, name, brand, image_url)";
+  "id, product_id, user_id, username, avatar_url, skin_type, headline, title, body, loved, photo_urls, verdict, usage_duration, when_to_use, how_much, watch_out, post_type, tag, hashtags, steps, created_at, quoted_post_id, link_url, link_platform, link_owner, link_author, link_title, link_cover_path, link_status, kind, page_id, tried_post_id, tried_result, hidden_at, edited_at, page:post_pages!product_posts_page_id_fkey(id, kind, name), tried:tried_post_id(id, title, username), products(id, name, brand, image_url)";
 
 export function mapProductPost(row: any): ProductPost {
   const p = row?.products ?? null;
@@ -216,6 +221,7 @@ export function mapProductPost(row: any): ProductPost {
       .filter((s: any) => s && typeof s.label === "string")
       .map((s: any, i: number) => ({ num: Number(s.num) || i + 1, label: String(s.label), product: String(s.product ?? "") })),
     createdAt: row.created_at,
+    editedAt: row.edited_at ?? null,
     product: p ? { id: p.id, name: p.name, brand: p.brand ?? "", image: p.image_url ?? undefined } : null,
   };
 }
@@ -428,6 +434,11 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   const searchedPeople = search.trim() ? peopleForSearch(search, searchPeople) : [];
   const { posts, itemsByPost, loading, failed, reload, setPosts, hasMore, loadingMore, moreFailed, loadMore } = useProductPosts();
   const { viewer, loaded: viewerLoaded, setViewerSkinType } = useViewerProfile();
+  // Founding Members (2026-12-21): a signed-in non-member sees the invite sheet instead of the post form.
+  const isMember = useIsMember(viewer?.userId);
+  const [memberOverride, setMemberOverride] = React.useState(false);
+  const blockedIds = useBlockedIds(viewer?.userId);
+  const canPost = isMember !== false || memberOverride; // unknown: let the form open; the database still refuses a non-member
   // Stage 3b: "I tried this" / "Guess the products" on a look or tip page opens the sheet already linked.
   const [composeConnection, setComposeConnection] = React.useState<{ connection: DraftConnection; intent: LookIntent } | null>(null);
   const [composeProduct, setComposeProduct] = React.useState<LookProduct | null>(null);
@@ -696,7 +707,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
           {hasFeed && (
             <PostGrid
               label="Tea posts"
-              posts={filtered.map((post) => ({
+              posts={filtered.filter((post) => !blockedIds.has(post.userId)).map((post) => ({
                 id: post.id, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photoUrls,
                 linkCoverPath: post.linkCoverPath, linkStatus: post.linkStatus, linkPlatform: post.linkPlatform,
                 pageKind: post.pageKind,
@@ -748,10 +759,13 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
         onReview={(product) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(null); setComposeProduct(product); setComposeTag(null); setComposeOpen(true); }}
         onTag={(tag) => { setComposePrompt(undefined); setQuoteTarget(null); setComposeConnection(null); setComposeProduct(null); setComposeTag(tag); setComposeOpen(true); }}
       />
+      {viewer && composeOpen && isMember === false && !memberOverride && (
+        <InviteOnlySheet userId={viewer.userId} onClose={() => setComposeOpen(false)} onJoined={() => setMemberOverride(true)} />
+      )}
       {/* Compose sheet */}
       {viewer && (
         <ComposeSheet
-          open={composeOpen}
+          open={composeOpen && canPost}
           onOpenChange={(next) => { setComposeOpen(next); if (!next) setComposeTag(null); }}
           promptContext={composePrompt}
           quotedPostId={quoteTarget}
@@ -1494,7 +1508,7 @@ function ComposeSheet({
       postingRef.current = false;
       if (!openRef.current) discardUploadedPhotos();
       setSubmitting(false);
-      setSubmitError(`Couldn't post: ${error?.message ?? "the post could not be created"}`);
+      setSubmitError(isInviteOnlyError(error) ? INVITE_ONLY_MESSAGE : `Couldn't post: ${error?.message ?? "the post could not be created"}`);
       return;
     }
 

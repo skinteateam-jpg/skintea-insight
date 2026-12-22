@@ -1,5 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { House, ShoppingBag, Coffee, MapPin, User } from "lucide-react";
+import { useSessionUser } from "@/lib/session";
+import { useUnreadCount } from "@/lib/notifications";
+import { useRedeemPendingInvite } from "@/lib/invites";
 
 const ACTIVE_TEXT = "#1C0A00";
 const ACTIVE_DOT = "#A8001C";
@@ -17,6 +20,9 @@ const TABS = [
 
 export default function BottomNav() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { userId } = useSessionUser();
+  const unread = useUnreadCount(userId);
+  useRedeemPendingInvite(userId);
 
   return (
     <nav
@@ -34,7 +40,12 @@ export default function BottomNav() {
               className="flex flex-1 flex-col items-center gap-0.5 py-1"
               style={{ color, textDecoration: "none" }}
             >
-              <Icon size={20} />
+              <span style={{ position: "relative", display: "inline-flex" }}>
+                <Icon size={20} />
+                {to === "/skin-profile" && (unread ?? 0) > 0 && (
+                  <span aria-label="New notifications" style={{ position: "absolute", top: -2, right: -4, width: 8, height: 8, borderRadius: 999, background: ACTIVE_DOT, border: `1.5px solid ${BG}` }} />
+                )}
+              </span>
               <span className="text-[10px] font-medium">{label}</span>
               <span
                 style={{

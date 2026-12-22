@@ -1,3 +1,4 @@
+import { INVITE_ONLY_MESSAGE, isInviteOnlyError } from "@/lib/invites";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -161,7 +162,7 @@ export default function TreatmentTea({
     });
     setSubmitting(false);
     // On failure the form stays open with everything the member typed.
-    if (insertError) { setError(`Couldn't post: ${insertError.message}`); return; }
+    if (insertError) { setError(isInviteOnlyError(insertError) ? INVITE_ONLY_MESSAGE : `Couldn't post: ${insertError.message}`); return; }
     setShowForm(false); setMore(false);
     setWhatHappened(""); setSurprisedMe(""); setWorksFor(""); setWarnIf("");
     setOutcome(null); setCost(""); setSessions(""); setSkinType(null); setTimesTag(null); setPostNamed(false);

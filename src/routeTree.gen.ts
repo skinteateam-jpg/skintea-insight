@@ -15,6 +15,7 @@ import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as DisclosureRouteImport } from './routes/disclosure'
 import { Route as ForClinicsRouteImport } from './routes/for-clinics'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProductsRouteImport } from './routes/products'
 import { Route as QuizRouteImport } from './routes/quiz'
@@ -28,6 +29,8 @@ import { Route as TeaProductsRouteImport } from './routes/tea-products'
 import { Route as TreatmentTalkRouteImport } from './routes/treatment-talk'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminClinicIntentsRouteImport } from './routes/admin.clinic-intents'
+import { Route as AdminFeedbackRouteImport } from './routes/admin.feedback'
+import { Route as AdminInvitesRouteImport } from './routes/admin.invites'
 import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminRetailersRouteImport } from './routes/admin.retailers'
 import { Route as AdminTreatmentsRouteImport } from './routes/admin.treatments'
@@ -36,12 +39,16 @@ import { Route as CategorySlugRouteImport } from './routes/category.$slug'
 import { Route as ClinicsIndexRouteImport } from './routes/clinics.index'
 import { Route as ClinicsIdRouteImport } from './routes/clinics/$id'
 import { Route as ConcernsSlugRouteImport } from './routes/concerns.$slug'
+import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as LooksPageIdRouteImport } from './routes/looks.$pageId'
 import { Route as PeopleSlugRouteImport } from './routes/people.$slug'
 import { Route as ProductDetailIdRouteImport } from './routes/product-detail.$id'
 import { Route as ProfileUsernameRouteImport } from './routes/profile.$username'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsBlockedRouteImport } from './routes/settings.blocked'
 import { Route as SettingsDeleteRouteImport } from './routes/settings.delete'
+import { Route as SettingsHelpRouteImport } from './routes/settings.help'
+import { Route as SettingsInviteRouteImport } from './routes/settings.invite'
 import { Route as SettingsLoginRouteImport } from './routes/settings.login'
 import { Route as SettingsMakeupRouteImport } from './routes/settings.makeup'
 import { Route as SettingsPhotoRouteImport } from './routes/settings.photo'
@@ -88,6 +95,11 @@ const ForClinicsRoute = ForClinicsRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -155,6 +167,16 @@ const AdminClinicIntentsRoute = AdminClinicIntentsRouteImport.update({
   path: '/admin/clinic-intents',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminFeedbackRoute = AdminFeedbackRouteImport.update({
+  id: '/admin/feedback',
+  path: '/admin/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminInvitesRoute = AdminInvitesRouteImport.update({
+  id: '/admin/invites',
+  path: '/admin/invites',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminReportsRoute = AdminReportsRouteImport.update({
   id: '/admin/reports',
   path: '/admin/reports',
@@ -195,6 +217,11 @@ const ConcernsSlugRoute = ConcernsSlugRouteImport.update({
   path: '/concerns/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JoinCodeRoute = JoinCodeRouteImport.update({
+  id: '/join/$code',
+  path: '/join/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LooksPageIdRoute = LooksPageIdRouteImport.update({
   id: '/looks/$pageId',
   path: '/looks/$pageId',
@@ -220,9 +247,24 @@ const SettingsIndexRoute = SettingsIndexRouteImport.update({
   path: '/settings/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsBlockedRoute = SettingsBlockedRouteImport.update({
+  id: '/settings/blocked',
+  path: '/settings/blocked',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsDeleteRoute = SettingsDeleteRouteImport.update({
   id: '/settings/delete',
   path: '/settings/delete',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsHelpRoute = SettingsHelpRouteImport.update({
+  id: '/settings/help',
+  path: '/settings/help',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsInviteRoute = SettingsInviteRouteImport.update({
+  id: '/settings/invite',
+  path: '/settings/invite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsLoginRoute = SettingsLoginRouteImport.update({
@@ -321,6 +363,7 @@ export interface FileRoutesByFullPath {
   '/disclosure': typeof DisclosureRoute
   '/for-clinics': typeof ForClinicsRoute
   '/login': typeof LoginRoute
+  '/notifications': typeof NotificationsRoute
   '/privacy': typeof PrivacyRoute
   '/products': typeof ProductsRoute
   '/quiz': typeof QuizRoute
@@ -333,6 +376,8 @@ export interface FileRoutesByFullPath {
   '/tea-products': typeof TeaProductsRouteWithChildren
   '/treatment-talk': typeof TreatmentTalkRoute
   '/admin/clinic-intents': typeof AdminClinicIntentsRoute
+  '/admin/feedback': typeof AdminFeedbackRoute
+  '/admin/invites': typeof AdminInvitesRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
@@ -340,11 +385,15 @@ export interface FileRoutesByFullPath {
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
+  '/join/$code': typeof JoinCodeRoute
   '/looks/$pageId': typeof LooksPageIdRoute
   '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
+  '/settings/blocked': typeof SettingsBlockedRoute
   '/settings/delete': typeof SettingsDeleteRoute
+  '/settings/help': typeof SettingsHelpRoute
+  '/settings/invite': typeof SettingsInviteRoute
   '/settings/login': typeof SettingsLoginRoute
   '/settings/makeup': typeof SettingsMakeupRoute
   '/settings/photo': typeof SettingsPhotoRoute
@@ -373,6 +422,7 @@ export interface FileRoutesByTo {
   '/disclosure': typeof DisclosureRoute
   '/for-clinics': typeof ForClinicsRoute
   '/login': typeof LoginRoute
+  '/notifications': typeof NotificationsRoute
   '/privacy': typeof PrivacyRoute
   '/products': typeof ProductsRoute
   '/quiz': typeof QuizRoute
@@ -385,6 +435,8 @@ export interface FileRoutesByTo {
   '/tea-products': typeof TeaProductsRouteWithChildren
   '/treatment-talk': typeof TreatmentTalkRoute
   '/admin/clinic-intents': typeof AdminClinicIntentsRoute
+  '/admin/feedback': typeof AdminFeedbackRoute
+  '/admin/invites': typeof AdminInvitesRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
@@ -392,11 +444,15 @@ export interface FileRoutesByTo {
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
+  '/join/$code': typeof JoinCodeRoute
   '/looks/$pageId': typeof LooksPageIdRoute
   '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
+  '/settings/blocked': typeof SettingsBlockedRoute
   '/settings/delete': typeof SettingsDeleteRoute
+  '/settings/help': typeof SettingsHelpRoute
+  '/settings/invite': typeof SettingsInviteRoute
   '/settings/login': typeof SettingsLoginRoute
   '/settings/makeup': typeof SettingsMakeupRoute
   '/settings/photo': typeof SettingsPhotoRoute
@@ -426,6 +482,7 @@ export interface FileRoutesById {
   '/disclosure': typeof DisclosureRoute
   '/for-clinics': typeof ForClinicsRoute
   '/login': typeof LoginRoute
+  '/notifications': typeof NotificationsRoute
   '/privacy': typeof PrivacyRoute
   '/products': typeof ProductsRoute
   '/quiz': typeof QuizRoute
@@ -438,6 +495,8 @@ export interface FileRoutesById {
   '/tea-products': typeof TeaProductsRouteWithChildren
   '/treatment-talk': typeof TreatmentTalkRoute
   '/admin/clinic-intents': typeof AdminClinicIntentsRoute
+  '/admin/feedback': typeof AdminFeedbackRoute
+  '/admin/invites': typeof AdminInvitesRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
@@ -445,11 +504,15 @@ export interface FileRoutesById {
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
+  '/join/$code': typeof JoinCodeRoute
   '/looks/$pageId': typeof LooksPageIdRoute
   '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
+  '/settings/blocked': typeof SettingsBlockedRoute
   '/settings/delete': typeof SettingsDeleteRoute
+  '/settings/help': typeof SettingsHelpRoute
+  '/settings/invite': typeof SettingsInviteRoute
   '/settings/login': typeof SettingsLoginRoute
   '/settings/makeup': typeof SettingsMakeupRoute
   '/settings/photo': typeof SettingsPhotoRoute
@@ -480,6 +543,7 @@ export interface FileRouteTypes {
     | '/disclosure'
     | '/for-clinics'
     | '/login'
+    | '/notifications'
     | '/privacy'
     | '/products'
     | '/quiz'
@@ -492,6 +556,8 @@ export interface FileRouteTypes {
     | '/tea-products'
     | '/treatment-talk'
     | '/admin/clinic-intents'
+    | '/admin/feedback'
+    | '/admin/invites'
     | '/admin/reports'
     | '/admin/retailers'
     | '/admin/treatments'
@@ -499,11 +565,15 @@ export interface FileRouteTypes {
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
+    | '/join/$code'
     | '/looks/$pageId'
     | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
+    | '/settings/blocked'
     | '/settings/delete'
+    | '/settings/help'
+    | '/settings/invite'
     | '/settings/login'
     | '/settings/makeup'
     | '/settings/photo'
@@ -532,6 +602,7 @@ export interface FileRouteTypes {
     | '/disclosure'
     | '/for-clinics'
     | '/login'
+    | '/notifications'
     | '/privacy'
     | '/products'
     | '/quiz'
@@ -544,6 +615,8 @@ export interface FileRouteTypes {
     | '/tea-products'
     | '/treatment-talk'
     | '/admin/clinic-intents'
+    | '/admin/feedback'
+    | '/admin/invites'
     | '/admin/reports'
     | '/admin/retailers'
     | '/admin/treatments'
@@ -551,11 +624,15 @@ export interface FileRouteTypes {
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
+    | '/join/$code'
     | '/looks/$pageId'
     | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
+    | '/settings/blocked'
     | '/settings/delete'
+    | '/settings/help'
+    | '/settings/invite'
     | '/settings/login'
     | '/settings/makeup'
     | '/settings/photo'
@@ -584,6 +661,7 @@ export interface FileRouteTypes {
     | '/disclosure'
     | '/for-clinics'
     | '/login'
+    | '/notifications'
     | '/privacy'
     | '/products'
     | '/quiz'
@@ -596,6 +674,8 @@ export interface FileRouteTypes {
     | '/tea-products'
     | '/treatment-talk'
     | '/admin/clinic-intents'
+    | '/admin/feedback'
+    | '/admin/invites'
     | '/admin/reports'
     | '/admin/retailers'
     | '/admin/treatments'
@@ -603,11 +683,15 @@ export interface FileRouteTypes {
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
+    | '/join/$code'
     | '/looks/$pageId'
     | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
+    | '/settings/blocked'
     | '/settings/delete'
+    | '/settings/help'
+    | '/settings/invite'
     | '/settings/login'
     | '/settings/makeup'
     | '/settings/photo'
@@ -637,6 +721,7 @@ export interface RootRouteChildren {
   DisclosureRoute: typeof DisclosureRoute
   ForClinicsRoute: typeof ForClinicsRoute
   LoginRoute: typeof LoginRoute
+  NotificationsRoute: typeof NotificationsRoute
   PrivacyRoute: typeof PrivacyRoute
   ProductsRoute: typeof ProductsRoute
   QuizRoute: typeof QuizRoute
@@ -649,6 +734,8 @@ export interface RootRouteChildren {
   TeaProductsRoute: typeof TeaProductsRouteWithChildren
   TreatmentTalkRoute: typeof TreatmentTalkRoute
   AdminClinicIntentsRoute: typeof AdminClinicIntentsRoute
+  AdminFeedbackRoute: typeof AdminFeedbackRoute
+  AdminInvitesRoute: typeof AdminInvitesRoute
   AdminReportsRoute: typeof AdminReportsRoute
   AdminRetailersRoute: typeof AdminRetailersRoute
   AdminTreatmentsRoute: typeof AdminTreatmentsRoute
@@ -656,11 +743,15 @@ export interface RootRouteChildren {
   CategorySlugRoute: typeof CategorySlugRoute
   ClinicsIdRoute: typeof ClinicsIdRoute
   ConcernsSlugRoute: typeof ConcernsSlugRoute
+  JoinCodeRoute: typeof JoinCodeRoute
   LooksPageIdRoute: typeof LooksPageIdRoute
   PeopleSlugRoute: typeof PeopleSlugRoute
   ProductDetailIdRoute: typeof ProductDetailIdRoute
   ProfileUsernameRoute: typeof ProfileUsernameRoute
+  SettingsBlockedRoute: typeof SettingsBlockedRoute
   SettingsDeleteRoute: typeof SettingsDeleteRoute
+  SettingsHelpRoute: typeof SettingsHelpRoute
+  SettingsInviteRoute: typeof SettingsInviteRoute
   SettingsLoginRoute: typeof SettingsLoginRoute
   SettingsMakeupRoute: typeof SettingsMakeupRoute
   SettingsPhotoRoute: typeof SettingsPhotoRoute
@@ -724,6 +815,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -817,6 +915,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminClinicIntentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/feedback': {
+      id: '/admin/feedback'
+      path: '/admin/feedback'
+      fullPath: '/admin/feedback'
+      preLoaderRoute: typeof AdminFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/invites': {
+      id: '/admin/invites'
+      path: '/admin/invites'
+      fullPath: '/admin/invites'
+      preLoaderRoute: typeof AdminInvitesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/reports': {
       id: '/admin/reports'
       path: '/admin/reports'
@@ -873,6 +985,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConcernsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/join/$code': {
+      id: '/join/$code'
+      path: '/join/$code'
+      fullPath: '/join/$code'
+      preLoaderRoute: typeof JoinCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/looks/$pageId': {
       id: '/looks/$pageId'
       path: '/looks/$pageId'
@@ -908,11 +1027,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/blocked': {
+      id: '/settings/blocked'
+      path: '/settings/blocked'
+      fullPath: '/settings/blocked'
+      preLoaderRoute: typeof SettingsBlockedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/delete': {
       id: '/settings/delete'
       path: '/settings/delete'
       fullPath: '/settings/delete'
       preLoaderRoute: typeof SettingsDeleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/help': {
+      id: '/settings/help'
+      path: '/settings/help'
+      fullPath: '/settings/help'
+      preLoaderRoute: typeof SettingsHelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/invite': {
+      id: '/settings/invite'
+      path: '/settings/invite'
+      fullPath: '/settings/invite'
+      preLoaderRoute: typeof SettingsInviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/login': {
@@ -1056,6 +1196,7 @@ const rootRouteChildren: RootRouteChildren = {
   DisclosureRoute: DisclosureRoute,
   ForClinicsRoute: ForClinicsRoute,
   LoginRoute: LoginRoute,
+  NotificationsRoute: NotificationsRoute,
   PrivacyRoute: PrivacyRoute,
   ProductsRoute: ProductsRoute,
   QuizRoute: QuizRoute,
@@ -1068,6 +1209,8 @@ const rootRouteChildren: RootRouteChildren = {
   TeaProductsRoute: TeaProductsRouteWithChildren,
   TreatmentTalkRoute: TreatmentTalkRoute,
   AdminClinicIntentsRoute: AdminClinicIntentsRoute,
+  AdminFeedbackRoute: AdminFeedbackRoute,
+  AdminInvitesRoute: AdminInvitesRoute,
   AdminReportsRoute: AdminReportsRoute,
   AdminRetailersRoute: AdminRetailersRoute,
   AdminTreatmentsRoute: AdminTreatmentsRoute,
@@ -1075,11 +1218,15 @@ const rootRouteChildren: RootRouteChildren = {
   CategorySlugRoute: CategorySlugRoute,
   ClinicsIdRoute: ClinicsIdRoute,
   ConcernsSlugRoute: ConcernsSlugRoute,
+  JoinCodeRoute: JoinCodeRoute,
   LooksPageIdRoute: LooksPageIdRoute,
   PeopleSlugRoute: PeopleSlugRoute,
   ProductDetailIdRoute: ProductDetailIdRoute,
   ProfileUsernameRoute: ProfileUsernameRoute,
+  SettingsBlockedRoute: SettingsBlockedRoute,
   SettingsDeleteRoute: SettingsDeleteRoute,
+  SettingsHelpRoute: SettingsHelpRoute,
+  SettingsInviteRoute: SettingsInviteRoute,
   SettingsLoginRoute: SettingsLoginRoute,
   SettingsMakeupRoute: SettingsMakeupRoute,
   SettingsPhotoRoute: SettingsPhotoRoute,

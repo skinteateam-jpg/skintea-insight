@@ -1,3 +1,4 @@
+import { INVITE_ONLY_MESSAGE, isInviteOnlyError } from "@/lib/invites";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -428,7 +429,7 @@ export function Composer({
     setSubmitting(false);
     // On failure the form stays open with everything the poster typed.
     if (insertError) {
-      setError(`Couldn't post: ${insertError.message}`);
+      setError(isInviteOnlyError(insertError) ? INVITE_ONLY_MESSAGE : `Couldn't post: ${insertError.message}`);
       return;
     }
     onCreated();

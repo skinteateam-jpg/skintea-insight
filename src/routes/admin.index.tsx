@@ -54,6 +54,8 @@ function AdminDashboard() {
     { label: "Retailers & shop links", to: "/admin/retailers", enabled: true },
     { label: "Trends", to: "/admin/trends", enabled: true },
     { label: "Reports", to: "/admin/reports", enabled: true },
+    { label: "Feedback", to: "/admin/feedback", enabled: true },
+    { label: "Invites", to: "/admin/invites", enabled: true },
     { label: "Posts", to: "#", enabled: false },
     { label: "Users", to: "#", enabled: false },
     { label: "Members", to: "#", enabled: false },

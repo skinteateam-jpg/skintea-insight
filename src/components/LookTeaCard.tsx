@@ -40,6 +40,8 @@ export type { LookTeaVerdict } from "@/lib/lookVerdicts";
 
 export type LookTeaPost = {
   id: string;
+  /** Set when the author edited the post (edit_my_post, 2026-12-21); the card then says "Edited". */
+  edited_at?: string | null;
   user_id: string;
   username: string | null;
   avatar_url: string | null;
@@ -853,7 +855,7 @@ export default function LookTeaCard({
   const watchOut = clean(post.watch_out);
   const body = clean(post.body);
   const captionLine = captionFirstLine(post.body);
-  const time = full ? shortAgo(post.created_at) : null;
+  const time = full ? [shortAgo(post.created_at), post.edited_at ? "Edited" : null].filter(Boolean).join(" · ") : null;
   const plainLine = [skinTypeLabel(skin), time].filter(Boolean).join(" · ");
   // Older looks carry one of the fixed tags as a key ("warned-you"); it reads as its label.
   const rawTag = clean(post.tag);

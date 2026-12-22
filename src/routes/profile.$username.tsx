@@ -1,3 +1,6 @@
+import BlockUser from "@/components/BlockUser";
+import { useBlockedIds } from "@/lib/blocks";
+import { useSessionUser } from "@/lib/session";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Flame, Lock, X, User } from "lucide-react";
@@ -72,6 +75,8 @@ type WishItem = {
 };
 
 function PublicProfilePage() {
+  const { userId: viewerId } = useSessionUser();
+  const blockedIds = useBlockedIds(viewerId);
   const { username } = Route.useParams();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<{ user_id: string; name: string | null; username: string | null } | null>(null);
@@ -255,7 +260,7 @@ function PublicProfilePage() {
                 ? <img src={(profile as any).avatar_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                 : <User size={26} color={C.muted} aria-hidden />}
             </div>
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 16 }}>@{profile.username}</div>
               {helpful && (
                 <button type="button" onClick={() => setAnswersOpen(true)}
@@ -265,6 +270,11 @@ function PublicProfilePage() {
               )}
             </div>
           </div>
+          {viewerId && viewerId !== profile.user_id && (
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: -8 }}>
+              <BlockUser me={viewerId} them={profile.user_id} username={profile.username} />
+            </div>
+          )}
           {knows.length > 0 && (
             <div role="group" aria-label="Knows about" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 10 }}>
               <span style={{ fontSize: 11, color: C.muted }}>Knows about</span>
@@ -337,7 +347,9 @@ function PublicProfilePage() {
           ) : gridPosts.length === 0 ? (
             <div style={{ fontSize: 13, color: C.muted, textAlign: "center", padding: "32px 12px" }}>No posts yet.</div>
           ) : (
-            <PostGrid label="Posts" posts={gridPosts} />
+            blockedIds.has(profile.user_id)
+              ? <div style={{ fontSize: 13, color: C.muted, textAlign: "center", padding: "32px 12px" }}>You blocked @{profile.username}. Unblock to see their posts.</div>
+              : <PostGrid label="Posts" posts={gridPosts} />
           )
         )}
 

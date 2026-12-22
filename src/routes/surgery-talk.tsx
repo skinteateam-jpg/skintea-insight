@@ -1,3 +1,4 @@
+import { INVITE_ONLY_MESSAGE, isInviteOnlyError } from "@/lib/invites";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -838,7 +839,7 @@ export function Composer({ onClose, surgeries, userId, onCreated, quotedPostId =
     const { error } = await supabase.from("surgery_posts").insert(payload);
     setSubmitting(false);
     // On failure the form stays open with everything the poster typed.
-    if (error) { setError(error.message); return; }
+    if (error) { setError(isInviteOnlyError(error) ? INVITE_ONLY_MESSAGE : error.message); return; }
     onCreated(); onClose();
   }
 

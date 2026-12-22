@@ -20,25 +20,8 @@ export const S = {
   heading: "Georgia, 'Times New Roman', serif",
 } as const;
 
-/** The signed-in user's id; undefined while loading, null when signed out. */
-export function useSessionUser(): { userId: string | null | undefined; email: string | null } {
-  const [userId, setUserId] = useState<string | null | undefined>(undefined);
-  const [email, setEmail] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!alive) return;
-      setUserId(data.session?.user?.id ?? null);
-      setEmail(data.session?.user?.email ?? null);
-    });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUserId(session?.user?.id ?? null);
-      setEmail(session?.user?.email ?? null);
-    });
-    return () => { alive = false; subscription.unsubscribe(); };
-  }, []);
-  return { userId, email };
-}
+export { useSessionUser } from "@/lib/session";
+import { useSessionUser } from "@/lib/session";
 
 export type OwnSettings = { username: string | null; skin_type: string | null; is_makeup_pro: boolean };
 

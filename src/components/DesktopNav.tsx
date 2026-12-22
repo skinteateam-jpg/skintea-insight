@@ -1,5 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { House, ShoppingBag, Coffee, MapPin, User, Bell } from "lucide-react";
+import { useSessionUser } from "@/lib/session";
+import { useUnreadCount } from "@/lib/notifications";
+import { useRedeemPendingInvite } from "@/lib/invites";
 
 const ESPRESSO = "#1C0A00";
 const CRIMSON = "#A8001C";
@@ -17,6 +20,9 @@ const TABS = [
 
 export default function DesktopNav() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { userId } = useSessionUser();
+  const unread = useUnreadCount(userId);
+  useRedeemPendingInvite(userId);
 
   return (
     <header
@@ -51,7 +57,10 @@ export default function DesktopNav() {
         </nav>
       </div>
       <div className="flex items-center gap-4" style={{ color: ESPRESSO }}>
-        <Bell size={18} />
+        <Link to="/notifications" aria-label={(unread ?? 0) > 0 ? "Notifications, new" : "Notifications"} style={{ position: "relative", display: "inline-flex", width: 44, height: 44, alignItems: "center", justifyContent: "center", color: ESPRESSO }}>
+          <Bell size={18} />
+          {(unread ?? 0) > 0 && <span style={{ position: "absolute", top: 10, right: 11, width: 8, height: 8, borderRadius: 999, background: "#A8001C" }} />}
+        </Link>
       </div>
     </header>
   );

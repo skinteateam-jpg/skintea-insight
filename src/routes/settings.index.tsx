@@ -39,9 +39,15 @@ function SettingsPage() {
         <SettingsRow to="/settings/login" label="Email and password" />
       </RowGroup>
 
+      <SectionLabel>Founding Members</SectionLabel>
+      <RowGroup>
+        <SettingsRow to="/settings/invite" label="Invite friends" />
+      </RowGroup>
+
       <SectionLabel>Privacy</SectionLabel>
       <RowGroup>
         <SettingsRow to="/settings/privacy" label="What's public on your profile" />
+        <SettingsRow to="/settings/blocked" label="Blocked accounts" />
       </RowGroup>
 
       <SectionLabel>For makeup artists</SectionLabel>
@@ -51,6 +57,7 @@ function SettingsPage() {
 
       <SectionLabel>About</SectionLabel>
       <RowGroup>
+        <SettingsRow to="/settings/help" label="Help and feedback" />
         <SettingsRow to="/privacy" label="Privacy policy" />
       </RowGroup>
 

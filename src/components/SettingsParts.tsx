@@ -7,6 +7,7 @@ import AppFrame from "@/components/AppFrame";
 import BottomNav from "@/components/BottomNav";
 import { supabase } from "@/integrations/supabase/client";
 import { skinTypeLabel } from "@/lib/skinTypes";
+import { fetchOwnMakeupPro } from "@/lib/makeupPro";
 
 export const S = {
   bg: "#FFFCF8",
@@ -48,16 +49,18 @@ export function useOwnSettings(userId: string | null | undefined) {
   useEffect(() => {
     if (!userId) { setRow(null); return; }
     let alive = true;
-    void (supabase as any).from("profiles").select("username, skin_type, is_makeup_pro").eq("user_id", userId).maybeSingle()
-      .then((res: any) => {
-        if (!alive) return;
-        if (res.error) { setError(true); return; }
-        setRow({
-          username: res.data?.username ?? null,
-          skin_type: res.data?.skin_type ?? null,
-          is_makeup_pro: !!res.data?.is_makeup_pro,
-        });
+    void Promise.all([
+      (supabase as any).from("profiles").select("username, skin_type").eq("user_id", userId).maybeSingle(),
+      fetchOwnMakeupPro(userId),
+    ]).then(([res, pro]: [any, boolean | null]) => {
+      if (!alive) return;
+      if (res.error || pro === null) { setError(true); return; }
+      setRow({
+        username: res.data?.username ?? null,
+        skin_type: res.data?.skin_type ?? null,
+        is_makeup_pro: pro,
       });
+    });
     return () => { alive = false; };
   }, [userId]);
   return { row, setRow, error };

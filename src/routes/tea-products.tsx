@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate, Outlet, useMatchRoute, Link } from "@tans
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { fetchOwnMakeupPro } from "@/lib/makeupPro";
 import { supabase } from "@/integrations/supabase/client";
 import { X, Plus, Search } from "lucide-react";
 import TalkPostCard, {
@@ -264,18 +265,19 @@ function useViewerProfile(): { viewer: ViewerProfile | null; loaded: boolean; se
       }
       const { data, error } = await supabase
         .from("profiles")
-        .select("username, avatar_url, skin_type, is_makeup_pro")
+        .select("username, avatar_url, skin_type")
         .eq("user_id", userId)
         .maybeSingle();
+      const pro = await fetchOwnMakeupPro(userId);
       if (cancelled) return;
       if (error) console.error("viewer profile fetch failed", error);
-      const row = data as { username: string | null; avatar_url: string | null; skin_type: string | null; is_makeup_pro?: boolean | null } | null;
+      const row = data as { username: string | null; avatar_url: string | null; skin_type: string | null } | null;
       setViewer({
         userId,
         username: row?.username ?? null,
         avatarUrl: row?.avatar_url ?? null,
         skinType: row?.skin_type ?? null,
-        isMakeupPro: !!row?.is_makeup_pro,
+        isMakeupPro: pro === true,
       });
       setLoaded(true);
     };

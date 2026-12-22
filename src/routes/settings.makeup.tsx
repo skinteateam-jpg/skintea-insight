@@ -11,9 +11,8 @@ export const Route = createFileRoute("/settings/makeup")({
 
 // 2026-12-20: asked once here, never in the post form. Only people who turn it on see "This is my work on a client"
 // when they post their own makeup; Skintea then files that post as A1 (the artist's work on a client).
-// profiles.is_makeup_pro: only its owner can change it and no page shows it to anyone else. Note (Lovable check, 2026-12-20):
-// signed-in members can still read other members' values through the API (policy "Profiles are viewable by everyone");
-// closing that needs a database change and waits for Chi.
+// profiles.is_makeup_pro: only its owner can read it (my_makeup_pro(), see src/lib/makeupPro.ts) or change it,
+// and no page shows it to anyone else.
 function MakeupSettings() {
   const { userId } = useSessionUser();
   const { row, setRow, error: loadError } = useOwnSettings(userId);

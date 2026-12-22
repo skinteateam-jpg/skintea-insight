@@ -1845,3 +1845,44 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   data created. A real switch of the setting was not exercised.
 - Generated database types refreshed (adds `my_makeup_pro`). No app code changes.
 - Migration: `drizzle/migrations/0024_makeup_pro_owner_only.sql`.
+
+## 2026-12-22: delete_account_data
+
+- Who: Lovable agent, on owner Chi's approval (decision 2026-12-21: a member can delete their own account and
+  everything they posted goes with it).
+- What:
+  - New function `delete_account_data(p_user uuid) RETURNS void`, plpgsql, SECURITY DEFINER, search_path
+    public, re-runnable. In one transaction:
+    - Deletes `product_posts` of the user (FKs remove items, fires, comments, trend links, reports about
+      them; `shelf_items.source_post_id` becomes NULL; the delete trigger removes the posts' updates).
+    - Deletes the user's own rows in `product_post_comments`, `product_post_fires`,
+      `product_post_comment_fires`, `saved_posts`, `saved_looks`, `saved_clinics`, `treatment_logs`,
+      `quiz_responses`, `post_votes`, `post_updates`, `surgery_likes`, `surgery_comments`, `surgery_saves`,
+      `surgery_posts`, `posting_blocks` (rows about them).
+    - Sets to NULL: `post_reports.reporter_id` (only where `contact_email` is set), `people.created_by`,
+      `trends.created_by` (skipped when there is nothing to change, because any update on `trends`
+      re-syncs every post), `posting_blocks.created_by`, `clinic_intent_events.user_id` (only where
+      `session_id` is set).
+    - Deletes `post_pages` the user created that no remaining `product_posts.page_id` points to.
+  - Added beyond the request (found in the pre-check):
+    - Before deleting posts, other members' posts whose `tried_post_id` points at the user's tip get
+      `tried_post_id = NULL`, and `tried_result = NULL` unless the post sits on a tip page. Without this
+      the FK's SET NULL is refused by `product_posts_tried_needs_tip_check` and
+      `product_posts_check_connections`, and the delete fails.
+    - `post_reports.decided_by` and `trend_tag_decisions.decided_by` are set to NULL (admin ids).
+    - A NULL `p_user` raises.
+  - EXECUTE revoked from PUBLIC, anon, authenticated; granted to service_role only.
+  - `NOTIFY pgrst, 'reload schema'`.
+- Known limits (owner's decision pending):
+  - `post_reports_reporter_or_email` requires a reporter or an email; a signed-in report has no email, so
+    its `reporter_id` stays after the account is gone.
+  - `clinic_intent_has_identity` requires a session or a user; an event with no session keeps its `user_id`.
+  - `post_pages.created_by` (NOT NULL) keeps the deleted user's id on pages other members' posts use.
+  - Other members' `saved_posts` and `post_votes` rows about the deleted posts are not removed (no FK;
+    same as when an author deletes a single post today).
+  - `leads` keeps its row (email and other contact fields) with `user_id` NULL after the auth user is
+    deleted.
+- Checked after applying (read-only): anon and a signed-in member are refused (401 / 403, permission denied
+  for function); service_role has EXECUTE. The function was NOT run on any account. Row counts unchanged.
+- Generated database types refreshed (adds `delete_account_data`). No app code changes.
+- Migration: `drizzle/migrations/0025_delete_account_data.sql`.

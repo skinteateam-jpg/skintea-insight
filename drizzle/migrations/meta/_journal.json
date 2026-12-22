@@ -176,6 +176,13 @@
       "when": 1797899769927,
       "tag": "0024_makeup_pro_owner_only",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797900175757,
+      "tag": "0025_delete_account_data",
+      "breakpoints": true
     }
   ]
 }

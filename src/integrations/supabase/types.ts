@@ -4006,6 +4006,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      delete_account_data: { Args: { p_user: string }; Returns: undefined }
       distinct_product_subcategories: {
         Args: Record<PropertyKey, never>
         Returns: {

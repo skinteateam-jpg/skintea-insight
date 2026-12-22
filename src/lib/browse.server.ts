@@ -1,6 +1,6 @@
 // Server side of "skin type in search": reads the same browse_products RPC the page uses, joins what one skin
 // type said (social_review_tags) at the family level the RPC already uses for its own numbers, and for
-// "Best for <type> skin" ranks the whole matching list before cutting a page.
+// "<Type> skin reviews first" ranks the whole matching list before cutting a page.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SENTIMENTS } from "@/lib/opinionAggregate";
 import { familyKey, pageOf, rankForSkin, SKIN_SORT, skinStatsByFamily, type SkinStat, type SkinTagRow } from "@/lib/skinSearch";
@@ -43,7 +43,7 @@ export type SkinBrowseResult = {
   total: number;
   /** Per shown row id. null means the skin type numbers could not be read: show no skin type lines at all. */
   stats: Record<string, SkinStat> | null;
-  /** True when the rows are in "Best for <type> skin" order. */
+  /** True when the rows are in "<Type> skin reviews first" order. */
   ranked: boolean;
 };
 

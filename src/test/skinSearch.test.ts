@@ -43,7 +43,7 @@ describe("skin type numbers per product family", () => {
   });
 });
 
-describe("Best for <type> skin order", () => {
+describe("<Type> skin reviews first order", () => {
   const stat = (pos: number, total: number): SkinStat => ({ pos, total, pct: total >= 10 ? Math.round((pos / total) * 100) : null });
 
   it("puts 10+ reviews first by percentage, then 1 to 9 by count, then the rest in Popular order", () => {
@@ -113,7 +113,7 @@ describe("card wording", () => {
   });
 
   it("names the sort", () => {
-    expect(skinSortLabel("combination")).toBe("Best for combination skin");
+    expect(skinSortLabel("combination")).toBe("Combination skin reviews first");
   });
 });
 

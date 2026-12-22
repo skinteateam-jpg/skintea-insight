@@ -3,9 +3,9 @@
 // acne-prone, mature or anything else never counts and a skin type is never inferred. The 10 review floor and
 // "mixed counts in the total" are the shared rules in opinionAggregate.ts.
 import { aggregate, isOpinionRow, MIN_TAGGED, SKIN_TYPES } from "@/lib/opinionAggregate";
-import type { SkinTypeKey } from "@/lib/skinTypes";
+import { SKIN_TYPE_LABELS, type SkinTypeKey } from "@/lib/skinTypes";
 
-/** The sort value in the URL for "Best for <type> skin". */
+/** The sort value in the URL for "<Type> skin reviews first". */
 export const SKIN_SORT = "skin";
 
 /** Cards per page on /browse, in the browser and in the server function. */
@@ -62,7 +62,7 @@ export function skinStatsByFamily(
 }
 
 /**
- * "Best for <type> skin". Input is the whole matching list in Popular order. Nothing is ever dropped.
+ * "<Type> skin reviews first". Input is the whole matching list in Popular order. Nothing is ever dropped.
  * (a) MIN_TAGGED or more reviews from that skin type: recommend % first, then number of reviews;
  * (b) 1 to 9 reviews: number of reviews, then popularity, never a percentage;
  * (c) no reviews: Popular order. Ties everywhere keep Popular order.
@@ -117,5 +117,5 @@ export function skinCardLines(skin: SkinTypeKey, stat: SkinStat | null | undefin
 }
 
 export function skinSortLabel(skin: SkinTypeKey): string {
-  return `Best for ${skin} skin`;
+  return `${SKIN_TYPE_LABELS[skin]} skin reviews first`;
 }

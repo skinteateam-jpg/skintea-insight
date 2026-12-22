@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { RowGroup, S, SectionLabel, SettingsRow, SettingsShell, useOwnSettings, useOwnSkinTypeLabel, useSessionUser } from "@/components/SettingsParts";
@@ -59,6 +59,9 @@ function SettingsPage() {
           {signingOut ? "Signing out…" : "Sign out"}
         </button>
         {signOutError && <div role="alert" style={{ fontSize: 13, color: S.accent, marginTop: 8 }}>{signOutError}</div>}
+        <Link to="/settings/delete" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 44, marginTop: 16, fontSize: 14, fontWeight: 600, color: S.accent, textDecoration: "none" }}>
+          Delete account
+        </Link>
       </div>
     </SettingsShell>
   );

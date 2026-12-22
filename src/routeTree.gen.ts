@@ -41,6 +41,7 @@ import { Route as PeopleSlugRouteImport } from './routes/people.$slug'
 import { Route as ProductDetailIdRouteImport } from './routes/product-detail.$id'
 import { Route as ProfileUsernameRouteImport } from './routes/profile.$username'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsDeleteRouteImport } from './routes/settings.delete'
 import { Route as SettingsLoginRouteImport } from './routes/settings.login'
 import { Route as SettingsMakeupRouteImport } from './routes/settings.makeup'
 import { Route as SettingsPrivacyRouteImport } from './routes/settings.privacy'
@@ -218,6 +219,11 @@ const SettingsIndexRoute = SettingsIndexRouteImport.update({
   path: '/settings/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsDeleteRoute = SettingsDeleteRouteImport.update({
+  id: '/settings/delete',
+  path: '/settings/delete',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsLoginRoute = SettingsLoginRouteImport.update({
   id: '/settings/login',
   path: '/settings/login',
@@ -332,6 +338,7 @@ export interface FileRoutesByFullPath {
   '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
+  '/settings/delete': typeof SettingsDeleteRoute
   '/settings/login': typeof SettingsLoginRoute
   '/settings/makeup': typeof SettingsMakeupRoute
   '/settings/privacy': typeof SettingsPrivacyRoute
@@ -382,6 +389,7 @@ export interface FileRoutesByTo {
   '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
+  '/settings/delete': typeof SettingsDeleteRoute
   '/settings/login': typeof SettingsLoginRoute
   '/settings/makeup': typeof SettingsMakeupRoute
   '/settings/privacy': typeof SettingsPrivacyRoute
@@ -433,6 +441,7 @@ export interface FileRoutesById {
   '/people/$slug': typeof PeopleSlugRoute
   '/product-detail/$id': typeof ProductDetailIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
+  '/settings/delete': typeof SettingsDeleteRoute
   '/settings/login': typeof SettingsLoginRoute
   '/settings/makeup': typeof SettingsMakeupRoute
   '/settings/privacy': typeof SettingsPrivacyRoute
@@ -485,6 +494,7 @@ export interface FileRouteTypes {
     | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
+    | '/settings/delete'
     | '/settings/login'
     | '/settings/makeup'
     | '/settings/privacy'
@@ -535,6 +545,7 @@ export interface FileRouteTypes {
     | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
+    | '/settings/delete'
     | '/settings/login'
     | '/settings/makeup'
     | '/settings/privacy'
@@ -585,6 +596,7 @@ export interface FileRouteTypes {
     | '/people/$slug'
     | '/product-detail/$id'
     | '/profile/$username'
+    | '/settings/delete'
     | '/settings/login'
     | '/settings/makeup'
     | '/settings/privacy'
@@ -636,6 +648,7 @@ export interface RootRouteChildren {
   PeopleSlugRoute: typeof PeopleSlugRoute
   ProductDetailIdRoute: typeof ProductDetailIdRoute
   ProfileUsernameRoute: typeof ProfileUsernameRoute
+  SettingsDeleteRoute: typeof SettingsDeleteRoute
   SettingsLoginRoute: typeof SettingsLoginRoute
   SettingsMakeupRoute: typeof SettingsMakeupRoute
   SettingsPrivacyRoute: typeof SettingsPrivacyRoute
@@ -882,6 +895,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/delete': {
+      id: '/settings/delete'
+      path: '/settings/delete'
+      fullPath: '/settings/delete'
+      preLoaderRoute: typeof SettingsDeleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/login': {
       id: '/settings/login'
       path: '/settings/login'
@@ -1039,6 +1059,7 @@ const rootRouteChildren: RootRouteChildren = {
   PeopleSlugRoute: PeopleSlugRoute,
   ProductDetailIdRoute: ProductDetailIdRoute,
   ProfileUsernameRoute: ProfileUsernameRoute,
+  SettingsDeleteRoute: SettingsDeleteRoute,
   SettingsLoginRoute: SettingsLoginRoute,
   SettingsMakeupRoute: SettingsMakeupRoute,
   SettingsPrivacyRoute: SettingsPrivacyRoute,

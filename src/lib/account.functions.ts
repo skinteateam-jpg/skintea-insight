@@ -32,3 +32,37 @@ export const claimQuizResult = createServerFn({ method: "POST" })
     if (error) throw error;
     return { claimed: Boolean(claimed) };
   });
+
+// Delete account (Chi, 2026-12-21): the signed-in member deletes their own account and everything they posted.
+// 1. delete_account_data(p_user) (SECURITY DEFINER, service_role only, migration 0025) removes their rows in tables
+//    without a foreign key to auth.users and detaches shared rows (reports they filed, people and trends they added).
+// 2. Their photos in post-photos/<user id>/ and avatars/<user id>/ are removed.
+// 3. auth.admin.deleteUser removes the login; tables with ON DELETE CASCADE / SET NULL to auth.users follow.
+// The caller can only delete themselves: the user id comes from the verified token, never from the request body.
+export const deleteMyAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { confirm: string }) => data)
+  .handler(async ({ data, context }) => {
+    if (data.confirm !== "DELETE") throw new Error("Type DELETE to confirm.");
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const { error: dataError } = await supabaseAdmin.rpc("delete_account_data", { p_user: userId });
+    if (dataError) throw new Error(`Could not delete your data: ${dataError.message}`);
+
+    for (const bucket of ["post-photos", "avatars"]) {
+      // Files sit directly under <user id>/; list in pages of 100 until empty.
+      for (let round = 0; round < 50; round++) {
+        const { data: files, error: listError } = await admin.storage.from(bucket).list(userId, { limit: 100 });
+        if (listError || !files || files.length === 0) break;
+        const paths = files.map((f: { name: string }) => `${userId}/${f.name}`);
+        const { error: removeError } = await admin.storage.from(bucket).remove(paths);
+        if (removeError) throw new Error(`Could not delete your photos: ${removeError.message}`);
+      }
+    }
+
+    const { error: authError } = await admin.auth.admin.deleteUser(userId);
+    if (authError) throw new Error(`Could not delete your login: ${authError.message}`);
+    return { deleted: true };
+  });

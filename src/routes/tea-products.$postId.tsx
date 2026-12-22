@@ -1,3 +1,4 @@
+import { useBlockedIds } from "@/lib/blocks";
 import LookTextTile from "@/components/LookTextTile";
 /* One Product Talk post. Reads public.product_posts, which is where posting writes (2026-09-17).
  *
@@ -46,12 +47,14 @@ function PostDetailPage() {
   const [editing, setEditing] = React.useState(false);
   const [state, setState] = React.useState<"loading" | "ready" | "missing" | "failed">("loading");
   const [userId, setUserId] = React.useState<string | null>(null);
+  const blockedIds = useBlockedIds(userId);
   const [rowError, setRowError] = React.useState<string | null>(null);
   const [shareNote, setShareNote] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [relatedLooks, setRelatedLooks] = React.useState<RelatedLook[]>([]);
+  const visibleRelated = relatedLooks.filter((look) => !look.userId || !blockedIds.has(look.userId));
   const postIds = React.useMemo(() => post ? [post.id] : [], [post]);
   const { splits, myVotes, vote, error: voteError } = usePostVotes("product", postIds, userId);
   // Quote tea: what this post quotes. Called before any early return, as hooks must be.
@@ -303,7 +306,7 @@ function PostDetailPage() {
       {!isOwn && (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: 16 }}>
           {!post.hiddenAt && <div style={{ flex: "1 1 auto", minWidth: 0 }}><ReportPost postId={post.id} userId={userId} /></div>}
-          {userId && post.authorUsername && <BlockUser me={userId} them={post.userId} username={post.authorUsername} style={{ marginTop: 12 }} />}
+          {userId && post.authorUsername && <BlockUser me={userId} them={post.userId} username={post.authorUsername} style={{ marginTop: 16 }} />}
         </div>
       )}
       {isOwn && !post.hiddenAt && (
@@ -421,11 +424,11 @@ function PostDetailPage() {
             <PostGrid label={`More ${trendMore.name} looks`} posts={trendMore.posts} />
           </section>
         )}
-        {relatedLooks.length > 0 && (
+        {visibleRelated.length > 0 && (
           <section aria-label="More looks with these products" style={{ marginTop: 28 }}>
             <h2 style={{ fontSize: 15, fontWeight: 600, color: ESPRESSO, margin: "0 0 10px" }}>More looks with these products</h2>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-              {relatedLooks.map((look) => (
+              {visibleRelated.map((look) => (
                 <Link
                   key={look.id}
                   to="/tea-products/$postId"

@@ -3,6 +3,8 @@
  * Shows the page name, the cover of the first shared original (when there is one), "I tried this" (and, on a
  * look, "Guess the products"), the tip results as plain counts, then the posts connected to it in the order
  * pageSections decides. Nothing here is invented: an empty page says so. */
+import { useBlockedIds } from "@/lib/blocks";
+import { useSessionUser } from "@/lib/session";
 import * as React from "react";
 import { supabase } from "@/integrations/supabase/client";
 import BottomNav from "@/components/BottomNav";
@@ -54,7 +56,9 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
 
   const ids = React.useMemo(() => posts.map((post) => post.id), [posts]);
   const { counts } = useLookSocial(ids, null);
-  const sections = pageSections(kind, posts.map((post) => ({ ...post, createdAt: post.created_at, fires: counts.get(post.id)?.fires ?? null })));
+  const { userId: viewerId } = useSessionUser();
+  const blockedIds = useBlockedIds(viewerId);
+  const sections = pageSections(kind, posts.filter((post: any) => !post.user_id || !blockedIds.has(post.user_id)).map((post) => ({ ...post, createdAt: post.created_at, fires: counts.get(post.id)?.fires ?? null })));
   const tried = countTriedResults(posts.filter((post) => post.kind === "C5T").map((post) => post.tried_result));
   // The sample: the cover of the newest shared original that still has one.
   const sample = posts.filter((post) => post.kind === "quote").map((post) => coverUrl(SUPABASE_URL, post.link_cover_path, post.link_status)).find(Boolean) ?? null;

@@ -19,14 +19,17 @@ async function load(userId: string) {
 }
 
 /** Ids the signed-in member has blocked (empty while loading or signed out). */
+const EMPTY: Set<string> = new Set();
 export function useBlockedIds(userId: string | null | undefined): Set<string> {
-  const [s, setS] = useState<Set<string>>(cache ?? new Set());
+  const [s, setS] = useState<Set<string>>(cache ?? EMPTY);
   useEffect(() => { listeners.add(setS); return () => { listeners.delete(setS); }; }, []);
   useEffect(() => {
-    if (!userId) { setS(new Set()); return; }
-    if (!cache || cacheFor !== userId) { cache = null; setS(new Set()); void load(userId); }
+    if (userId === undefined) return; // session still loading: keep whatever is known
+    if (!userId) { setS(EMPTY); return; }
+    if (cache && cacheFor === userId) { setS(cache); return; }
+    cache = null; setS(EMPTY); void load(userId);
   }, [userId]);
-  return userId ? s : new Set();
+  return userId === null ? EMPTY : s;
 }
 
 export async function blockUser(me: string, them: string): Promise<string | null> {

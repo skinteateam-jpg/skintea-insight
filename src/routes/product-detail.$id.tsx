@@ -228,6 +228,11 @@ function ProductPage() {
   const [pageTab, setPageTab] = useState<"product" | "tea">("product");
   const [teaPosts, setTeaPosts] = useState<any[]>([]);
   const [teaLooks, setTeaLooks] = useState<any[]>([]);
+  // Blocks (2026-12-21): reviews and looks by people the viewer blocked are left out, counts included.
+  const { userId: pageViewerId } = useSessionUser();
+  const pageBlocked = useBlockedIds(pageViewerId);
+  const visibleTeaPosts = teaPosts.filter((p: any) => !p.userId || !pageBlocked.has(p.userId));
+  const visibleTeaLooks = teaLooks.filter((l: any) => !l.user_id || !pageBlocked.has(l.user_id));
   const [teaItems, setTeaItems] = useState<Record<string, LookTeaItem[]>>({});
   const [teaLooksError, setTeaLooksError] = useState<string | null>(null);
   const [teaPostsError, setTeaPostsError] = useState<string | null>(null);
@@ -809,7 +814,7 @@ function ProductPage() {
               }`}
             >
               {t === "product" ? "Product" : (
-                <span>Tea {(() => { const count = sortReviews(teaPosts, userSkinType).length; return count > 0 ? <span className="text-[10px] text-brand-crimson font-semibold ml-[3px]">{count}</span> : null; })()}</span>
+                <span>Tea {(() => { const count = sortReviews(visibleTeaPosts, userSkinType).length; return count > 0 ? <span className="text-[10px] text-brand-crimson font-semibold ml-[3px]">{count}</span> : null; })()}</span>
               )}
             </button>
           ))}
@@ -818,7 +823,7 @@ function ProductPage() {
         {pageTab === "tea" && (
           <TeaTab
             posts={teaPosts}
-            looks={teaLooks}
+            looks={visibleTeaLooks}
             items={teaItems}
             loading={teaLoading}
             looksError={teaLooksError}

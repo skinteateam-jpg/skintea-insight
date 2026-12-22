@@ -29,7 +29,7 @@ export async function findRelatedLooks(postId: string): Promise<{ looks: Related
     const postIds = [...new Set((shared.data ?? []).map((row) => row.post_id))].slice(0, 300);
     if (!postIds.length) return { looks: [] };
 
-    const posts = await publicClient.from("product_posts").select("id, title, photo_urls, created_at, link_cover_path, link_status")
+    const posts = await publicClient.from("product_posts").select("id, user_id, title, photo_urls, created_at, link_cover_path, link_status")
       .in("id", postIds).eq("post_type", "look-tea");
     if (posts.error) { console.error("related looks: posts read failed", posts.error.message); return { looks: [] }; }
     const candidates = relatedLookCandidates(posts.data ?? [], process.env["VITE_SUPABASE_URL"] ?? process.env["SUPABASE_URL"] ?? null);
@@ -44,5 +44,5 @@ export async function findRelatedLooks(postId: string): Promise<{ looks: Related
 
     candidates.sort((a, b) =>
       (saveCount.get(b.id) ?? 0) - (saveCount.get(a.id) ?? 0) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
-    return { looks: candidates.slice(0, 6).map(({ id, title, photoUrl }) => ({ id, title, photoUrl })) };
+    return { looks: candidates.slice(0, 6).map(({ id, title, photoUrl, ...rest }) => ({ id, ...("userId" in rest ? { userId: rest.userId } : {}), title, photoUrl })) };
 }

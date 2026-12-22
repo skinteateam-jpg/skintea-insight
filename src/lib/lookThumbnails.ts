@@ -1,6 +1,6 @@
 import { coverUrl, gridThumbnail } from "./postMedia";
 
-export type RelatedLook = { id: string; title: string | null; photoUrl: string | null };
+export type RelatedLook = { id: string; title: string | null; photoUrl: string | null; userId?: string | null };
 
 export const firstLookPhoto = (photos: readonly string[] | null | undefined): string | null => photos?.[0]?.trim() || null;
 
@@ -14,8 +14,12 @@ export function lookThumbnail(
 
 /** No-photo looks remain candidates: the UI uses their real title as the cover. */
 export function relatedLookCandidates(
-  posts: { id: string; title: string | null; photo_urls: string[] | null; created_at: string | null; link_cover_path?: string | null; link_status?: string | null }[],
+  posts: { id: string; user_id?: string | null; title: string | null; photo_urls: string[] | null; created_at: string | null; link_cover_path?: string | null; link_status?: string | null }[],
   storageBaseUrl: string | null = null,
 ) {
-  return posts.map((post) => ({ id: post.id, title: post.title, photoUrl: lookThumbnail(post, storageBaseUrl), createdAt: post.created_at ?? "" }));
+  return posts.map((post) => ({
+    id: post.id,
+    ...(post.user_id !== undefined ? { userId: post.user_id } : {}),
+    title: post.title, photoUrl: lookThumbnail(post, storageBaseUrl), createdAt: post.created_at ?? "",
+  }));
 }

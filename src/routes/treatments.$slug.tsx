@@ -98,6 +98,11 @@ const SECTION_LABEL: React.CSSProperties = {
   textTransform: "uppercase", color: CRIMSON,
 };
 
+// Stable reference: React calls it once, when the element mounts.
+function jumpToHash(element: HTMLElement | null) {
+  if (element && window.location.hash === `#${element.id}`) element.scrollIntoView();
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section style={{ padding: "16px", borderBottom: `0.5px solid ${BORDER}` }}>
@@ -809,6 +814,8 @@ function TreatmentPage() {
           )}
         </Section>
 
+        {/* Home links here with #clinics; the list loads after the page, so the jump happens when it mounts. */}
+        <div id="clinics" ref={jumpToHash} />
         <Section title={`Clinics offering ${treatment.name}`}>
           {links.length === 0 ? (
             <div style={{ background: CREAM_TINT, borderRadius: 10, padding: "14px 12px" }}>

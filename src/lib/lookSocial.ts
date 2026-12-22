@@ -139,8 +139,8 @@ export function useLookSocial(postIds: string[], userId: string | null) {
 }
 
 /** The device's share sheet when there is one; otherwise the link is copied and a toast says so. */
-export async function shareLook(postId: string, title: string | null) {
-  const url = `${window.location.origin}/tea-products/${postId}`;
+export async function shareOrCopy(path: string, title: string | null) {
+  const url = `${window.location.origin}${path}`;
   if (typeof navigator.share === "function") {
     try {
       await navigator.share(title ? { title, url } : { url });
@@ -156,3 +156,5 @@ export async function shareLook(postId: string, title: string | null) {
     toast("Couldn't copy the link.");
   }
 }
+
+export const shareLook = (postId: string, title: string | null) => shareOrCopy(`/tea-products/${postId}`, title);

@@ -36,6 +36,7 @@ import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminRetailersRouteImport } from './routes/admin.retailers'
 import { Route as AdminTreatmentsRouteImport } from './routes/admin.treatments'
 import { Route as AdminTrendsRouteImport } from './routes/admin.trends'
+import { Route as BestTypeRouteImport } from './routes/best.$type'
 import { Route as CategorySlugRouteImport } from './routes/category.$slug'
 import { Route as ClinicsIndexRouteImport } from './routes/clinics.index'
 import { Route as ClinicsIdRouteImport } from './routes/clinics/$id'
@@ -201,6 +202,11 @@ const AdminTreatmentsRoute = AdminTreatmentsRouteImport.update({
 const AdminTrendsRoute = AdminTrendsRouteImport.update({
   id: '/admin/trends',
   path: '/admin/trends',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BestTypeRoute = BestTypeRouteImport.update({
+  id: '/best/$type',
+  path: '/best/$type',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CategorySlugRoute = CategorySlugRouteImport.update({
@@ -389,6 +395,7 @@ export interface FileRoutesByFullPath {
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
   '/admin/trends': typeof AdminTrendsRoute
+  '/best/$type': typeof BestTypeRoute
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
@@ -449,6 +456,7 @@ export interface FileRoutesByTo {
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
   '/admin/trends': typeof AdminTrendsRoute
+  '/best/$type': typeof BestTypeRoute
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
@@ -510,6 +518,7 @@ export interface FileRoutesById {
   '/admin/retailers': typeof AdminRetailersRoute
   '/admin/treatments': typeof AdminTreatmentsRoute
   '/admin/trends': typeof AdminTrendsRoute
+  '/best/$type': typeof BestTypeRoute
   '/category/$slug': typeof CategorySlugRoute
   '/clinics/$id': typeof ClinicsIdRoute
   '/concerns/$slug': typeof ConcernsSlugRoute
@@ -572,6 +581,7 @@ export interface FileRouteTypes {
     | '/admin/retailers'
     | '/admin/treatments'
     | '/admin/trends'
+    | '/best/$type'
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
@@ -632,6 +642,7 @@ export interface FileRouteTypes {
     | '/admin/retailers'
     | '/admin/treatments'
     | '/admin/trends'
+    | '/best/$type'
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
@@ -692,6 +703,7 @@ export interface FileRouteTypes {
     | '/admin/retailers'
     | '/admin/treatments'
     | '/admin/trends'
+    | '/best/$type'
     | '/category/$slug'
     | '/clinics/$id'
     | '/concerns/$slug'
@@ -753,6 +765,7 @@ export interface RootRouteChildren {
   AdminRetailersRoute: typeof AdminRetailersRoute
   AdminTreatmentsRoute: typeof AdminTreatmentsRoute
   AdminTrendsRoute: typeof AdminTrendsRoute
+  BestTypeRoute: typeof BestTypeRoute
   CategorySlugRoute: typeof CategorySlugRoute
   ClinicsIdRoute: typeof ClinicsIdRoute
   ConcernsSlugRoute: typeof ConcernsSlugRoute
@@ -975,6 +988,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/trends'
       fullPath: '/admin/trends'
       preLoaderRoute: typeof AdminTrendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/best/$type': {
+      id: '/best/$type'
+      path: '/best/$type'
+      fullPath: '/best/$type'
+      preLoaderRoute: typeof BestTypeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/category/$slug': {
@@ -1236,6 +1256,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRetailersRoute: AdminRetailersRoute,
   AdminTreatmentsRoute: AdminTreatmentsRoute,
   AdminTrendsRoute: AdminTrendsRoute,
+  BestTypeRoute: BestTypeRoute,
   CategorySlugRoute: CategorySlugRoute,
   ClinicsIdRoute: ClinicsIdRoute,
   ConcernsSlugRoute: ConcernsSlugRoute,

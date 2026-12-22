@@ -1,22 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
-import type { Json } from "@/integrations/supabase/types";
-import { aggregate, isOpinionRow, MIN_TAGGED, SKIN_TYPES } from "@/lib/opinionAggregate";
-
-type Product = { id: string; name: string; brand: string | null; image_url: string | null };
-type OpinionRow = {
-  id: string;
-  product_id: string | null;
-  sentiment: string | null;
-  skin_type: string | null;
-  platform: string;
-  subreddit: string | null;
-  quote: string | null;
-  content: string | null;
-  source_url: string | null;
-  tagged_at: string | null;
-  created_at: string | null;
-};
+import { SKIN_TYPES } from "@/lib/opinionAggregate";
+import type { SkinTypeKey } from "@/lib/skinTypes";
+import {
+  buildLines, clinicList, dayNumber, pickQuote, productCards, rankingTypeFor, rankLines, rotate, treatmentQuotes,
+  type ClinicLink, type ClinicList, type FeedOpinion, type FeedProduct, type ProductCardData, type Quote, type TreatmentQuotes, type TreatmentStory,
+} from "@/lib/homeFeed";
 
 function publicClient() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -33,157 +22,93 @@ function publicClient() {
   });
 }
 
-async function allOpinionRows(client: ReturnType<typeof publicClient>) {
-  const rows: OpinionRow[] = [];
+type Client = ReturnType<typeof publicClient>;
+
+// Every row of a query, past the 1000 row limit of one read. The order keeps pages from overlapping.
+async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+  const rows: T[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await client
-      .from("social_review_tags")
-      .select("id,product_id,sentiment,skin_type,platform,subreddit,quote,content,source_url,tagged_at,created_at")
-      .not("sentiment", "is", null)
-      .range(from, from + 999);
+    const { data, error } = await page(from, from + 999);
     if (error) throw error;
-    rows.push(...((data ?? []) as OpinionRow[]));
-    if ((data?.length ?? 0) < 1000) break;
+    const batch = (data ?? []) as T[];
+    rows.push(...batch);
+    if (batch.length < 1000) return rows;
   }
-  return rows.filter(isOpinionRow);
 }
 
-function reviewText(row: OpinionRow) {
-  const text = (row.quote || row.content || "").trim();
-  if (text.length <= 280) return text;
-  const slice = text.slice(0, 277);
-  const sentence = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "));
-  return `${(sentence > 120 ? slice.slice(0, sentence + 1) : slice).trim()}…`;
-}
+const readOpinions = (client: Client) => readAll<FeedOpinion>((from, to) => client
+  .from("social_review_tags")
+  .select("id,product_id,brand,product_family_name,sentiment,skin_type,platform,confidence,likes,content,source_url,disclosure")
+  .in("sentiment", ["positive", "negative", "mixed"]).order("id").range(from, to));
 
+const PRODUCT_COLS = "id,name,brand,image_url,category,subcategory,product_family_name";
+
+export type HomeSkinKey = "none" | SkinTypeKey;
+export type HomeTreatment = { name: string; slug: string; storyCount: number; quotes: TreatmentQuotes; clinics: ClinicList | null };
+
+// What Home shows (Chi, 2026-12-21). The rules are the pure functions in homeFeed.ts. A card with too little data is
+// left out, never filled in.
 export const getHomeData = createServerFn({ method: "GET" }).handler(async () => {
   const client = publicClient();
-  const opinions = await allOpinionRows(client);
-  const productIds = [...new Set(opinions.map((row) => row.product_id).filter((id): id is string => Boolean(id)))];
   const now = new Date();
-  const utcWeekStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)));
-
-  const [productsResult, activeProductCountResult, brandFacetsResult, concernsResult, productConcernsResult, treatmentConcernsResult, treatmentsResult, treatmentReviewsResult, clinicsResult, clinicTreatmentsResult, clinicReviewsResult, clinicScoresResult, newProductsResult, listedClinicsResult, weekPostsResult, weekSurgeryResult] = await Promise.all([
-    productIds.length ? client.from("products").select("id,name,brand,image_url").in("id", productIds).eq("is_active", true) : Promise.resolve({ data: [], error: null }),
-    client.from("products").select("id", { count: "exact", head: true }).eq("is_active", true),
-    client.rpc("catalog_brand_facets", { p_category: null, p_subcategory: null, p_product_type: null, p_search: null }),
-    client.from("concerns").select("id,slug,label,sort_order").eq("is_active", true).order("sort_order"),
-    client.from("product_concerns").select("product_id,concern_id,confidence").in("confidence", ["high", "medium"]),
-    client.from("treatment_concerns").select("treatment_id,concern_id,confidence"),
-    client.from("treatments").select("id,name,slug,subtitle").eq("active", true),
-    client.from("treatment_reviews").select("treatment_id"),
-    client.from("clinics").select("id,name,neighborhood").eq("listing_filter", "passed").ilike("neighborhood", "%Koreatown%"),
-    client.from("clinic_treatments").select("clinic_id,treatment_id"),
-    client.from("clinic_reviews").select("id,clinic_id"),
-    client.from("clinic_skin_scores").select("clinic_id,recommend_pct,field_provenance"),
-    client.from("products").select("id,name,brand,image_url").eq("is_active", true).order("created_at", { ascending: false }).limit(6),
-    // "Clinics on Skintea": listed clinics, alphabetically. No location filter, so never a proximity claim.
-    client.from("clinics").select("id,name,neighborhood,best_for,photos,category").eq("listing_filter", "passed").order("name", { ascending: true }).limit(4),
-    client.from("posts").select("id", { count: "exact", head: true }).gte("created_at", utcWeekStart.toISOString()),
-    client.from("surgery_posts").select("id", { count: "exact", head: true }).gte("created_at", utcWeekStart.toISOString()),
+  const day = dayNumber(now);
+  const [opinions, products, concernsResult, treatmentsResult, stories] = await Promise.all([
+    readOpinions(client),
+    readAll<FeedProduct>((from, to) => client.from("products").select(PRODUCT_COLS).eq("is_active", true).order("id").range(from, to)),
+    client.from("concerns").select("slug,label").eq("is_active", true).order("sort_order"),
+    client.from("treatments").select("id,name,slug").eq("active", true).not("slug", "is", null).order("slug"),
+    readAll<TreatmentStory & { treatment_id: string }>((from, to) => client
+      .from("treatment_reviews").select("id,treatment_id,verdict,content,subreddit,source_url,tag_confidence")
+      .eq("platform", "reddit").not("tagged_at", "is", null).in("tag_confidence", ["high", "medium"]).order("id").range(from, to)),
   ]);
+  if (concernsResult.error) throw concernsResult.error;
+  if (treatmentsResult.error) throw treatmentsResult.error;
 
-  const fatal = [productsResult, concernsResult, productConcernsResult, treatmentConcernsResult, treatmentsResult].find((result) => result.error);
-  if (fatal?.error) throw fatal.error;
+  const lines = buildLines(products, opinions);
+  const cards = { none: productCards(lines, null, day) } as Record<HomeSkinKey, ProductCardData[]>;
+  for (const skin of SKIN_TYPES) cards[skin] = productCards(lines, skin, day);
 
-  const products = (productsResult.data ?? []) as Product[];
-  const productById = new Map(products.map((product) => [product.id, product]));
-  const stats = new Map<string, Record<string, { pct: number; n: number }>>();
-  for (const product of products) {
-    const bySkin: Record<string, { pct: number; n: number }> = {};
-    for (const skin of SKIN_TYPES) {
-      const matching = opinions.filter((row) => row.product_id === product.id && row.skin_type?.toLowerCase() === skin);
-      if (matching.length < MIN_TAGGED) continue;
-      const result = aggregate(matching);
-      if (result.recommendPct != null) bySkin[skin] = { pct: result.recommendPct, n: matching.length };
-    }
-    if (Object.keys(bySkin).length) stats.set(product.id, bySkin);
+  const candidates = ((treatmentsResult.data ?? []) as Array<{ id: string; name: string; slug: string }>).flatMap((t) => {
+    const own = stories.filter((s) => s.treatment_id === t.id);
+    const quotes = treatmentQuotes(own, day);
+    return quotes ? [{ ...t, storyCount: own.length, quotes }] : [];
+  });
+  const today = rotate(candidates, day)[0];
+  let treatment: HomeTreatment | null = null;
+  if (today) {
+    const { data: links, error } = await client.from("clinic_treatments")
+      .select("price_from,price_unit,field_provenance,clinic:clinics!inner(id,name,neighborhood,listing_filter)")
+      .eq("treatment_id", today.id).eq("clinics.listing_filter", "passed");
+    if (error) console.error("home clinics failed", error);
+    treatment = { name: today.name, slug: today.slug, storyCount: today.storyCount, quotes: today.quotes, clinics: clinicList((links ?? []) as unknown as ClinicLink[], now) };
   }
-  const productStats = products
-    .filter((product) => stats.has(product.id))
-    .map((product) => ({ ...product, skin: stats.get(product.id) ?? {} }));
-
-  const concerns = (concernsResult.data ?? []).map((concern: any) => ({
-    id: concern.id as string,
-    slug: concern.slug as string,
-    label: concern.label as string,
-    sortOrder: concern.sort_order as number,
-    productCount: new Set((productConcernsResult.data ?? []).filter((row: any) => row.concern_id === concern.id).map((row: any) => row.product_id)).size,
-    treatmentCount: new Set((treatmentConcernsResult.data ?? []).filter((row: any) => row.concern_id === concern.id).map((row: any) => row.treatment_id)).size,
-  }));
-
-  const treatmentRows = (treatmentsResult.data ?? []) as Array<{ id: string; name: string; slug: string | null; subtitle: string | null }>;
-  const treatmentReviewCounts = new Map<string, number>();
-  for (const row of treatmentReviewsResult.data ?? []) {
-    if (!row.treatment_id) continue;
-    treatmentReviewCounts.set(row.treatment_id, (treatmentReviewCounts.get(row.treatment_id) ?? 0) + 1);
-  }
-  const bridgeConcern = [...concerns].sort((a, b) => b.treatmentCount - a.treatmentCount || a.sortOrder - b.sortOrder)[0] ?? null;
-  const bridgeIds = bridgeConcern
-    ? [...new Set((treatmentConcernsResult.data ?? []).filter((row: any) => row.concern_id === bridgeConcern.id).map((row: any) => row.treatment_id as string))]
-    : [];
-  const bridgeTreatments = bridgeIds.map((id) => treatmentRows.find((row) => row.id === id)).filter((row): row is NonNullable<typeof row> => Boolean(row?.slug)).slice(0, 2).map((row) => ({ ...row, reviewCount: treatmentReviewCounts.get(row.id) ?? 0 }));
-
-  const brands = (brandFacetsResult.data ?? []).slice(0, 18).map((row: any) => ({ name: row.brand as string, count: Number(row.n) }));
-
-  const latestTea = [...opinions]
-    .filter((row) => row.product_id && row.source_url && reviewText(row))
-    .sort((a, b) => String(b.tagged_at ?? b.created_at ?? "").localeCompare(String(a.tagged_at ?? a.created_at ?? "")))
-    .slice(0, 2)
-    .map((row) => ({
-      id: row.id,
-      source: row.subreddit ? `r/${row.subreddit}` : row.platform,
-      sentiment: row.sentiment ?? "",
-      quote: reviewText(row),
-      sourceUrl: row.source_url ?? "",
-      product: row.product_id ? productById.get(row.product_id) ?? null : null,
-    }));
-
-  const treatmentById = new Map(treatmentRows.map((row) => [row.id, row]));
-  const clinics = (clinicsResult.data ?? []).map((clinic: any) => {
-    const mappedTreatmentIds = new Set((clinicTreatmentsResult.data ?? []).filter((row: any) => row.clinic_id === clinic.id).map((row: any) => row.treatment_id as string));
-    const reviewCount = (clinicReviewsResult.data ?? []).filter((row: any) => row.clinic_id === clinic.id).length;
-    const measuredScores = (clinicScoresResult.data ?? []).filter((row: any) => {
-      if (row.clinic_id !== clinic.id || row.recommend_pct == null) return false;
-      const provenance = row.field_provenance?.recommend_pct;
-      return provenance?.source === "skintea_measured" && Number.isFinite(Number(provenance?.n)) && Number(provenance.n) > 0;
-    });
-    const measuredN = measuredScores.reduce((sum: number, row: any) => sum + Number(row.field_provenance.recommend_pct.n), 0);
-    // Same floor as every other recommend figure (MIN_TAGGED); the percentage only from skintea_measured rows.
-    const recommendPct = reviewCount >= MIN_TAGGED && measuredN > 0
-      ? Math.round(measuredScores.reduce((sum: number, row: any) => sum + Number(row.recommend_pct) * Number(row.field_provenance.recommend_pct.n), 0) / measuredN)
-      : null;
-    return {
-      id: clinic.id as string,
-      name: clinic.name as string,
-      neighborhood: clinic.neighborhood as string | null,
-      mappedTreatmentCount: mappedTreatmentIds.size,
-      reviewCount,
-      recommendPct,
-      recommendN: recommendPct == null ? null : measuredN,
-      treatments: [...mappedTreatmentIds].map((id) => treatmentById.get(id)?.name).filter(Boolean).slice(0, 3),
-    };
-  }).sort((a, b) => {
-    const recommendOrder = (b.recommendPct ?? -1) - (a.recommendPct ?? -1);
-    return recommendOrder || b.reviewCount - a.reviewCount || b.mappedTreatmentCount - a.mappedTreatmentCount || a.name.localeCompare(b.name);
-  }).slice(0, 3);
-
-  const datedReviews = opinions.map((row) => ({ productId: row.product_id, at: row.tagged_at ?? row.created_at })).filter((row): row is { productId: string; at: string } => Boolean(row.productId && row.at));
-  return {
-    trust: opinions.length ? { taggedCount: opinions.length, platformCount: new Set(opinions.map((row) => row.platform).filter(Boolean)).size } : null,
-    productStats,
-    concerns,
-    bridge: bridgeConcern ? { concern: bridgeConcern, treatments: bridgeTreatments } : null,
-    brands,
-    activeProductCount: activeProductCountResult.count ?? 0,
-    latestTea,
-    clinics,
-    newProducts: (newProductsResult.data ?? []) as Product[],
-    listedClinics: (listedClinicsResult.data ?? []) as Array<{ id: string; name: string; neighborhood: string | null; best_for: string[] | null; photos: Json; category: string | null }>,
-    weeklyStoryCount: (weekPostsResult.count ?? 0) + (weekSurgeryResult.count ?? 0),
-    datedReviews,
-  };
+  return { cards, concerns: (concernsResult.data ?? []) as Array<{ slug: string; label: string }>, treatment };
 });
+
+// "What did you run out of?" -> one category, ranked by what people said, everything else listed below.
+export const getRankingData = createServerFn({ method: "GET" })
+  .inputValidator((data: { type: string }) => data)
+  .handler(async ({ data }) => {
+    const type = rankingTypeFor(data.type);
+    if (!type) return null;
+    const client = publicClient();
+    const [opinions, products] = await Promise.all([
+      readOpinions(client),
+      readAll<FeedProduct>((from, to) => {
+        const query = client.from("products").select(PRODUCT_COLS).eq("is_active", true).eq("category", type.category);
+        return (type.subcategory ? query.eq("subcategory", type.subcategory) : query).order("id").range(from, to);
+      }),
+    ]);
+    const lines = buildLines(products, opinions);
+    const { ranked, unranked } = rankLines(lines, type);
+    const topRows = lines.find((l) => l.key === ranked[0]?.key)?.rows ?? [];
+    const quotes = {} as Record<HomeSkinKey, { loved: Quote | null; notForThem: Quote | null }>;
+    for (const skin of ["none", ...SKIN_TYPES] as HomeSkinKey[]) {
+      const own = skin === "none" ? null : skin;
+      quotes[skin] = { loved: pickQuote(topRows, "positive", own), notForThem: pickQuote(topRows, "negative", own) };
+    }
+    return { slug: type.slug, label: type.label, plural: type.plural, ranked, unranked, quotes };
+  });
 
 export const getConcernData = createServerFn({ method: "GET" })
   .inputValidator((data: { slug: string }) => data)

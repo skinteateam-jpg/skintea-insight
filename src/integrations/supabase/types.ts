@@ -241,6 +241,33 @@ export type Database = {
           },
         ]
       }
+      clinic_follows: {
+        Row: {
+          clinic_id: string
+          created_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          clinic_id: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          clinic_id?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clinic_follows_clinic_id_fkey"
+            columns: ["clinic_id"]
+            isOneToOne: false
+            referencedRelation: "clinics"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clinic_intent_events: {
         Row: {
           action: string
@@ -3773,6 +3800,25 @@ export type Database = {
         }
         Relationships: []
       }
+      user_follows: {
+        Row: {
+          created_at: string
+          followed_id: string
+          follower_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          followed_id: string
+          follower_id: string
+        }
+        Update: {
+          created_at?: string
+          followed_id?: string
+          follower_id?: string
+        }
+        Relationships: []
+      }
       weekly_prompts: {
         Row: {
           active: boolean
@@ -4120,6 +4166,7 @@ export type Database = {
             Args: { p_session_id: string; p_share_slug: string }
             Returns: boolean
           }
+      clinic_follower_count: { Args: { p_clinic: string }; Returns: number }
       clinic_intent_report: {
         Args: { p_from?: string; p_to?: string }
         Returns: {
@@ -4173,6 +4220,13 @@ export type Database = {
         }
         Returns: string
       }
+      follow_counts: {
+        Args: { p_user: string }
+        Returns: {
+          followers: number
+          following: number
+        }[]
+      }
       lead_event_add: {
         Args: { p_event_type: string; p_payload?: Json; p_session_id: string }
         Returns: string
@@ -4210,6 +4264,16 @@ export type Database = {
         Returns: {
           avatar_url: string
           created_at: string
+          user_id: string
+          username: string
+        }[]
+      }
+      my_follow_list: {
+        Args: { p_kind: string }
+        Returns: {
+          avatar_url: string
+          created_at: string
+          i_follow: boolean
           user_id: string
           username: string
         }[]

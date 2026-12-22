@@ -1927,3 +1927,35 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   of someone else, and is refused on the internal functions. No rows were written by the checks.
 - Generated database types refreshed. No app code changes.
 - Migration: `drizzle/migrations/0026_notifications_invites_blocks_edit_feedback.sql`.
+
+## 2026-12-22: follows
+
+- **Who / why**: Lovable session, owner approval Chi (2026-12-21). Members can follow members and clinics.
+  Following a clinic replaces saving it. Database only: no app code changes, no test data.
+- **What changed** (one migration, idempotent, applied exactly as the owner wrote it):
+  - **Members follow members**. Table `user_follows` (`follower_id`, `followed_id`, `created_at`; primary key
+    on the pair; both FK to auth.users ON DELETE CASCADE; CHECK `follower_id <> followed_id`; index
+    `(followed_id, created_at DESC)`). Grants: authenticated SELECT / INSERT / DELETE, service_role ALL,
+    nothing for anon. RLS: both sides SELECT a follow; INSERT and DELETE only as the follower.
+  - **Blocks and follows**. `user_follows_block_gate()` raises `blocked` (P0001) BEFORE INSERT on
+    `user_follows` when either person blocked the other. `blocks_remove_follows()` AFTER INSERT on `blocks`
+    deletes the follows between the two, in both directions.
+  - **Totals and lists**. `follow_counts(p_user uuid) -> TABLE(followers integer, following integer)`
+    (anon, authenticated): totals only. `my_follow_list(p_kind text) -> TABLE(user_id uuid, username text,
+    avatar_url text, i_follow boolean, created_at timestamptz)` (authenticated): the caller's own
+    `'followers'` or `'following'`, newest first, 500 at most.
+  - **Members follow clinics**. Table `clinic_follows` (`user_id` FK to auth.users, `clinic_id` FK to
+    `clinics`, both ON DELETE CASCADE; primary key on the pair; index `(clinic_id)`). Same grants as above.
+    RLS: only the member SELECTs, INSERTs and DELETEs their own rows; INSERT only for a clinic whose
+    `listing_filter = 'passed'`. Nobody else, the clinic included, can read who follows.
+    `clinic_follower_count(p_clinic uuid) -> integer` (anon, authenticated): the total only.
+  - **Saved clinics copied**. `saved_clinics` rows are copied into `clinic_follows` (ON CONFLICT DO NOTHING);
+    `saved_clinics` had 0 rows, so 0 rows were copied. `saved_clinics` itself is unchanged.
+  - `delete_account_data` is unchanged: both tables cascade from auth.users.
+  - All five functions: SECURITY DEFINER, search_path public. The two trigger functions are revoked from
+    PUBLIC, anon and authenticated. `NOTIFY pgrst, 'reload schema'`.
+- **Checked after applying (read-only)**: anon gets 401 on both tables and on `my_follow_list`, 200 on
+  `follow_counts` and `clinic_follower_count`; grants and policies as above; both triggers present; 0 rows
+  in both new tables. No rows were written by the checks.
+- Generated database types refreshed. No app code changes.
+- Migration: `drizzle/migrations/0027_follows.sql`.

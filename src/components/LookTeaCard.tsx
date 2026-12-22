@@ -28,6 +28,7 @@ import { cheaperLabel } from "@/lib/postInsteadOf";
 import { coverUrl, postMediaLayout } from "@/lib/postMedia";
 import { LookLinkVideo, LookQuoteBox, LookSourceLink } from "@/components/LookLinkMedia";
 import { supabase } from "@/integrations/supabase/client";
+import { useCurrentAvatar } from "@/lib/currentAvatars";
 
 export const LOOK_ITEM_COLS =
   "position, slot, product_id, free_name, shade, verdict, how_long, is_pr, pin_x, pin_y, pin_photo, routine_order, routine_am, routine_pm, similar_to_position, instead_of_product_id, products!product_id(id, name, brand, image_url, shade_name, category, subcategory, product_url, price)";
@@ -819,6 +820,7 @@ export default function LookTeaCard({
   const full = variant === "full";
   const skin = normalizeSkin(post.skin_type);
   const handle = clean(post.username);
+  const avatarUrl = useCurrentAvatar(post.user_id, !!handle);
   const href = handle ? clean(authorHref) : null;
   const photos = (post.photo_urls ?? []).map((url) => clean(url)).filter((url): url is string => !!url);
   const title = clean(post.title);
@@ -904,9 +906,9 @@ export default function LookTeaCard({
                   fontWeight: 500,
                 }}
               >
-                {clean(post.avatar_url) ? (
+                {avatarUrl ? (
                   <img
-                    src={post.avatar_url ?? ""}
+                    src={avatarUrl}
                     alt=""
                     style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                   />

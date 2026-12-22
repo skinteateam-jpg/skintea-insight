@@ -4,6 +4,7 @@ import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { fetchOwnMakeupPro } from "@/lib/makeupPro";
+import { useCurrentAvatar } from "@/lib/currentAvatars";
 import { supabase } from "@/integrations/supabase/client";
 import { X, Plus, Search } from "lucide-react";
 import TalkPostCard, {
@@ -846,6 +847,7 @@ export function ProductPostCard({
   saveError?: string | null;
 }) {
   const tagLabel = post.tag ? TAG_LABEL[post.tag] : null;
+  const authorAvatarUrl = useCurrentAvatar(post.userId, !!post.authorUsername);
   const hasRoutine = post.steps.length > 0;
   const singleItem = items.length === 1 ? items[0] : null;
   const productMeta = [
@@ -856,7 +858,7 @@ export function ProductPostCard({
   return (
     <TalkPostCard
       authorName={post.authorUsername}
-      authorAvatarUrl={post.authorAvatarUrl}
+      authorAvatarUrl={authorAvatarUrl}
       authorHref={post.authorUsername ? profileHref(post.authorUsername) : null}
       isOwn={isOwn}
       skinType={post.skinType}

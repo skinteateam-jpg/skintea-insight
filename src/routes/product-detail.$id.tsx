@@ -1,3 +1,4 @@
+import { useCurrentAvatar } from "@/lib/currentAvatars";
 import { skinTypeLabel } from "@/lib/skinTypes";
 import LookTextTile from "@/components/LookTextTile";
 import { lookThumbnail } from "@/lib/lookThumbnails";
@@ -1473,11 +1474,7 @@ function TeaTab({
               <li key={review.key ?? review.postId} className="border-b border-brand-border">
                 <Link to="/tea-products/$postId" params={{ postId: review.postId }} className="block px-4 py-3.5 no-underline text-inherit">
                   <div className="flex items-center gap-2.5 mb-2">
-                    {review.avatarUrl ? (
-                      <img src={review.avatarUrl} alt="" className="w-[38px] h-[38px] rounded-full object-cover shrink-0" />
-                    ) : (
-                      <div className="w-[38px] h-[38px] rounded-full bg-brand-border flex items-center justify-center text-[13px] font-semibold text-brand-muted shrink-0">{initials}</div>
-                    )}
+                    <ReviewAvatar userId={review.userId} named={!!review.username} initials={initials} />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-[13px] font-semibold text-brand-espresso">{review.username ? `@${review.username}` : "Anonymous"}</span>
@@ -1568,4 +1565,12 @@ function SimilarSection({ productId }: { productId: string }) {
       <p className="text-[11px] text-brand-muted mt-1 mb-0">From posts on Skintea that marked these as similar. Not the same product.</p>
     </section>
   );
+}
+
+// The reviewer's current profile photo (src/lib/currentAvatars.ts); unnamed reviews keep the initials.
+function ReviewAvatar({ userId, named, initials }: { userId: string | null; named: boolean; initials: string }) {
+  const url = useCurrentAvatar(userId, named);
+  return url
+    ? <img src={url} alt="" className="w-[38px] h-[38px] rounded-full object-cover shrink-0" />
+    : <div className="w-[38px] h-[38px] rounded-full bg-brand-border flex items-center justify-center text-[13px] font-semibold text-brand-muted shrink-0">{initials}</div>;
 }

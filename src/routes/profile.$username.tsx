@@ -101,7 +101,7 @@ function PublicProfilePage() {
       const { data: prof } = await supabase
         .from("profiles")
         // Never the sign-up name: a public profile shows only the username the person chose (2026-09-16).
-        .select("user_id,username")
+        .select("user_id,username,avatar_url")
         .eq("username", username)
         .maybeSingle();
       if (!alive) return;
@@ -249,9 +249,11 @@ function PublicProfilePage() {
       <header style={{ position: "sticky", top: 0, zIndex: 30, background: "#FFFFFF", borderBottom: `0.5px solid ${C.border}` }}>
         <div style={{ maxWidth: 960, margin: "0 auto", padding: "16px 16px 0" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            {/* Neutral placeholder: this profile has no avatar, and a flower would read as something they chose. */}
-            <div style={{ width: 64, height: 64, borderRadius: "50%", background: "#F2EEE9", display: "grid", placeItems: "center", flexShrink: 0 }}>
-              <User size={26} color={C.muted} aria-hidden />
+            {/* Their profile photo (Settings > Profile photo); without one, a neutral placeholder, never a flower. */}
+            <div style={{ width: 64, height: 64, borderRadius: "50%", background: "#F2EEE9", display: "grid", placeItems: "center", flexShrink: 0, overflow: "hidden" }}>
+              {(profile as any).avatar_url
+                ? <img src={(profile as any).avatar_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                : <User size={26} color={C.muted} aria-hidden />}
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 16 }}>@{profile.username}</div>

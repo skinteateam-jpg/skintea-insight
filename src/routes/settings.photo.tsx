@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { User } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Note, S, SettingsShell, useSessionUser } from "@/components/SettingsParts";
+import { setCachedAvatar } from "@/lib/currentAvatars";
 
 export const Route = createFileRoute("/settings/photo")({
   component: PhotoSettings,
@@ -24,7 +25,9 @@ function ownAvatarPath(url: string | null, userId: string): string | null {
   const i = url.indexOf(marker);
   if (i < 0) return null;
   const path = decodeURIComponent(url.slice(i + marker.length).split("?")[0]);
-  return path.startsWith(`${userId}/${PREFIX}`) && !path.slice(userId.length + 1).includes("/") ? path : null;
+  // Only a file this screen made: <user id>/avatar-<uuid>.jpg, directly in the member's own folder.
+  const own = new RegExp(`^${userId}/${PREFIX}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.jpg$`);
+  return own.test(path) ? path : null;
 }
 
 async function squareJpeg(file: File): Promise<Blob> {
@@ -97,6 +100,7 @@ function PhotoSettings() {
       const old = ownAvatarPath(avatar ?? null, userId);
       if (old) void supabase.storage.from(BUCKET).remove([old]);
       setAvatar(url);
+      setCachedAvatar(userId, url);
       setState("idle");
     } catch (e: any) {
       setErr(e?.message ?? "Something went wrong.");
@@ -114,6 +118,7 @@ function PhotoSettings() {
     const old = ownAvatarPath(avatar, userId);
     if (old) void supabase.storage.from(BUCKET).remove([old]);
     setAvatar(null);
+    setCachedAvatar(userId, null);
     setState("idle");
   }
 

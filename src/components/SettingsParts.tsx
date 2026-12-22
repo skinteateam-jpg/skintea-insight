@@ -49,8 +49,9 @@ export function useOwnSettings(userId: string | null | undefined) {
   return { row, setRow, error };
 }
 
-export function SettingsShell({ title, back, children, userId }: {
+export function SettingsShell({ title, back, children, userId, signedOutText = "Sign in to see your settings." }: {
   title: string;
+  signedOutText?: string;
   back: { to: string; label: string };
   children: ReactNode;
   userId: string | null | undefined;
@@ -64,17 +65,17 @@ export function SettingsShell({ title, back, children, userId }: {
           </Link>
           <h1 style={{ margin: 0, fontFamily: S.heading, fontSize: 20, fontWeight: 700, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</h1>
         </header>
-        {userId === undefined ? null : userId === null ? <SignedOut /> : children}
+        {userId === undefined ? null : userId === null ? <SignedOut text={signedOutText} /> : children}
       </div>
       <BottomNav />
     </AppFrame>
   );
 }
 
-function SignedOut() {
+function SignedOut({ text }: { text: string }) {
   return (
     <div style={{ padding: "24px 16px", display: "grid", gap: 12 }}>
-      <div style={{ fontSize: 15 }}>Sign in to see your settings.</div>
+      <div style={{ fontSize: 15 }}>{text}</div>
       <Link to="/login" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 48, borderRadius: 10, background: S.ink, color: "#fff", fontSize: 15, fontWeight: 700, textDecoration: "none" }}>Sign in</Link>
     </div>
   );

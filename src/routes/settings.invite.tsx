@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { User } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Note, S, SettingsShell, useSessionUser } from "@/components/SettingsParts";
-import { INVITE_ONLY_MESSAGE, redeemInvite, setMember, useIsMember } from "@/lib/invites";
+import { INVITE_ONLY_MESSAGE, SITE_URL, redeemInvite, setMember, useIsMember } from "@/lib/invites";
 
 export const Route = createFileRoute("/settings/invite")({
   component: InviteSettings,
@@ -33,7 +33,7 @@ function InviteSettings() {
     return () => { alive = false; };
   }, [userId, member, joinedNow]);
 
-  const link = data?.unused[0] ? `${window.location.origin}/join/${data.unused[0]}` : null;
+  const link = data?.unused[0] ? `${SITE_URL}/join/${data.unused[0]}` : null;
 
   async function share() {
     if (!link) return;

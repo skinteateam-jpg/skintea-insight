@@ -1,3 +1,5 @@
+import { useSessionUser } from "@/lib/session";
+import { useBlockedIds } from "@/lib/blocks";
 import { useCurrentAvatar } from "@/lib/currentAvatars";
 import { skinTypeLabel } from "@/lib/skinTypes";
 import LookTextTile from "@/components/LookTextTile";
@@ -1389,7 +1391,10 @@ function TeaTab({
 }) {
   const skinTypes = ["oily", "sensitive", "combination", "normal", "dry"];
   // Stage 4: the viewer's skin type first, then the longest use, then the newest; Just got it is not a review.
-  const reviews = sortReviews(posts as (ReviewRow & Record<string, any>)[], userSkinType);
+  const { userId: viewerId } = useSessionUser();
+  const blockedIds = useBlockedIds(viewerId);
+  // Reviews by people the viewer blocked are not shown (2026-12-21).
+  const reviews = sortReviews(posts as (ReviewRow & Record<string, any>)[], userSkinType).filter((r: any) => !r.userId || !blockedIds.has(r.userId));
   const filtered = filter === "all" ? reviews : reviews.filter((p) => (p.skinType ?? "").toLowerCase() === filter);
 
   function formatDate(iso: string) {

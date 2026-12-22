@@ -133,7 +133,7 @@ function PostDetailPage() {
     if (!lookPageId) return;
     void (async () => {
       const { data, error } = await (supabase as any).from("product_posts")
-        .select("id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at")
+        .select("id, user_id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at")
         .eq("page_id", lookPageId).neq("id", postId).is("hidden_at", null).order("created_at", { ascending: false }).limit(30);
       if (!alive || error) return;
       const rows = (data ?? []) as any[];
@@ -143,7 +143,7 @@ function PostDetailPage() {
       const fires = new Map<string, number>(((counts.error ? [] : counts.data) ?? []).map((row: { post_id: string; fire_count: number }) => [row.post_id, row.fire_count] as [string, number]));
       rows.sort((a, b) => (fires.get(b.id) ?? 0) - (fires.get(a.id) ?? 0) || String(b.created_at).localeCompare(String(a.created_at)));
       setOtherTakes(rows.slice(0, 9).map((row) => ({
-        id: row.id, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
+        id: row.id, userId: row.user_id ?? null, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
         linkCoverPath: row.link_cover_path ?? null, linkStatus: row.link_status ?? null, linkPlatform: row.link_platform ?? null,
         pageKind: "look",
       })));
@@ -163,7 +163,7 @@ function PostDetailPage() {
       const t = Array.isArray(trend) ? trend[0] : trend;
       if (!alive || !t) return;
       const members = await db.from("product_post_trends")
-        .select("product_posts!inner(id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at, hidden_at)").is("product_posts.hidden_at", null)
+        .select("product_posts!inner(id, user_id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at, hidden_at)").is("product_posts.hidden_at", null)
         .eq("trend_id", t.id).neq("post_id", postId).limit(60);
       if (!alive || members.error) return;
       const rows = ((members.data ?? []) as any[]).map((row) => Array.isArray(row.product_posts) ? row.product_posts[0] : row.product_posts).filter(Boolean);
@@ -173,7 +173,7 @@ function PostDetailPage() {
       const fires = new Map<string, number>(((counts.error ? [] : counts.data) ?? []).map((row: { post_id: string; fire_count: number }) => [row.post_id, row.fire_count] as [string, number]));
       rows.sort((a: any, b: any) => (fires.get(b.id) ?? 0) - (fires.get(a.id) ?? 0) || String(b.created_at).localeCompare(String(a.created_at)));
       setTrendMore({ name: t.name, slug: t.slug, posts: rows.slice(0, 9).map((row: any) => ({
-        id: row.id, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
+        id: row.id, userId: row.user_id ?? null, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
         linkCoverPath: row.link_cover_path ?? null, linkStatus: row.link_status ?? null, linkPlatform: row.link_platform ?? null,
       })) });
     })();
@@ -300,10 +300,10 @@ function PostDetailPage() {
           {isOwn ? "Skintea hid this post after a report. Only you and Skintea can see it." : "This post is hidden. Only its author and Skintea admins can see it."}
         </div>
       )}
-      {!isOwn && !post.hiddenAt && <ReportPost postId={post.id} userId={userId} />}
-      {!isOwn && userId && post.authorUsername && (
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
-          <BlockUser me={userId} them={post.userId} username={post.authorUsername} />
+      {!isOwn && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: 16 }}>
+          {!post.hiddenAt && <div style={{ flex: "1 1 auto", minWidth: 0 }}><ReportPost postId={post.id} userId={userId} /></div>}
+          {userId && post.authorUsername && <BlockUser me={userId} them={post.userId} username={post.authorUsername} style={{ marginTop: 12 }} />}
         </div>
       )}
       {isOwn && !post.hiddenAt && (

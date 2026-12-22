@@ -1,6 +1,8 @@
 /* The post grid (stage 6, 2026-12-18): the Tea page, profiles and look pages all show posts this way.
  * A post with a picture (its own photo, else the stored cover of its link) is a picture tile; Question is labeled even
  * then. A post without one is a text tile with its label, its own words, and "from X" for an X or Threads link. */
+import { useSessionUser } from "@/lib/session";
+import { useBlockedIds } from "@/lib/blocks";
 import { Link } from "@tanstack/react-router";
 import { BORDER, CAPTION, CRIMSON, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE } from "@/components/TalkPostCard";
 import { coverUrl, gridThumbnail } from "@/lib/postMedia";
@@ -10,6 +12,8 @@ const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 
 export type GridPost = {
   id: string;
+  /** The author; posts by people the viewer blocked are left out of every grid (2026-12-21). */
+  userId?: string | null;
   kind: string | null;
   title: string | null;
   body?: string | null;
@@ -62,7 +66,10 @@ export function PostTile({ post }: { post: GridPost }) {
   );
 }
 
-export default function PostGrid({ posts, label }: { posts: readonly GridPost[]; label?: string }) {
+export default function PostGrid({ posts: all, label }: { posts: readonly GridPost[]; label?: string }) {
+  const { userId: viewerId } = useSessionUser();
+  const blocked = useBlockedIds(viewerId);
+  const posts = blocked.size ? all.filter((p) => !p.userId || !blocked.has(p.userId)) : all;
   return (
     <div role="list" aria-label={label} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 }}>
       {posts.map((post) => <div key={post.id} role="listitem" style={{ minWidth: 0 }}><PostTile post={post} /></div>)}

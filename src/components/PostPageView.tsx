@@ -38,7 +38,7 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
       const [pageRes, postRes] = await Promise.all([
         (supabase as any).from("post_pages").select("id, kind, name, source_url, occasion, person:people!post_pages_person_id_fkey(name, slug)").eq("id", pageId).eq("kind", kind).maybeSingle(),
         (supabase as any).from("product_posts")
-          .select("id, title, body, username, kind, photo_urls, link_platform, link_cover_path, link_status, tried_result, created_at, link_url, link_owner, link_author, link_title, credits")
+          .select("id, user_id, title, body, username, kind, photo_urls, link_platform, link_cover_path, link_status, tried_result, created_at, link_url, link_owner, link_author, link_title, credits")
           .eq("page_id", pageId).is("hidden_at", null).order("created_at", { ascending: false }).limit(200),
       ]);
       if (!alive) return;
@@ -91,7 +91,7 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
                 <PostGrid
                   label={section.label}
                   posts={section.posts.map((post) => ({
-                    id: post.id, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photo_urls,
+                    id: post.id, userId: (post as any).user_id ?? null, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photo_urls,
                     linkCoverPath: post.link_cover_path, linkStatus: post.link_status, linkPlatform: post.link_platform,
                     pageKind: page.kind,
                   }))}

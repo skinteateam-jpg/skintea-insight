@@ -30,13 +30,13 @@ export default function TrendPageView({ slug }: { slug: string }) {
       if (trendRes.error) { setState("failed"); return; }
       if (!trendRes.data) { setState("missing"); return; }
       const links = await db.from("product_post_trends")
-        .select("product_posts!inner(id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at, hidden_at)").is("product_posts.hidden_at", null)
+        .select("product_posts!inner(id, user_id, kind, title, body, photo_urls, link_cover_path, link_status, link_platform, created_at, hidden_at)").is("product_posts.hidden_at", null)
         .eq("trend_id", trendRes.data.id).limit(500);
       if (!alive) return;
       if (links.error) { setState("failed"); return; }
       setTrend(trendRes.data as TrendRow);
       setPosts(((links.data ?? []) as any[]).map((row) => Array.isArray(row.product_posts) ? row.product_posts[0] : row.product_posts).filter(Boolean).map((row: any) => ({
-        id: row.id, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
+        id: row.id, userId: row.user_id ?? null, kind: row.kind ?? null, title: row.title ?? null, body: row.body ?? null, photoUrls: row.photo_urls ?? [],
         linkCoverPath: row.link_cover_path ?? null, linkStatus: row.link_status ?? null, linkPlatform: row.link_platform ?? null, createdAt: row.created_at,
       })));
       setState("ready");

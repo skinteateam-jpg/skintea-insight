@@ -21,11 +21,12 @@ export default function EditPostSheet({ postId, title, body, hashtags, items, al
   const choices: readonly string[] = allowJustGot ? LOOK_VERDICTS : PRODUCT_VERDICTS;
 
   async function save() {
+    if (!t.trim()) { setErr("Add a title"); return; }
     setBusy(true); setErr(null);
     const list = tags.split(/[\s,]+/).map((x) => x.replace(/^#+/, "").trim()).filter(Boolean);
     const { error } = await (supabase as any).rpc("edit_my_post", {
       p_post: postId,
-      p_title: t.trim() || null,
+      p_title: t.trim(),
       p_body: b,
       p_hashtags: list,
       p_verdicts: items.map((i) => ({ position: i.position, verdict: verdicts.get(i.position) ?? null })),
@@ -47,11 +48,9 @@ export default function EditPostSheet({ postId, title, body, hashtags, items, al
       </div>
       <div style={{ maxWidth: 560, margin: "0 auto", padding: 16, display: "grid", gap: 16 }}>
         {err && <div role="alert" style={{ fontSize: 13, color: S.accent }}>Couldn't save: {err}</div>}
-        {title !== null && (
-          <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700 }}>Title
-            <input value={t} onChange={(e) => setT(e.target.value)} style={{ ...field, minHeight: 48 }} />
-          </label>
-        )}
+        <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700 }}>Title
+          <input value={t} onChange={(e) => setT(e.target.value)} maxLength={80} style={{ ...field, minHeight: 48 }} />
+        </label>
         <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700 }}>Caption
           <textarea value={b} onChange={(e) => setB(e.target.value)} rows={5} style={{ ...field, lineHeight: 1.5, resize: "vertical" }} />
         </label>

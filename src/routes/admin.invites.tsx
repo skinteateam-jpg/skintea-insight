@@ -3,6 +3,7 @@ import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAdminGate } from "@/components/AdminGate";
 import { S } from "@/components/SettingsParts";
+import { SITE_URL } from "@/lib/invites";
 
 export const Route = createFileRoute("/admin/invites")({ component: AdminInvites });
 
@@ -21,7 +22,7 @@ function AdminInvites() {
     setCodes((data ?? []) as string[]);
   }
   if (!allowed) return null;
-  const links = codes.map((c) => `${window.location.origin}/join/${c}`);
+  const links = codes.map((c) => `${SITE_URL}/join/${c}`);
   return (
     <div style={{ maxWidth: 640, margin: "0 auto", padding: 16, fontFamily: S.font, color: S.ink, display: "grid", gap: 12 }}>
       <Link to="/admin" style={{ fontSize: 13, color: S.muted }}>Admin</Link>

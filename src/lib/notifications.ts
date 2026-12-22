@@ -32,6 +32,7 @@ export function useUnreadCount(userId: string | null | undefined): number | null
     return () => { listeners.delete(setN); };
   }, []);
   useEffect(() => {
+    if (userId === undefined) return; // still loading: keep the last known count, no blink
     if (!userId) { publish(null); return; }
     void refreshUnread();
     const onFocus = () => void refreshUnread();
@@ -39,7 +40,7 @@ export function useUnreadCount(userId: string | null | undefined): number | null
     const timer = window.setInterval(onFocus, 120_000);
     return () => { window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
   }, [userId]);
-  return userId ? n : null;
+  return userId === null ? null : n;
 }
 
 /** One line of text per notification; `who` is the actor's @name or null when unknown. Group counts come from the page. */

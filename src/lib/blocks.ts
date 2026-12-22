@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 let cache: Set<string> | null = null;
+let cacheFor: string | null = null;
 let loadingFor: string | null = null;
 const listeners = new Set<(s: Set<string>) => void>();
 function publish(s: Set<string>) { cache = s; for (const l of listeners) l(s); }
@@ -14,7 +15,7 @@ async function load(userId: string) {
   loadingFor = userId;
   const { data, error } = await (supabase as any).from("blocks").select("blocked_id").eq("blocker_id", userId);
   loadingFor = null;
-  if (!error) publish(new Set(((data ?? []) as { blocked_id: string }[]).map((r) => r.blocked_id)));
+  if (!error) { cacheFor = userId; publish(new Set(((data ?? []) as { blocked_id: string }[]).map((r) => r.blocked_id))); }
 }
 
 /** Ids the signed-in member has blocked (empty while loading or signed out). */
@@ -23,7 +24,7 @@ export function useBlockedIds(userId: string | null | undefined): Set<string> {
   useEffect(() => { listeners.add(setS); return () => { listeners.delete(setS); }; }, []);
   useEffect(() => {
     if (!userId) { setS(new Set()); return; }
-    if (!cache) void load(userId);
+    if (!cache || cacheFor !== userId) { cache = null; setS(new Set()); void load(userId); }
   }, [userId]);
   return userId ? s : new Set();
 }

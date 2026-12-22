@@ -5,12 +5,24 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 const PENDING_KEY = "skintea.pendingInvite";
+/** Invite links always point at the live site, even when made from the preview. */
+export const SITE_URL = "https://getskintea.com";
 
 export function savePendingInvite(code: string) {
   try { localStorage.setItem(PENDING_KEY, code); } catch { /* storage unavailable: the link can be opened again */ }
 }
 function takePendingInvite(): string | null {
   try { const c = localStorage.getItem(PENDING_KEY); if (c) localStorage.removeItem(PENDING_KEY); return c; } catch { return null; }
+}
+
+// One redemption of a waiting /join code per page; every hook that asks "member?" waits for it first.
+let pendingRedeem: Promise<void> | null = null;
+function redeemPendingOnce(): Promise<void> {
+  if (pendingRedeem) return pendingRedeem;
+  const code = takePendingInvite();
+  if (!code) return Promise.resolve();
+  pendingRedeem = redeemInvite(code).then(() => undefined).finally(() => { pendingRedeem = null; });
+  return pendingRedeem;
 }
 
 export async function redeemInvite(code: string): Promise<"joined" | "already" | "invalid" | "error"> {
@@ -29,8 +41,7 @@ export function useIsMember(userId: string | null | undefined): boolean | undefi
     if (!userId) { setV(undefined); return; }
     let alive = true;
     void (async () => {
-      const pending = takePendingInvite();
-      if (pending) await redeemInvite(pending);
+      await redeemPendingOnce();
       const { data, error } = await (supabase as any).rpc("am_i_member");
       if (!alive) return;
       if (error) { setV(undefined); return; }
@@ -55,8 +66,6 @@ export function useRedeemPendingInvite(userId: string | null | undefined) {
     let code: string | null = null;
     try { code = localStorage.getItem(PENDING_KEY); } catch { code = null; }
     if (!code) return;
-    const taken = takePendingInvite();
-    if (!taken) return;
-    void redeemInvite(taken).then((r) => { if (r === "joined" || r === "already") memberCache.set(userId, true); });
+    void redeemPendingOnce();
   }, [userId]);
 }

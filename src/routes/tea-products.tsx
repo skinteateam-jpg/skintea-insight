@@ -708,7 +708,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             <PostGrid
               label="Tea posts"
               posts={filtered.filter((post) => !blockedIds.has(post.userId)).map((post) => ({
-                id: post.id, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photoUrls,
+                id: post.id, userId: post.userId, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photoUrls,
                 linkCoverPath: post.linkCoverPath, linkStatus: post.linkStatus, linkPlatform: post.linkPlatform,
                 pageKind: post.pageKind,
               }))}

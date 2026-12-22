@@ -93,7 +93,7 @@ function NotificationsPage() {
   };
 
   return (
-    <SettingsShell title="Notifications" back={{ to: "/skin-profile", label: "Back to your profile" }} userId={userId}>
+    <SettingsShell title="Notifications" back={{ to: "/skin-profile", label: "Back to your profile" }} userId={userId} signedOutText="Sign in to see your notifications.">
       {error && <div style={{ padding: 16 }}><Note>Couldn't load your notifications. Try again.</Note></div>}
       {rows && groups.length === 0 && (
         <div style={{ padding: "32px 16px", textAlign: "center" }}>

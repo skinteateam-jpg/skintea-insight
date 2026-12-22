@@ -1886,3 +1886,44 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   for function); service_role has EXECUTE. The function was NOT run on any account. Row counts unchanged.
 - Generated database types refreshed (adds `delete_account_data`). No app code changes.
 - Migration: `drizzle/migrations/0025_delete_account_data.sql`.
+
+## 2026-12-22: notifications_invites_blocks_edit_feedback
+
+- Who: Lovable agent, on owner Chi's approval (2026-12-21). One migration, idempotent.
+- What:
+  - **Notifications** (in-site only). Table `notifications` (user_id recipient, actor_id, kind
+    answer / comment / reply / helpful / tried / hidden, post_id and comment_id with ON DELETE CASCADE,
+    read_at). Recipient SELECT own, UPDATE own (`read_at` column grant only); no browser INSERT or DELETE.
+    Written only by `notify_user(...)` (internal) from AFTER triggers: `product_post_comments_notify`,
+    `product_post_comment_fires_notify`, `product_posts_notify_tried`, `product_posts_notify_hidden`. Never
+    to yourself, never when the recipient blocked the actor; a failure never blocks the comment, fire or post.
+    RPCs `mark_notifications_read() -> integer`, `unread_notification_count() -> integer` (authenticated).
+    - `helpful` rows store no actor (who fired is private) and at most one unread row exists per comment.
+  - **Invites**. Tables `founding_members` (FK to auth.users, ON DELETE CASCADE; member SELECT own row) and
+    `invite_codes` (creator SELECT own rows; no browser writes). Backfill: every existing auth user became a
+    member (3 rows); the backfill runs only when the table is first created. RPCs `my_invites() -> json`,
+    `redeem_invite(text) -> text`, `admin_create_invites(integer) -> text[]`, `am_i_member() -> boolean`
+    (authenticated). Gate `enforce_invite_only()` raises `invite_only` (P0001) BEFORE INSERT on
+    `product_posts`, `posts`, `surgery_posts`, and on `product_post_comments` when `product_id` is set,
+    unless the author is a member or the caller is an admin.
+  - **Blocks**. Table `blocks` (blocker SELECT / INSERT / DELETE own rows). `product_post_comments_block_gate`
+    raises `blocked` (P0001) BEFORE INSERT when the post's author, the parent comment's author or the
+    top-level comment's author blocked the commenter. RPC `my_blocks()` (authenticated).
+  - **Editing**. Column `product_posts.edited_at`. RPC
+    `edit_my_post(p_post uuid, p_title text, p_body text, p_hashtags text[], p_verdicts jsonb) -> text`
+    (authenticated, author only): title (1..80), body (0..2200), hashtags (same cleaning as
+    `normalizeHashtag`), item verdicts by position, `edited_at = now()`. My Shelf: the row this post added for
+    the same product (or typed name) and shade moves between Using (NULL) and Tried (`tossed`) when the rating
+    crosses "Wouldn't repurchase", only if it still has the status the old rating gave it.
+  - **Feedback**. Table `feedback` (message 1..4000, email up to 320, page up to 500). Authenticated INSERT
+    own; admins SELECT and UPDATE `handled_at` only.
+  - `delete_account_data` also: deletes the user's `notifications`, `blocks` (either side), `feedback`,
+    `founding_members` row and their unused `invite_codes`; sets to NULL `notifications.actor_id`,
+    `invite_codes.created_by` / `used_by` (used codes keep `used_at`), `founding_members.invited_by`.
+  - All new functions: SECURITY DEFINER, search_path public, EXECUTE revoked from PUBLIC and anon; internal
+    and trigger functions also revoked from authenticated. `NOTIFY pgrst, 'reload schema'`.
+- Checked after applying (read-only): anon gets 401 on all five tables and every RPC; a member reads only
+  their own rows, cannot insert into notifications, founding_members or invite_codes, cannot block on behalf
+  of someone else, and is refused on the internal functions. No rows were written by the checks.
+- Generated database types refreshed. No app code changes.
+- Migration: `drizzle/migrations/0026_notifications_invites_blocks_edit_feedback.sql`.

@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      blocks: {
+        Row: {
+          blocked_id: string
+          blocker_id: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_id: string
+          blocker_id: string
+          created_at?: string
+        }
+        Update: {
+          blocked_id?: string
+          blocker_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       brand_retailers: {
         Row: {
           brand: string
@@ -998,6 +1017,56 @@ export type Database = {
           },
         ]
       }
+      feedback: {
+        Row: {
+          created_at: string
+          email: string | null
+          handled_at: string | null
+          id: string
+          message: string
+          page: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email?: string | null
+          handled_at?: string | null
+          id?: string
+          message: string
+          page?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          handled_at?: string | null
+          id?: string
+          message?: string
+          page?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      founding_members: {
+        Row: {
+          invited_by: string | null
+          joined_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          invited_by?: string | null
+          joined_at?: string
+          user_id: string
+        }
+        Update: {
+          invited_by?: string | null
+          joined_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       gift_wishlist: {
         Row: {
           affiliate_store: string | null
@@ -1125,6 +1194,31 @@ export type Database = {
           scraped_at?: string
           target_clinic_id?: string | null
           website_url?: string | null
+        }
+        Relationships: []
+      }
+      invite_codes: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          used_at: string | null
+          used_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          created_by?: string | null
+          used_at?: string | null
+          used_by?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          used_at?: string | null
+          used_by?: string | null
         }
         Relationships: []
       }
@@ -1306,6 +1400,55 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      notifications: {
+        Row: {
+          actor_id: string | null
+          comment_id: string | null
+          created_at: string
+          id: string
+          kind: string
+          post_id: string | null
+          read_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          comment_id?: string | null
+          created_at?: string
+          id?: string
+          kind: string
+          post_id?: string | null
+          read_at?: string | null
+          user_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          comment_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          post_id?: string | null
+          read_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "product_post_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "product_posts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       outbound_clicks: {
         Row: {
@@ -2006,6 +2149,7 @@ export type Database = {
           body: string
           created_at: string
           credits: Json | null
+          edited_at: string | null
           hashtags: string[]
           headline: string | null
           hidden_at: string | null
@@ -2051,6 +2195,7 @@ export type Database = {
           body: string
           created_at?: string
           credits?: Json | null
+          edited_at?: string | null
           hashtags?: string[]
           headline?: string | null
           hidden_at?: string | null
@@ -2095,6 +2240,7 @@ export type Database = {
           body?: string
           created_at?: string
           credits?: Json | null
+          edited_at?: string | null
           hashtags?: string[]
           headline?: string | null
           hidden_at?: string | null
@@ -3828,6 +3974,7 @@ export type Database = {
       }
     }
     Functions: {
+      admin_create_invites: { Args: { p_count: number }; Returns: string[] }
       admin_dismiss_report: {
         Args: { p_report_id: string }
         Returns: undefined
@@ -3852,6 +3999,7 @@ export type Database = {
         Args: { p_hidden: boolean; p_post_id: string; p_reason: string }
         Returns: undefined
       }
+      am_i_member: { Args: Record<PropertyKey, never>; Returns: boolean }
       answer_fire_counts: {
         Args: { p_comment_ids: string[] }
         Returns: {
@@ -4015,6 +4163,16 @@ export type Database = {
           subcategory: string
         }[]
       }
+      edit_my_post: {
+        Args: {
+          p_body: string
+          p_hashtags: string[]
+          p_post: string
+          p_title: string
+          p_verdicts: Json
+        }
+        Returns: string
+      }
       lead_event_add: {
         Args: { p_event_type: string; p_payload?: Json; p_session_id: string }
         Returns: string
@@ -4043,8 +4201,33 @@ export type Database = {
           post_id: string
         }[]
       }
+      mark_notifications_read: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      my_blocks: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          avatar_url: string
+          created_at: string
+          user_id: string
+          username: string
+        }[]
+      }
+      my_invites: { Args: Record<PropertyKey, never>; Returns: Json }
       my_makeup_pro: { Args: Record<PropertyKey, never>; Returns: boolean }
       my_talk_post_ids: { Args: { p_post_type: string }; Returns: string[] }
+      new_invite_code: { Args: { p_created_by: string }; Returns: string }
+      notify_user: {
+        Args: {
+          p_actor: string
+          p_comment: string
+          p_kind: string
+          p_post: string
+          p_user: string
+        }
+        Returns: undefined
+      }
       post_vote_split: {
         Args: { p_post_ids: string[]; p_post_type: string }
         Returns: {
@@ -4283,6 +4466,7 @@ export type Database = {
           video_count: number
         }[]
       }
+      redeem_invite: { Args: { p_code: string }; Returns: string }
       refresh_post_trends: { Args: { p_post_id: string }; Returns: undefined }
       talk_post_authors: {
         Args: { p_post_ids: string[]; p_post_type: string }
@@ -4323,6 +4507,10 @@ export type Database = {
           post_count: number
           slug: string
         }[]
+      }
+      unread_notification_count: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
     }
     Enums: {

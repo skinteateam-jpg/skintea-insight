@@ -183,6 +183,13 @@
       "when": 1797900175757,
       "tag": "0025_delete_account_data",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797914940282,
+      "tag": "0026_notifications_invites_blocks_edit_feedback",
+      "breakpoints": true
     }
   ]
 }

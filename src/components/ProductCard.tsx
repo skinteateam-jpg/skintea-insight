@@ -19,6 +19,8 @@ export type ProductCardProps = {
   metricLabel?: string;
   recommendPct?: number | null;
   decisiveTags?: number | null;
+  /** Search with a skin type picked: what that skin type said. Replaces the overall "% recommend" line. */
+  skinEvidence?: { primary: string; secondary: string | null; muted: boolean } | null;
   onSave?: () => void;
 };
 
@@ -39,10 +41,11 @@ export default function ProductCard({
   metricLabel,
   recommendPct,
   decisiveTags,
+  skinEvidence,
   onSave,
 }: ProductCardProps) {
   const showRecommend =
-    recommendPct != null && decisiveTags != null && decisiveTags >= 10;
+    !skinEvidence && recommendPct != null && decisiveTags != null && decisiveTags >= 10;
 
   return (
     <Link
@@ -104,6 +107,16 @@ export default function ProductCard({
         {showRecommend && (
           <div className="text-[11px] text-brand-crimson">
             {Math.round(recommendPct!)}% recommend
+          </div>
+        )}
+        {skinEvidence && (
+          <div className="text-[11px]">
+            <div className={skinEvidence.muted ? "text-brand-muted" : "text-brand-crimson"}>
+              {skinEvidence.primary}
+            </div>
+            {skinEvidence.secondary && (
+              <div className="text-brand-muted">{skinEvidence.secondary}</div>
+            )}
           </div>
         )}
       </div>

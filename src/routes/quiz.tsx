@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getLeadSessionId } from "@/lib/leadSession";
 import { leadFlushHeld, noteLeadCreated } from "@/lib/leads";
 import { sourcedIngredients } from "@/lib/sourcedIngredients";
+import { resolveSavedSkinType, saveSkinType } from "@/lib/skinPick";
 
 export const Route = createFileRoute("/quiz")({
   component: QuizPage,
@@ -363,6 +364,9 @@ function QuizPage() {
     const payload = buildResultPayload(finalAnswers, { treatmentIds: ids, isFirstTime: firstTime, shareSlug });
     try {
       localStorage.setItem("skintea.quizResult", JSON.stringify(payload));
+      // A new quiz result is the latest choice: it replaces a skin type picked earlier in search.
+      const quizSkin = resolveSavedSkinType(null, JSON.stringify(payload));
+      if (quizSkin) saveSkinType(quizSkin);
     } catch {
       // ignore
     }

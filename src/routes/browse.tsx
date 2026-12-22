@@ -5,7 +5,13 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import BottomNav from "@/components/BottomNav";
 import AppFrame from "@/components/AppFrame";
 import ProductCard, { formatCompact } from "@/components/ProductCard";
+import SkinTypePicker from "@/components/SkinTypePicker";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { browseWithSkin } from "@/lib/browse.functions";
+import { BROWSE_PAGE_SIZE, parseSkinParam, SKIN_SORT, skinCardLines, skinSortLabel, type SkinStat } from "@/lib/skinSearch";
+import type { SkinTypeKey } from "@/lib/skinTypes";
+import { useSkinPick } from "@/lib/useSkinPick";
 import {
   Sheet,
   SheetContent,
@@ -13,7 +19,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = BROWSE_PAGE_SIZE;
 
 const SORTS = [
   { value: "popular", label: "Popular" },
@@ -31,6 +37,8 @@ type BrowseSearch = {
   brands?: string;
   min?: number;
   max?: number;
+  /** One of the five skin types. An explicit value here wins over the saved one. */
+  skin?: SkinTypeKey;
   sort: string;
   page: number;
 };
@@ -55,6 +63,7 @@ export const Route = createFileRoute("/browse")({
     brands: str(search.brands),
     min: num(search.min),
     max: num(search.max),
+    skin: parseSkinParam(search["skin"]),
     sort: str(search.sort) ?? "popular",
     page: Math.max(1, Math.round(num(search.page) ?? 1)),
   }),
@@ -134,6 +143,33 @@ function BrowsePage() {
     setQueryInput(search.q ?? "");
   }, [search.q]);
 
+  // Skin type: an explicit ?skin= wins; without one the saved type is preselected, unless it was cleared here.
+  const skinPick = useSkinPick();
+  const preselected = skinPick.ready && !skinPick.off ? skinPick.saved : null;
+  const activeSkin: SkinTypeKey | null = search.skin ?? preselected;
+  const skinReady = Boolean(search.skin) || skinPick.ready;
+  const sortValue = search.sort === SKIN_SORT && !activeSkin ? "popular" : search.sort;
+  const browseSkin = useServerFn(browseWithSkin);
+  // null = no skin type lines (none picked, or the numbers could not be read).
+  const [skinStats, setSkinStats] = useState<{ skin: SkinTypeKey; byId: Record<string, SkinStat> } | null>(null);
+  const [resultTotal, setResultTotal] = useState(0);
+
+  // Keep the preselected type in the URL so search, filters and paging carry it.
+  useEffect(() => {
+    if (search.skin || !preselected) return;
+    navigate({ search: (prev) => ({ ...prev, skin: preselected }), replace: true });
+  }, [search.skin, preselected, navigate]);
+
+  function pickSkin(skin: SkinTypeKey) {
+    skinPick.pick(skin);
+    setSearch({ skin, sort: SKIN_SORT });
+  }
+
+  function clearSkin() {
+    skinPick.clear();
+    setSearch({ skin: undefined, sort: search.sort === SKIN_SORT ? "popular" : search.sort });
+  }
+
   function setSearch(patch: Partial<BrowseSearch>, resetPage = true) {
     navigate({
       search: (prev) => ({
@@ -155,8 +191,39 @@ function BrowsePage() {
 
   useEffect(() => {
     let cancelled = false;
+    // Wait for the saved skin type, so the list is not loaded once without it and again with it.
+    if (!skinReady) return;
     setLoading(true);
     (async () => {
+      if (activeSkin) {
+        try {
+          const result = await browseSkin({
+            data: {
+              q: search.q,
+              category: search.category,
+              subcategory: search.subcategory,
+              type: search.type,
+              brands: brandsKey ? brandsKey.split(",") : undefined,
+              min: search.min,
+              max: search.max,
+              sort: sortValue,
+              page: search.page,
+              skin: activeSkin,
+            },
+          });
+          if (cancelled) return;
+          if (!result.stats) console.error("skin type numbers could not be read; showing results without them");
+          setRows(result.rows as BrowseRow[]);
+          setResultTotal(result.total);
+          setSkinStats(result.stats ? { skin: activeSkin, byId: result.stats } : null);
+          setLoading(false);
+          return;
+        } catch (error) {
+          if (cancelled) return;
+          // Fall through to the normal list, with no skin type lines.
+          console.error("browse with skin type failed; showing normal results", error);
+        }
+      }
       const { data, error } = await supabase.rpc("browse_products", {
         p_q: search.q,
         p_category: search.category,
@@ -165,13 +232,16 @@ function BrowsePage() {
         p_brands: brandsKey ? brandsKey.split(",") : undefined,
         p_min_price: search.min,
         p_max_price: search.max,
-        p_sort: search.sort,
+        p_sort: sortValue === SKIN_SORT ? "popular" : sortValue,
         p_offset: (search.page - 1) * PAGE_SIZE,
         p_limit: PAGE_SIZE,
       });
       if (cancelled) return;
       if (error) console.error("browse_products failed", error);
-      setRows((data ?? []) as unknown as BrowseRow[]);
+      const list = (data ?? []) as unknown as BrowseRow[];
+      setRows(list);
+      setResultTotal(list.length > 0 ? Number(list[0]?.total_count ?? 0) : 0);
+      setSkinStats(null);
       setLoading(false);
     })();
     return () => {
@@ -184,9 +254,12 @@ function BrowsePage() {
     search.type,
     search.min,
     search.max,
-    search.sort,
+    sortValue,
     search.page,
     brandsKey,
+    activeSkin,
+    skinReady,
+    browseSkin,
   ]);
 
   useEffect(() => {
@@ -305,14 +378,17 @@ function BrowsePage() {
       .sort((a, b) => a.sort_order - b.sort_order);
   }, [categoryTree, selectedChildNode, availableTypes]);
 
-  const totalCount = rows.length > 0 ? Number(rows[0].total_count) : 0;
+  const totalCount = resultTotal;
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const priceFloor = facets.length > 0 ? facets[0].min_price ?? undefined : undefined;
   const priceCeil = facets.length > 0 ? facets[0].max_price ?? undefined : undefined;
 
+  // Carried through search submit, clear query and clear filters.
+  const skinParam = activeSkin ? { skin: activeSkin } : {};
+
   function submitQuery() {
     const q = queryInput.trim();
-    navigate({ search: { sort: search.sort, page: 1, ...(q ? { q } : {}) } });
+    navigate({ search: { sort: sortValue, page: 1, ...(q ? { q } : {}), ...skinParam } });
   }
 
   function toggleBrand(brand: string) {
@@ -323,7 +399,7 @@ function BrowsePage() {
   }
 
   function clearAll() {
-    navigate({ search: { sort: search.sort, page: 1, ...(search.q ? { q: search.q } : {}) } });
+    navigate({ search: { sort: sortValue, page: 1, ...(search.q ? { q: search.q } : {}), ...skinParam } });
   }
 
   function goToPage(page: number) {
@@ -441,7 +517,7 @@ function BrowsePage() {
                 aria-label="Clear search"
                 onClick={() => {
                   setQueryInput("");
-                  navigate({ search: { sort: search.sort, page: 1 } });
+                  navigate({ search: { sort: sortValue, page: 1, ...skinParam } });
                 }}
               >
                 <X size={14} className="text-brand-espresso" />
@@ -449,6 +525,14 @@ function BrowsePage() {
             )}
           </div>
         </header>
+
+        <SkinTypePicker
+          active={activeSkin}
+          showQuestion={skinPick.showQuestion && !activeSkin}
+          onPick={pickSkin}
+          onClear={clearSkin}
+          onDismissQuestion={skinPick.dismissQuestion}
+        />
 
         <div className="flex gap-8 pt-5">
           {/* Desktop sidebar */}
@@ -474,10 +558,13 @@ function BrowsePage() {
                 </button>
                 <select
                   aria-label="Sort products"
-                  value={search.sort}
+                  value={sortValue}
                   onChange={(e) => setSearch({ sort: e.target.value })}
                   className="rounded-md border border-brand-border bg-card px-2 py-1.5 text-[12px] font-medium text-brand-espresso"
                 >
+                  {activeSkin && (
+                    <option value={SKIN_SORT}>{skinSortLabel(activeSkin)}</option>
+                  )}
                   {SORTS.map((s) => (
                     <option key={s.value} value={s.value}>
                       {s.label}
@@ -621,6 +708,11 @@ function BrowsePage() {
                       imageUrl={r.image_url}
                       recommendPct={r.recommend_pct}
                       decisiveTags={r.decisive_tags}
+                      skinEvidence={
+                        skinStats && skinStats.skin === activeSkin
+                          ? skinCardLines(skinStats.skin, skinStats.byId[r.id])
+                          : undefined
+                      }
                       metricLabel={
                         r.total_views && Number(r.total_views) > 0
                           ? `${formatCompact(Number(r.total_views))} TikTok views`

@@ -5,7 +5,10 @@ import { ChevronRight, Search, X } from "lucide-react";
 import AppFrame from "@/components/AppFrame";
 import BottomNav from "@/components/BottomNav";
 import ProductCard, { formatCompact } from "@/components/ProductCard";
+import SkinTypePicker from "@/components/SkinTypePicker";
 import { supabase } from "@/integrations/supabase/client";
+import { SKIN_SORT } from "@/lib/skinSearch";
+import { useSkinPick } from "@/lib/useSkinPick";
 
 export const Route = createFileRoute("/products")({
   component: ProductsPage,
@@ -254,11 +257,17 @@ function ProductsPage() {
 
   const showDropdown = searchQuery.trim().length >= 2 && searchResults.length > 0;
 
+  // The skin type picked here goes with the search to /browse.
+  const skinPick = useSkinPick();
+  const activeSkin = skinPick.ready && !skinPick.off ? skinPick.saved : null;
+
   function submitSearch() {
     const query = searchQuery.trim();
     navigate({
       to: "/browse",
-      search: { sort: "popular", page: 1, ...(query ? { q: query } : {}) },
+      search: activeSkin
+        ? { sort: SKIN_SORT, page: 1, ...(query ? { q: query } : {}), skin: activeSkin }
+        : { sort: "popular", page: 1, ...(query ? { q: query } : {}) },
     });
   }
 
@@ -334,6 +343,14 @@ function ProductsPage() {
             )}
           </div>
         </header>
+
+        <SkinTypePicker
+          active={activeSkin}
+          showQuestion={skinPick.showQuestion}
+          onPick={skinPick.pick}
+          onClear={skinPick.clear}
+          onDismissQuestion={skinPick.dismissQuestion}
+        />
 
         <nav className="flex overflow-x-auto border-b border-brand-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Link

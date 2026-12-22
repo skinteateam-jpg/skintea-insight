@@ -18,6 +18,7 @@ import { buildShopButtons, fetchShopData, logOutboundClick } from "@/lib/retaile
 import type { ShopButton } from "@/lib/retailerShop";
 import type { LookTeaItem } from "@/components/LookTeaCard";
 import { similarProducts, sortReviews, type ReviewRow } from "@/lib/productReviews";
+import { readSavedSkinType, SKIN_PICK_KEY } from "@/lib/skinPick";
 
 const DISCLOSURE_LABELS: Record<string, string> = {
   ad: "#ad",
@@ -360,20 +361,16 @@ function ProductPage() {
   }, [id]);
 
   useEffect(() => {
+    // The latest explicit choice (a chip in search, or the last quiz) comes first; an older quiz result only fills
+    // in when there is none, so a skin type picked in search is not overridden here (src/lib/skinPick.ts).
+    const st = readSavedSkinType();
+    setUserSkinType(st);
     try {
-      const raw = localStorage.getItem("skintea.quizResult");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        const st = parsed?.skinType?.toLowerCase() ?? null;
-        setUserSkinType(st);
-        if (st) localStorage.setItem("skintea_skin_type", st);
-      } else {
-        setUserSkinType(localStorage.getItem("skintea_skin_type") || null);
-      }
-    } catch {
-      setUserSkinType(localStorage.getItem("skintea_skin_type") || null);
-    }
-    setUserAgeBracket(localStorage.getItem("skintea_age_bracket") || null);
+      if (st && !localStorage.getItem(SKIN_PICK_KEY)) localStorage.setItem(SKIN_PICK_KEY, st);
+    } catch { /* storage blocked: nothing to keep */ }
+    try {
+      setUserAgeBracket(localStorage.getItem("skintea_age_bracket") || null);
+    } catch { setUserAgeBracket(null); }
   }, []);
   useEffect(() => {
     let cancelled = false;

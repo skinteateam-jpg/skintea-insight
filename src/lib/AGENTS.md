@@ -1,0 +1,3 @@
+# src/lib rules
+
+- Skin type in search: ranking ("Best for <type> skin"), per-family skin numbers and card wording are the pure functions in `src/lib/skinSearch.ts` (tested); `/browse` with a skin type reads through the `browseWithSkin` server function (`src/lib/browse.functions.ts`, `browse.server.ts`), which pages the whole `browse_products` result (the RPC caps a call at 100 rows) before ranking; without a skin type the page calls the RPC from the browser as before. The saved type is read only through `src/lib/skinPick.ts` (`skintea_skin_type` first, then the stored quiz result). Why: ranking must hold across pages and a pick must not be overridden by an older quiz result.

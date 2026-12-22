@@ -2,7 +2,7 @@
  * A post with a picture (its own photo, else the stored cover of its link) is a picture tile; Question is labeled even
  * then. A post without one is a text tile with its label, its own words, and "from X" for an X or Threads link. */
 import { useSessionUser } from "@/lib/session";
-import { useBlockedIds } from "@/lib/blocks";
+import { blocksReadyFor, useBlockedIds } from "@/lib/blocks";
 import { Link } from "@tanstack/react-router";
 import { BORDER, CAPTION, CRIMSON, ESPRESSO, NEUTRAL_FILL, SANS, WARM_WHITE } from "@/components/TalkPostCard";
 import { coverUrl, gridThumbnail } from "@/lib/postMedia";
@@ -70,6 +70,8 @@ export default function PostGrid({ posts: all, label }: { posts: readonly GridPo
   const { userId: viewerId } = useSessionUser();
   const blocked = useBlockedIds(viewerId);
   const posts = blocked.size ? all.filter((p) => !p.userId || !blocked.has(p.userId)) : all;
+  // Wait for the block list so a blocked author's tile is never drawn and then removed.
+  if (!blocksReadyFor(viewerId)) return <div role="status" aria-label="Loading posts" style={{ minHeight: 120 }} />;
   return (
     <div role="list" aria-label={label} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 }}>
       {posts.map((post) => <div key={post.id} role="listitem" style={{ minWidth: 0 }}><PostTile post={post} /></div>)}

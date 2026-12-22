@@ -2,7 +2,7 @@
  * The trend name, "Past trend" after 90 days without a post (the page stays), the number of posts, "I tried this"
  * (opens the form with the trend's hashtag), then the posts as the Tea grid, No.1 first by fires, then newest.
  * Trends are made by Skintea; nothing here is invented: a trend with no posts says so. */
-import { useBlockedIds } from "@/lib/blocks";
+import { blocksReadyFor, useBlockedIds } from "@/lib/blocks";
 import { useSessionUser } from "@/lib/session";
 import * as React from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -68,7 +68,7 @@ export default function TrendPageView({ slug }: { slug: string }) {
             <h1 style={{ margin: "4px 0 6px", fontFamily: "Georgia, serif", fontSize: 26, fontWeight: 500, color: ESPRESSO, lineHeight: 1.25, overflowWrap: "anywhere" }}>{trend.name}</h1>
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: CAPTION, marginBottom: 12 }}>
               {past && <span style={{ border: CARD_BORDER, borderRadius: 999, padding: "2px 10px", color: ESPRESSO }}>Past trend</span>}
-              <span>{shown.length} {shown.length === 1 ? "post" : "posts"}</span>
+              {blocksReadyFor(viewerId) && <span>{shown.length} {shown.length === 1 ? "post" : "posts"}</span>}
             </div>
             <div style={{ marginBottom: 16 }}>
               <a href={`/tea-products?tag=${encodeURIComponent(trendHashtag(trend.name))}`} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 18px", borderRadius: 999, background: CRIMSON, color: WARM_WHITE, fontSize: 14, fontWeight: 500, textDecoration: "none" }}>I tried this</a>

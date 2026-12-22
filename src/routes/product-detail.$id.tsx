@@ -1,5 +1,5 @@
 import { useSessionUser } from "@/lib/session";
-import { useBlockedIds } from "@/lib/blocks";
+import { blocksReadyFor, useBlockedIds } from "@/lib/blocks";
 import { useCurrentAvatar } from "@/lib/currentAvatars";
 import { skinTypeLabel } from "@/lib/skinTypes";
 import LookTextTile from "@/components/LookTextTile";
@@ -231,8 +231,9 @@ function ProductPage() {
   // Blocks (2026-12-21): reviews and looks by people the viewer blocked are left out, counts included.
   const { userId: pageViewerId } = useSessionUser();
   const pageBlocked = useBlockedIds(pageViewerId);
-  const visibleTeaPosts = teaPosts.filter((p: any) => !p.userId || !pageBlocked.has(p.userId));
-  const visibleTeaLooks = teaLooks.filter((l: any) => !l.user_id || !pageBlocked.has(l.user_id));
+  const blocksReady = blocksReadyFor(pageViewerId);
+  const visibleTeaPosts = blocksReady ? teaPosts.filter((p: any) => !p.userId || !pageBlocked.has(p.userId)) : [];
+  const visibleTeaLooks = blocksReady ? teaLooks.filter((l: any) => !l.user_id || !pageBlocked.has(l.user_id)) : [];
   const [teaItems, setTeaItems] = useState<Record<string, LookTeaItem[]>>({});
   const [teaLooksError, setTeaLooksError] = useState<string | null>(null);
   const [teaPostsError, setTeaPostsError] = useState<string | null>(null);
@@ -1399,7 +1400,9 @@ function TeaTab({
   const { userId: viewerId } = useSessionUser();
   const blockedIds = useBlockedIds(viewerId);
   // Reviews by people the viewer blocked are not shown (2026-12-21).
-  const reviews = sortReviews(posts as (ReviewRow & Record<string, any>)[], userSkinType).filter((r: any) => !r.userId || !blockedIds.has(r.userId));
+  const reviews = blocksReadyFor(viewerId)
+    ? sortReviews(posts as (ReviewRow & Record<string, any>)[], userSkinType).filter((r: any) => !r.userId || !blockedIds.has(r.userId))
+    : [];
   const filtered = filter === "all" ? reviews : reviews.filter((p) => (p.skinType ?? "").toLowerCase() === filter);
 
   function formatDate(iso: string) {
@@ -1465,7 +1468,7 @@ function TeaTab({
         })}
       </div>
 
-      {loading ? <div role="status" className="p-4 text-[13px] text-brand-muted">Loading reviews…</div>
+      {loading || !blocksReadyFor(viewerId) ? <div role="status" className="p-4 text-[13px] text-brand-muted">Loading reviews…</div>
         : postsError ? <div role="alert" className="p-4 text-[13px] text-brand-crimson">{postsError}</div>
         : filtered.length === 0 ? (
         <div className="px-4 py-10 text-center">

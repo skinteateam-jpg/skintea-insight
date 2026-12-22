@@ -58,10 +58,12 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
   const { counts } = useLookSocial(ids, null);
   const { userId: viewerId } = useSessionUser();
   const blockedIds = useBlockedIds(viewerId);
-  const sections = pageSections(kind, posts.filter((post: any) => !post.user_id || !blockedIds.has(post.user_id)).map((post) => ({ ...post, createdAt: post.created_at, fires: counts.get(post.id)?.fires ?? null })));
-  const tried = countTriedResults(posts.filter((post) => post.kind === "C5T").map((post) => post.tried_result));
+  // Blocks (2026-12-21): every part of the page uses only posts by people the viewer has not blocked.
+  const visiblePosts = posts.filter((post: any) => !post.user_id || !blockedIds.has(post.user_id));
+  const sections = pageSections(kind, visiblePosts.map((post) => ({ ...post, createdAt: post.created_at, fires: counts.get(post.id)?.fires ?? null })));
+  const tried = countTriedResults(visiblePosts.filter((post) => post.kind === "C5T").map((post) => post.tried_result));
   // The sample: the cover of the newest shared original that still has one.
-  const sample = posts.filter((post) => post.kind === "quote").map((post) => coverUrl(SUPABASE_URL, post.link_cover_path, post.link_status)).find(Boolean) ?? null;
+  const sample = visiblePosts.filter((post) => post.kind === "quote").map((post) => coverUrl(SUPABASE_URL, post.link_cover_path, post.link_status)).find(Boolean) ?? null;
   const connect = `${kind === "tip" ? "tip" : "look"}:${pageId}`;
 
   return (
@@ -75,7 +77,7 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
             <p style={{ margin: 0, fontSize: 11, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: CRIMSON }}>{kind === "tip" ? "Tip" : "Look"}</p>
             <h1 style={{ margin: "4px 0 12px", fontFamily: "Georgia, serif", fontSize: 26, fontWeight: 500, color: ESPRESSO, lineHeight: 1.25, overflowWrap: "anywhere" }}>{kind === "look" ? lookPageTitle(page.person?.name, page.occasion, page.name) : page.name}</h1>
             {kind === "look" && (
-              <LookPageTop page={{ id: page.id, name: page.name, source_url: page.source_url, occasion: page.occasion, person: page.person }} posts={posts} />
+              <LookPageTop page={{ id: page.id, name: page.name, source_url: page.source_url, occasion: page.occasion, person: page.person }} posts={visiblePosts} />
             )}
             {kind === "tip" && sample && <img src={sample} alt="" style={{ display: "block", width: "100%", aspectRatio: "4 / 5", objectFit: "cover", borderRadius: 12, border: CARD_BORDER, marginBottom: 12 }} />}
 
@@ -84,7 +86,7 @@ export default function PostPageView({ pageId, kind }: { pageId: string; kind: P
             </div>}
 
             {kind === "tip" && <TriedCountsRow counts={tried} />}
-            {kind === "look" && onlyGuesses(posts) && (
+            {kind === "look" && onlyGuesses(visiblePosts) && (
               <p style={{ margin: "0 0 14px", fontSize: 13, color: CAPTION }}>{GUESSES_ONLY_NOTE}</p>
             )}
 

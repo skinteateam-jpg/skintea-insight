@@ -15,11 +15,21 @@ async function load(userId: string) {
   loadingFor = userId;
   const { data, error } = await (supabase as any).from("blocks").select("blocked_id").eq("blocker_id", userId);
   loadingFor = null;
-  if (!error) { cacheFor = userId; publish(new Set(((data ?? []) as { blocked_id: string }[]).map((r) => r.blocked_id))); }
+  // A failed read counts as "nothing blocked" so grids still show; the database still enforces blocks on comments.
+  cacheFor = userId;
+  publish(error ? new Set() : new Set(((data ?? []) as { blocked_id: string }[]).map((r) => r.blocked_id)));
 }
 
 /** Ids the signed-in member has blocked (empty while loading or signed out). */
 const EMPTY: Set<string> = new Set();
+
+/** True once the viewer's block list is known (or there is no viewer), so a grid never draws a blocked tile first.
+ *  Call it after useBlockedIds in the same component, which re-renders when the list arrives. */
+export function blocksReadyFor(userId: string | null | undefined): boolean {
+  if (userId === null) return true;
+  if (userId === undefined) return false;
+  return cacheFor === userId && cache !== null;
+}
 export function useBlockedIds(userId: string | null | undefined): Set<string> {
   const [s, setS] = useState<Set<string>>(cache ?? EMPTY);
   useEffect(() => { listeners.add(setS); return () => { listeners.delete(setS); }; }, []);

@@ -1,4 +1,5 @@
-import { useBlockedIds } from "@/lib/blocks";
+import { blocksReadyFor, useBlockedIds } from "@/lib/blocks";
+import { useSessionUser } from "@/lib/session";
 import LookTextTile from "@/components/LookTextTile";
 /* One Product Talk post. Reads public.product_posts, which is where posting writes (2026-09-17).
  *
@@ -47,14 +48,15 @@ function PostDetailPage() {
   const [editing, setEditing] = React.useState(false);
   const [state, setState] = React.useState<"loading" | "ready" | "missing" | "failed">("loading");
   const [userId, setUserId] = React.useState<string | null>(null);
-  const blockedIds = useBlockedIds(userId);
+  const { userId: sessionUserId } = useSessionUser();
+  const blockedIds = useBlockedIds(sessionUserId);
   const [rowError, setRowError] = React.useState<string | null>(null);
   const [shareNote, setShareNote] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [relatedLooks, setRelatedLooks] = React.useState<RelatedLook[]>([]);
-  const visibleRelated = relatedLooks.filter((look) => !look.userId || !blockedIds.has(look.userId));
+  const visibleRelated = blocksReadyFor(sessionUserId) ? relatedLooks.filter((look) => !look.userId || !blockedIds.has(look.userId)) : [];
   const postIds = React.useMemo(() => post ? [post.id] : [], [post]);
   const { splits, myVotes, vote, error: voteError } = usePostVotes("product", postIds, userId);
   // Quote tea: what this post quotes. Called before any early return, as hooks must be.

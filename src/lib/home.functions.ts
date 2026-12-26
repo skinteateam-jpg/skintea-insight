@@ -4,8 +4,9 @@ import { SKIN_TYPES } from "@/lib/opinionAggregate";
 import type { SkinTypeKey } from "@/lib/skinTypes";
 import {
   buildLines, clinicList, dayNumber, pickQuote, productCards, rankingTypeFor, rankLines, rotate, treatmentQuotes,
-  type ClinicLink, type ClinicList, type FeedOpinion, type FeedProduct, type ProductCardData, type Quote, type TreatmentQuotes, type TreatmentStory,
+  type ClinicLink, type ClinicList, type FeedOpinion, type FeedProduct, type ProductCardData, type Quote, type RankingType, type TreatmentQuotes, type TreatmentStory,
 } from "@/lib/homeFeed";
+import { createCache, readAll } from "@/lib/serverCache";
 
 function publicClient() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -24,17 +25,8 @@ function publicClient() {
 
 type Client = ReturnType<typeof publicClient>;
 
-// Every row of a query, past the 1000 row limit of one read. The order keeps pages from overlapping.
-async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await page(from, from + 999);
-    if (error) throw error;
-    const batch = (data ?? []) as T[];
-    rows.push(...batch);
-    if (batch.length < 1000) return rows;
-  }
-}
+// Home and the rankings are the same for every visitor and read thousands of rows, so a result is reused for 10 minutes.
+const remember = createCache(10 * 60 * 1000);
 
 const readOpinions = (client: Client) => readAll<FeedOpinion>((from, to) => client
   .from("social_review_tags")
@@ -49,9 +41,15 @@ export type HomeTreatment = { name: string; slug: string; storyCount: number; qu
 // What Home shows (Chi, 2026-12-21). The rules are the pure functions in homeFeed.ts. A card with too little data is
 // left out, never filled in.
 export const getHomeData = createServerFn({ method: "GET" }).handler(async () => {
-  const client = publicClient();
   const now = new Date();
   const day = dayNumber(now);
+  // The day is part of the key, so the cards change at midnight, not up to 10 minutes later.
+  const { home } = await remember(`home:${day}`, () => loadHome(now, day), (result) => result.complete);
+  return home;
+});
+
+async function loadHome(now: Date, day: number) {
+  const client = publicClient();
   const [opinions, products, concernsResult, treatmentsResult, stories] = await Promise.all([
     readOpinions(client),
     readAll<FeedProduct>((from, to) => client.from("products").select(PRODUCT_COLS).eq("is_active", true).order("id").range(from, to)),
@@ -75,40 +73,47 @@ export const getHomeData = createServerFn({ method: "GET" }).handler(async () =>
   });
   const today = rotate(candidates, day)[0];
   let treatment: HomeTreatment | null = null;
+  let complete = true;
   if (today) {
     const { data: links, error } = await client.from("clinic_treatments")
       .select("price_from,price_unit,field_provenance,clinic:clinics!inner(id,name,neighborhood,listing_filter)")
       .eq("treatment_id", today.id).eq("clinics.listing_filter", "passed");
-    if (error) console.error("home clinics failed", error);
+    if (error) {
+      console.error("home clinics failed", error);
+      complete = false;
+    }
     treatment = { name: today.name, slug: today.slug, storyCount: today.storyCount, quotes: today.quotes, clinics: clinicList((links ?? []) as unknown as ClinicLink[], now) };
   }
-  return { cards, concerns: (concernsResult.data ?? []) as Array<{ slug: string; label: string }>, treatment };
-});
+  return { complete, home: { cards, concerns: (concernsResult.data ?? []) as Array<{ slug: string; label: string }>, treatment } };
+}
 
 // "What did you run out of?" -> one category, ranked by what people said, everything else listed below.
 export const getRankingData = createServerFn({ method: "GET" })
   .inputValidator((data: { type: string }) => data)
   .handler(async ({ data }) => {
     const type = rankingTypeFor(data.type);
-    if (!type) return null;
-    const client = publicClient();
-    const [opinions, products] = await Promise.all([
-      readOpinions(client),
-      readAll<FeedProduct>((from, to) => {
-        const query = client.from("products").select(PRODUCT_COLS).eq("is_active", true).eq("category", type.category);
-        return (type.subcategory ? query.eq("subcategory", type.subcategory) : query).order("id").range(from, to);
-      }),
-    ]);
-    const lines = buildLines(products, opinions);
-    const { ranked, unranked } = rankLines(lines, type);
-    const topRows = lines.find((l) => l.key === ranked[0]?.key)?.rows ?? [];
-    const quotes = {} as Record<HomeSkinKey, { loved: Quote | null; notForThem: Quote | null }>;
-    for (const skin of ["none", ...SKIN_TYPES] as HomeSkinKey[]) {
-      const own = skin === "none" ? null : skin;
-      quotes[skin] = { loved: pickQuote(topRows, "positive", own), notForThem: pickQuote(topRows, "negative", own) };
-    }
-    return { slug: type.slug, label: type.label, plural: type.plural, ranked, unranked, quotes };
+    return type ? remember(`ranking:${type.slug}`, () => loadRanking(type)) : null;
   });
+
+async function loadRanking(type: RankingType) {
+  const client = publicClient();
+  const [opinions, products] = await Promise.all([
+    readOpinions(client),
+    readAll<FeedProduct>((from, to) => {
+      const query = client.from("products").select(PRODUCT_COLS).eq("is_active", true).eq("category", type.category);
+      return (type.subcategory ? query.eq("subcategory", type.subcategory) : query).order("id").range(from, to);
+    }),
+  ]);
+  const lines = buildLines(products, opinions);
+  const { ranked, unranked } = rankLines(lines, type);
+  const topRows = lines.find((l) => l.key === ranked[0]?.key)?.rows ?? [];
+  const quotes = {} as Record<HomeSkinKey, { loved: Quote | null; notForThem: Quote | null }>;
+  for (const skin of ["none", ...SKIN_TYPES] as HomeSkinKey[]) {
+    const own = skin === "none" ? null : skin;
+    quotes[skin] = { loved: pickQuote(topRows, "positive", own), notForThem: pickQuote(topRows, "negative", own) };
+  }
+  return { slug: type.slug, label: type.label, plural: type.plural, ranked, unranked, quotes };
+}
 
 export const getConcernData = createServerFn({ method: "GET" })
   .inputValidator((data: { slug: string }) => data)

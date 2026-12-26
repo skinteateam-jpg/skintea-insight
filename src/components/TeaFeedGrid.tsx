@@ -90,10 +90,10 @@ const estimate = (post: FeedPost, picture: string | null) => {
   return 0.6 + Math.min(words, 160) / 400;
 };
 
-export default function TeaFeedGrid({ posts, viewerSkinType, label }: { posts: readonly FeedPost[]; viewerSkinType: string | null; label?: string }) {
+export default function TeaFeedGrid({ posts, viewerSkinType, label, complete = true }: { posts: readonly FeedPost[]; viewerSkinType: string | null; label?: string; complete?: boolean }) {
   const byId = new Map(posts.map((post) => [post.id, post]));
   const pictures = new Map(posts.map((post) => [post.id, gridPicture(post)]));
-  const blocks = arrangeFeed(posts.map((post) => ({ id: post.id, hasPicture: !!pictures.get(post.id), isSpill: post.kind === "D2" })));
+  const blocks = arrangeFeed(posts.map((post) => ({ id: post.id, hasPicture: !!pictures.get(post.id), isSpill: post.kind === "D2" })), complete);
   return (
     <div role="list" aria-label={label} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {blocks.map((block, index) => {

@@ -1,6 +1,6 @@
 import { INVITE_ONLY_MESSAGE, isInviteOnlyError } from "@/lib/invites";
 import * as React from "react";
-import { createFileRoute, useNavigate, Outlet, useMatchRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Outlet, useMatchRoute, useRouterState, Link } from "@tanstack/react-router";
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -45,6 +45,7 @@ import { trendForSearch } from "@/lib/trends";
 import { linkMediaRef } from "@/lib/postLink";
 import { readAllPages } from "@/lib/pagedRead";
 import { logFormStep } from "@/lib/postFormLog";
+import { logPostAction } from "@/lib/postViewLog";
 import { draftItemName, lookMissingRequirement, lookPickKey, orderBySlot, slotForProduct, type LookDraftItem, type LookProduct, type LookSlotKey } from "@/lib/lookSlots";
 
 export const Route = createFileRoute("/tea-products")({
@@ -702,6 +703,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             <TeaFeedGrid
               label="Tea posts"
               viewerSkinType={viewer?.skinType ?? null}
+              complete={!hasMore || activeChip === "Spill"}
               posts={filtered.filter((post) => !blockedIds.has(post.userId)).map((post) => ({
                 id: post.id, userId: post.userId, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photoUrls,
                 linkCoverPath: post.linkCoverPath, linkStatus: post.linkStatus, linkPlatform: post.linkPlatform,
@@ -832,7 +834,9 @@ function ConnectFromUrl({ ready, signedIn, onOpen, onReview, onTag }: {
 
 function TeaProductsPage() {
   const matchRoute = useMatchRoute();
-  const isChild = matchRoute({ to: "/tea-products/$postId" });
+  // While a post is opening, the address is already the post's; the feed is not drawn (or read) again behind it.
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const isChild = !!matchRoute({ to: "/tea-products/$postId" }) || !!matchRoute({ to: "/tea-products/$postId", pending: true }) || /^\/tea-products\/[^/]+/.test(pathname);
   if (isChild) return <Outlet />;
   return <TeaProductsContent />;
 }
@@ -1601,6 +1605,8 @@ function ComposeSheet({
         });
       }).catch((shelfError) => console.error("shelf add failed", shelfError));
     }
+    // Feed taste: trying someone's tip counts once the post is saved (2026-12-26).
+    if (triedPostId) logPostAction(viewer?.userId, triedPostId, "tried");
     onPosted();
     // The post is saved. Its link's cover, author and title are read on the server afterwards; a failure there
     // changes nothing the poster sees, and the daily check retries it.

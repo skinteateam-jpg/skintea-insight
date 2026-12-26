@@ -59,7 +59,8 @@ export const CARDS_BETWEEN_SPILLS = 6;
 export const MAX_TEXT_RUN = 3;
 
 /** Turns the ranked posts into grid blocks and full width Spills, keeping the rank order as far as the two rules allow. */
-export function arrangeFeed(cards: readonly FeedCard[]): FeedBlock[] {
+/** `complete`: no more posts will load. Until then, Spills without 6 cards before them wait, so nothing moves when the next page arrives. */
+export function arrangeFeed(cards: readonly FeedCard[], complete = true): FeedBlock[] {
   const wide = cards.filter((c) => c.isSpill && !c.hasPicture);
   const rest = cards.filter((c) => !(c.isSpill && !c.hasPicture));
   const blocks: FeedBlock[] = [];
@@ -83,8 +84,8 @@ export function arrangeFeed(cards: readonly FeedCard[]): FeedBlock[] {
     }
   }
   if (grid.length) blocks.push({ type: "grid", cards: grid });
-  // Spills left over (few picture and text posts yet) still show, one after another at the end.
-  for (; w < wide.length; w += 1) blocks.push({ type: "wide", id: wide[w].id });
+  // Spills left over (few picture and text posts yet) show at the very end, once nothing more will load.
+  if (complete) for (; w < wide.length; w += 1) blocks.push({ type: "wide", id: wide[w].id });
   return blocks;
 }
 

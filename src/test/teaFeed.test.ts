@@ -58,6 +58,9 @@ describe("arrangeFeed", () => {
   it("keeps text cards when there is no picture post to pull", () => {
     expect(arrangeFeed([card("t1", false), card("t2", false), card("t3", false), card("t4", false)])).toEqual([{ type: "grid", cards: ["t1", "t2", "t3", "t4"] }]);
   });
+  it("holds leftover spills back while more posts can still load", () => {
+    expect(arrangeFeed([card("p1", true), card("s1", false, true)], false)).toEqual([{ type: "grid", cards: ["p1"] }]);
+  });
   it("keeps a spill with a picture in the grid, and shows leftover spills at the end", () => {
     const blocks = arrangeFeed([card("sp", true, true), card("s1", false, true), card("s2", false, true)]);
     expect(blocks).toEqual([{ type: "grid", cards: ["sp"] }, { type: "wide", id: "s1" }, { type: "wide", id: "s2" }]);

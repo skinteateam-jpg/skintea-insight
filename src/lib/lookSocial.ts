@@ -124,7 +124,7 @@ export function useLookSocial(postIds: string[], userId: string | null) {
       console.error("fire toggle failed", error);
       flip(wasFired, !wasFired);
       toast("Couldn't update. Try again.");
-    } else if (!wasFired) {
+    } else if (!wasFired && !error) {
       logPostAction(userId, postId, "fire");
     }
     busy.current.delete(postId);

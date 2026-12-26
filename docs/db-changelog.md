@@ -1983,3 +1983,47 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
 - Generated database types refreshed. No rows were inserted.
 - Deleted session_ids: none.
 - Migration: `drizzle/migrations/0028_tea_feed.sql`.
+
+## 2026-12-26: private_columns
+
+- **Who / why**: Lovable agent, on owner Chi's approval (2026-12-26: fix the security findings). Who wrote a
+  surgery comment or a clinic review, who liked a surgery post and who is an admin must not be readable from
+  a browser; a hidden post must hide its comments and products too. Database only; the matching app code
+  was already on main (4b647b7). No test data, no publish, no security finding marked or ignored.
+- **What changed** (one migration, idempotent, applied exactly as the owner wrote it; no rows change):
+  - `product_post_comments` "Anyone can read post comments" and `product_post_items` "Anyone can read post
+    items" (SELECT, anon and authenticated): were `true`, now `EXISTS (SELECT 1 FROM product_posts p WHERE
+    p.id = <table>.post_id)`, so they follow the post's own rule (hidden posts: author and admins only).
+    The items policy was for PUBLIC and is now for anon and authenticated.
+  - `surgery_comments`: table SELECT revoked from PUBLIC, anon and authenticated; SELECT granted on
+    `id, post_id, content, created_at` only. `user_id` is not readable. New function
+    `my_surgery_comment_ids(p_post uuid) -> SETOF uuid` (STABLE, SECURITY DEFINER, search_path public;
+    EXECUTE for authenticated only) returns the caller's own comment ids on one post.
+  - `clinic_reviews`: table SELECT revoked from PUBLIC, anon and authenticated; SELECT granted on
+    `id, clinic_id, treatment_id, skin_type, body, agree_count, created_at, field_provenance, surprised_by,
+    wish_known` only. `user_id` and `display_name_public` are not readable.
+  - `surgery_likes`: policy "Surgery likes viewable by everyone" dropped; new "Members read their own surgery
+    likes" (SELECT, authenticated, `user_id = (SELECT auth.uid())`). The public total stays
+    `surgery_posts.likes_count`.
+  - Admin rules: the 25 policies that read `profiles.is_admin` as the caller now use
+    `(SELECT public.current_user_is_admin())` in USING and WITH CHECK (same access; the migration stops if a
+    policy is anything other than the plain admin rule). SELECT on `profiles.is_admin` revoked from PUBLIC,
+    anon and authenticated.
+  - `NOTIFY pgrst, 'reload schema'`.
+- **Checked after applying (read-only, no rows written)**:
+  - Signed out (REST): `surgery_comments.user_id`, `clinic_reviews.user_id`,
+    `clinic_reviews.display_name_public` and `profiles.is_admin` answer 401 (42501); the other columns
+    answer 200; `my_surgery_comment_ids` answers 401. Signed in as a member (REST with a member session):
+    the same four columns answer 403 (42501), the other columns 200, `my_surgery_comment_ids` 200.
+  - No policy in schema public reads `profiles.is_admin` any more (0); 35 policies call
+    `current_user_is_admin()` (10 before + 25 converted). The three named policies read as written.
+  - Running app at 390px, signed out: Tea feed, a post page with its comments and products, a product
+    page's Tea tab, a clinic page and Surgery Talk loaded with no failed request and no console error.
+    With the admin answer stood in locally, /admin and its seven pages open for an admin and send a member
+    to Home. The signed-in account available for the check is not an admin, so the admin pages were not
+    exercised with real admin data.
+  - Not exercised (they would write rows): posting or deleting a surgery comment or a clinic review.
+    INSERT and DELETE grants on both tables are unchanged.
+- Generated database types refreshed (`my_surgery_comment_ids` added). No app code changes.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0029_private_columns.sql`.

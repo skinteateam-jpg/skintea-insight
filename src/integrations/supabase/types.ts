@@ -4313,6 +4313,7 @@ export type Database = {
       }
       my_invites: { Args: Record<PropertyKey, never>; Returns: Json }
       my_makeup_pro: { Args: Record<PropertyKey, never>; Returns: boolean }
+      my_surgery_comment_ids: { Args: { p_post: string }; Returns: string[] }
       my_talk_post_ids: { Args: { p_post_type: string }; Returns: string[] }
       new_invite_code: { Args: { p_created_by: string }; Returns: string }
       notify_user: {

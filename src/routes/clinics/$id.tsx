@@ -9,7 +9,7 @@ import { classifyWebsite, isBookingPath, websiteLinkLabel } from "@/lib/bookingP
 import { ClinicImage } from "@/components/ClinicImage";
 import Footer from "@/components/Footer";
 import { FollowClinicButton } from "@/components/FollowParts";
-import { countLabel, fetchClinicFollowerCount } from "@/lib/follows";
+import { clinicFollowersLine, fetchClinicFollowerCount } from "@/lib/follows";
 import { clinicPhotos, displayImages, useCategoryImages, type ClinicPhoto } from "@/lib/clinicPhotos";
 import { shownPrice } from "@/lib/clinicPrices";
 // The app-wide floor under any displayed percentage. It lives in exactly one place.
@@ -849,6 +849,7 @@ function ClinicDetailPage() {
     && clinic.field_provenance?.is_featured?.source != null
     && clinic.field_provenance?.is_featured?.recorded_at != null;
   const badges: string[] = Array.isArray(clinic.badges) && sourced(clinic, "badges") ? clinic.badges : [];
+  const followersLine = clinicFollowersLine(followers);
   const hasTake = typeof clinic.tea_quote === "string" && clinic.tea_quote.trim() !== "" && sourced(clinic, "tea_quote");
   const hasBestFor = Array.isArray(clinic.best_for) && clinic.best_for.length > 0;
   const hasKnownFor = typeof clinic.known_for === "string" && clinic.known_for.trim() !== "" && sourced(clinic, "known_for");
@@ -1042,8 +1043,8 @@ function ClinicDetailPage() {
           {/* Distance needs an origin; there is none, so it stays off (see userOrigin). */}
           <span>{clinic.neighborhood ?? ""}{userOrigin && clinic.distance_miles != null ? ` · ${clinic.distance_miles} mi` : ""}</span>
         </div>
-        {followers !== null && (
-          <div style={{ fontSize: 13, color: ESPRESSO, marginBottom: 10 }}><b>{followers}</b> {countLabel(followers, "follower", "followers")}</div>
+        {followersLine && (
+          <div style={{ fontSize: 13, color: ESPRESSO, marginBottom: 10 }}>{followersLine.count !== null && <b>{followersLine.count} </b>}{followersLine.text}</div>
         )}
         <FollowClinicButton me={userId} clinicId={id} name={clinic.name} style={{ width: "100%" }}
           onChanged={(on) => setFollowers((n) => (n === null ? n : Math.max(0, n + (on ? 1 : -1))))} />

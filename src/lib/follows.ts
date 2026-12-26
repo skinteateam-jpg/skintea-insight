@@ -15,6 +15,15 @@ export function countLabel(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
+/** Below this a clinic page shows words, not a number (Chi, 2026-12-26). */
+export const CLINIC_FOLLOWERS_MIN = 10;
+
+/** The follower line on a clinic page: "New on Skintea" under the minimum, then "12 followers". null = not loaded, show nothing. */
+export function clinicFollowersLine(n: number | null): { count: number | null; text: string } | null {
+  if (n === null) return null;
+  return n < CLINIC_FOLLOWERS_MIN ? { count: null, text: "New on Skintea" } : { count: n, text: "followers" };
+}
+
 /** The line under a followed clinic: real news from the last 7 days, otherwise where it is. Tea first, then its posts. */
 export function clinicNewsLine(newTea: number, newPosts: number, neighborhood: string | null): string {
   if (newTea > 0) return `${newTea} new tea this week`;

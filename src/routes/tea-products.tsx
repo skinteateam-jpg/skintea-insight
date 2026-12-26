@@ -299,6 +299,15 @@ function useViewerProfile(): { viewer: ViewerProfile | null; loaded: boolean; se
 const TEA_PAGE_SIZE = 60;
 /** How many of the newest posts tea_feed ranks (it allows up to 2000). */
 const TEA_FEED_CANDIDATES = 1000;
+// Two mounts at the same moment (coming back to /tea inside the app) share one read instead of asking twice.
+let teaFeedRead: { at: number; promise: Promise<{ data: any; error: any }> } | null = null;
+function readTeaFeed(): Promise<{ data: any; error: any }> {
+  const now = Date.now();
+  if (teaFeedRead && now - teaFeedRead.at < 3000) return teaFeedRead.promise;
+  const promise = Promise.resolve((supabase as any).rpc("tea_feed", { p_limit: TEA_FEED_CANDIDATES })) as Promise<{ data: any; error: any }>;
+  teaFeedRead = { at: now, promise };
+  return promise;
+}
 
 function useProductPosts() {
   const [posts, setPosts] = React.useState<ProductPost[]>([]);
@@ -377,7 +386,7 @@ function useProductPosts() {
 
   const load = React.useCallback(async () => {
     const gen = ++generation.current;
-    const ranked = await (supabase as any).rpc("tea_feed", { p_limit: TEA_FEED_CANDIDATES });
+    const ranked = await readTeaFeed();
     if (gen !== generation.current) return;
     if (ranked.error) {
       console.error("tea_feed failed, showing newest first", ranked.error);
@@ -703,7 +712,7 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             <TeaFeedGrid
               label="Tea posts"
               viewerSkinType={viewer?.skinType ?? null}
-              complete={!hasMore || activeChip === "Spill"}
+              complete={!hasMore}
               posts={filtered.filter((post) => !blockedIds.has(post.userId)).map((post) => ({
                 id: post.id, userId: post.userId, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photoUrls,
                 linkCoverPath: post.linkCoverPath, linkStatus: post.linkStatus, linkPlatform: post.linkPlatform,

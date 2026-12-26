@@ -37,7 +37,8 @@ import { fetchPostLinkDetails, resolvePostLink } from "@/lib/postLinks.functions
 import { pinsAfterPhotoRemoved, shareLook, useLookSocial } from "@/lib/lookSocial";
 import { normalizeHashtag } from "@/lib/lookSlots";
 import { LOOK_INPUT, LookAddProducts, LookHashtagField, LookPickedList, LookRateProducts, type LookCandidate } from "@/components/LookComposerParts";
-import PostGrid from "@/components/PostGrid";
+import TeaFeedGrid from "@/components/TeaFeedGrid";
+import { cardVerdict, rankFeed } from "@/lib/teaFeed";
 import { GRID_CHIPS, chipOf, matchesSearch, type GridChip } from "@/lib/teaGrid";
 import { useTrendData } from "@/lib/useTrendData";
 import { trendForSearch } from "@/lib/trends";
@@ -232,15 +233,7 @@ type ComposeStage = "look-tea" | "look-add" | "look-rate";
 /* Compose-time detail fields are the poster's own words. Nothing is pre-filled:
    usage guidance the poster did not write would ship as their claim. */
 
-/* Skintea's own conversation starters — editorial copy, not user content and not
-   a rotating daily feature. One is shown as a prompt, and only alongside a real
-   feed. Nothing here is ever injected between posts. */
-const PROMPTS = [
-  "What's in your 'just in case tonight' bag?",
-  "Worst skincare mistake you've ever made?",
-  "Drugstore dupe that beat the luxury original?",
-  "What's currently sitting on your shelf collecting dust?",
-];
+/* The Skintea prompt banner was removed from Tea (Chi, 2026-12-21). */
 
 /* ---------- Photo uploads ----------
    Photos upload to post-photos under the signed-in user's own folder. Object URLs are
@@ -303,6 +296,8 @@ function useViewerProfile(): { viewer: ViewerProfile | null; loaded: boolean; se
 }
 
 const TEA_PAGE_SIZE = 60;
+/** How many of the newest posts tea_feed ranks (it allows up to 2000). */
+const TEA_FEED_CANDIDATES = 1000;
 
 function useProductPosts() {
   const [posts, setPosts] = React.useState<ProductPost[]>([]);
@@ -316,7 +311,34 @@ function useProductPosts() {
   const busy = React.useRef(false);
   const generation = React.useRef(0);
 
-  const fetchPage = React.useCallback(async (before: { createdAt: string; id: string } | null) => {
+  // 2026-12-26: the order comes from tea_feed (recent heat, plus the member's taste; src/lib/teaFeed.ts). The ranked ids are
+  // read once per visit and shown 60 at a time, so nothing repeats or is skipped while scores change. After the ranked list,
+  // older posts follow newest first. If tea_feed cannot be read, the feed is simply newest first.
+  const plan = React.useRef<{ ids: string[]; next: number; older: { createdAt: string; id: string } | null; olderMore: boolean }>({ ids: [], next: 0, older: null, olderMore: false });
+
+  const readItems = React.useCallback(async (ids: string[]) => {
+    const grouped = new Map<string, LookTeaItem[]>();
+    if (!ids.length) return grouped;
+    const { data: itemData, error: itemsError } = await supabase
+      .from("product_post_items")
+      .select(`${LOOK_ITEM_COLS}, post_id`)
+      .in("post_id", ids)
+      .order("position");
+    if (itemsError) {
+      // Items enrich a post; their failure never hides the post itself.
+      console.error("product_post_items fetch failed", itemsError);
+      return grouped;
+    }
+    const rows = (itemData ?? []) as unknown as (LookTeaItemRow & { post_id: string })[];
+    for (const row of rows) {
+      const items = grouped.get(row.post_id) ?? [];
+      items.push(mapLookTeaItem(row));
+      grouped.set(row.post_id, items);
+    }
+    return grouped;
+  }, []);
+
+  const fetchOlder = React.useCallback(async (before: { createdAt: string; id: string } | null) => {
     let query = (supabase as any)
       .from("product_posts")
       .select(PRODUCT_POST_COLS)
@@ -329,32 +351,47 @@ function useProductPosts() {
     const { data, error } = await query;
     if (error) return { error };
     const mappedPosts = ((data ?? []) as any[]).map(mapProductPost);
-    const ids = mappedPosts.map((post) => post.id);
-    const grouped = new Map<string, LookTeaItem[]>();
-    if (ids.length) {
-      const { data: itemData, error: itemsError } = await supabase
-        .from("product_post_items")
-        .select(`${LOOK_ITEM_COLS}, post_id`)
-        .in("post_id", ids)
-        .order("position");
-      if (itemsError) {
-        // Items enrich a post; their failure never hides the post itself.
-        console.error("product_post_items fetch failed", itemsError);
-      } else {
-        const rows = (itemData ?? []) as unknown as (LookTeaItemRow & { post_id: string })[];
-        for (const row of rows) {
-          const items = grouped.get(row.post_id) ?? [];
-          items.push(mapLookTeaItem(row));
-          grouped.set(row.post_id, items);
-        }
-      }
+    const grouped = await readItems(mappedPosts.map((post) => post.id));
+    const last = mappedPosts[mappedPosts.length - 1];
+    plan.current.older = last ? { createdAt: last.createdAt, id: last.id } : before;
+    plan.current.olderMore = mappedPosts.length === TEA_PAGE_SIZE;
+    return { posts: mappedPosts, grouped, full: plan.current.olderMore };
+  }, [readItems]);
+
+  const fetchPage = React.useCallback(async () => {
+    const current = plan.current;
+    if (current.next >= current.ids.length) {
+      if (!current.olderMore) return { posts: [] as ProductPost[], grouped: new Map<string, LookTeaItem[]>(), full: false };
+      return fetchOlder(current.older);
     }
-    return { posts: mappedPosts, grouped, full: mappedPosts.length === TEA_PAGE_SIZE };
-  }, []);
+    const ids = current.ids.slice(current.next, current.next + TEA_PAGE_SIZE);
+    const { data, error } = await (supabase as any).from("product_posts").select(PRODUCT_POST_COLS).is("hidden_at", null).in("id", ids);
+    if (error) return { error };
+    current.next += ids.length;
+    const byId = new Map(((data ?? []) as any[]).map((row) => [row.id as string, mapProductPost(row)]));
+    const mappedPosts = ids.map((id) => byId.get(id)).filter((post): post is ProductPost => !!post);
+    const grouped = await readItems(mappedPosts.map((post) => post.id));
+    return { posts: mappedPosts, grouped, full: current.next < current.ids.length || current.olderMore };
+  }, [fetchOlder, readItems]);
 
   const load = React.useCallback(async () => {
     const gen = ++generation.current;
-    const res = await fetchPage(null);
+    const ranked = await (supabase as any).rpc("tea_feed", { p_limit: TEA_FEED_CANDIDATES });
+    if (gen !== generation.current) return;
+    if (ranked.error) {
+      console.error("tea_feed failed, showing newest first", ranked.error);
+      plan.current = { ids: [], next: 0, older: null, olderMore: true };
+    } else {
+      const rows = ((ranked.data ?? []) as any[]).map((row) => ({ id: row.post_id as string, createdAt: row.created_at as string, hot: Number(row.hot) || 0, affinity: Number(row.affinity) || 0 }));
+      const oldest = [...rows].sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? -1 : 1) : a.createdAt < b.createdAt ? -1 : 1))[0];
+      plan.current = {
+        ids: rankFeed(rows), next: 0,
+        older: oldest ? { createdAt: oldest.createdAt, id: oldest.id } : null,
+        // tea_feed ranks the newest posts only; when it returned a full list, older ones follow by date.
+        olderMore: rows.length >= TEA_FEED_CANDIDATES,
+      };
+    }
+    const res = await fetchPage();
     if (gen !== generation.current) return;
     if ("error" in res) {
       console.error("product_posts fetch failed", res.error);
@@ -372,12 +409,10 @@ function useProductPosts() {
 
   const loadMore = React.useCallback(async () => {
     if (busy.current || !hasMore) return;
-    const last = posts[posts.length - 1];
-    if (!last) return;
     busy.current = true;
     setLoadingMore(true);
     const gen = generation.current;
-    const res = await fetchPage({ createdAt: last.createdAt, id: last.id });
+    const res = await fetchPage();
     busy.current = false;
     setLoadingMore(false);
     if (gen !== generation.current) return;
@@ -389,7 +424,7 @@ function useProductPosts() {
     });
     setItemsByPost((now) => new Map([...now, ...res.grouped]));
     setHasMore(res.full);
-  }, [fetchPage, hasMore, posts]);
+  }, [fetchPage, hasMore]);
 
   React.useEffect(() => { void load(); }, [load]);
   return { posts, itemsByPost, loading, failed, reload: load, setPosts, hasMore, loadingMore, moreFailed, loadMore };
@@ -518,10 +553,6 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
   const quotedIds = React.useMemo(() => posts.map((p) => p.quotedPostId).filter((v): v is string => !!v), [posts]);
   const { quoted, loaded: quotedLoaded } = useQuotedPosts("product", quotedIds, viewer?.userId ?? null);
 
-  // One editorial prompt, shown only alongside a real feed. Not framed as daily:
-  // it does not rotate, and nothing here measures a day.
-  const featuredPrompt = PROMPTS[0];
-
   const filtered = React.useMemo(() => posts.filter((post) => {
     const items = itemsByPost.get(post.id) ?? [];
     if (activeChip && chipOf(post.kind, items.map((item) => ({ productId: item.product_id, category: item.products?.category ?? null, subcategory: item.products?.subcategory ?? null, slot: item.slot }))) !== activeChip) return false;
@@ -602,14 +633,15 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             </div>
           </div>
           <div role="group" aria-label="Filter" className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3">
-            {GRID_CHIPS.map((chip) => {
-              const active = activeChip === chip;
+            {(["All", ...GRID_CHIPS] as const).map((chip) => {
+              // All is the same as no chip picked (Chi, 2026-12-21).
+              const active = chip === "All" ? activeChip === null : activeChip === chip;
               return (
                 <button
                   key={chip}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setActiveChip(active ? null : chip)}
+                  onClick={() => setActiveChip(chip === "All" || active ? null : chip)}
                   className="whitespace-nowrap rounded-full"
                   style={{
                     minHeight: 44,
@@ -630,46 +662,8 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
           </div>
         </div>
 
-        {/* Prompt banner — a conversation starter, shown only when there is a
-            feed for it to sit above. No daily framing: nothing rotates it. */}
-        {hasFeed && (
-          <section className="pt-5" style={{ margin: "0 16px 16px" }}>
-            <div
-              className="flex items-center gap-3 p-3"
-              style={{ background: ESPRESSO, color: WARM_WHITE, borderRadius: 12 }}
-            >
-              <div className="flex-1">
-                <p style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.08em", color: WARM_WHITE, fontWeight: 500 }}>
-                  Skintea prompt
-                </p>
-                <p className="mt-1" style={{ fontSize: 13, color: WARM_WHITE, lineHeight: 1.4 }}>{featuredPrompt}</p>
-              </div>
-              <button
-                onClick={() => openCompose(featuredPrompt)}
-                className="flex-shrink-0"
-                style={{
-                  background: CRIMSON, color: WARM_WHITE, borderRadius: 999, fontSize: 13,
-                  minHeight: 44, padding: "0 18px", fontWeight: 500, border: "none", cursor: "pointer", fontFamily: SANS,
-                }}
-              >
-                Spill
-              </button>
-            </div>
-          </section>
-        )}
-
         {/* Feed */}
         <section className="px-4 pt-4 mb-3.5">
-          {hasFeed && (
-            <p
-              style={{
-                fontSize: 11, fontWeight: 500, color: CAPTION, textTransform: "uppercase",
-                letterSpacing: "0.08em", marginBottom: 10, marginTop: 4,
-              }}
-            >
-              Fresh Tea
-            </p>
-          )}
           {rowError && <p style={{ fontSize: 13, color: CRIMSON, marginBottom: 10 }}>{rowError}</p>}
           {searchedPeople.map((person) => (
             <Link key={person.slug} to="/people/$slug" params={{ slug: person.slug }}
@@ -705,12 +699,15 @@ export function TeaProductsContent({ embedded = false }: { embedded?: boolean } 
             </div>
           ) : null}
           {hasFeed && (
-            <PostGrid
+            <TeaFeedGrid
               label="Tea posts"
+              viewerSkinType={viewer?.skinType ?? null}
               posts={filtered.filter((post) => !blockedIds.has(post.userId)).map((post) => ({
                 id: post.id, userId: post.userId, kind: post.kind, title: post.title, body: post.body, photoUrls: post.photoUrls,
                 linkCoverPath: post.linkCoverPath, linkStatus: post.linkStatus, linkPlatform: post.linkPlatform,
-                pageKind: post.pageKind,
+                pageKind: post.pageKind, username: post.authorUsername, skinType: post.skinType,
+                verdict: cardVerdict(post.verdict, (itemsByPost.get(post.id) ?? []).map((item) => item.verdict)),
+                comments: lookCounts.get(post.id)?.comments ?? null,
               }))}
             />
           )}

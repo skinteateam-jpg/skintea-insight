@@ -14,6 +14,7 @@ import { Flame, X } from "lucide-react";
 import { LOOK_VERDICTS } from "@/lib/lookVerdicts";
 import { isLookCatalogProduct } from "@/lib/lookSlots";
 import { cleanProductQuery, mentionedLabel, mostMentioned } from "@/lib/postAnswers";
+import { logPostAction } from "@/lib/postViewLog";
 
 type Profile = { username: string | null; avatarUrl: string | null };
 const COLS = "id, post_id, user_id, parent_id, content, created_at, product_id, verdict, products!product_id(id, name, brand, image_url)";
@@ -182,6 +183,7 @@ export default function LookComments({
       setError(isBlockedError(insertError) ? "You can't comment here." : isInviteOnlyError(insertError) ? "Rating a product in an answer is for Founding Members. You can still answer without a rating." : `Couldn't post your ${isQuestion ? "answer" : "comment"}: ${insertError?.message ?? "nothing was saved"}`);
       return;
     }
+    logPostAction(userId, postId, "comment");
     const row = mapRow(data as Row);
     const product = productOf(data as Row);
     if (product) setProducts((prev) => new Map(prev).set(product.id, product));

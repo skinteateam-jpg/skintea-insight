@@ -4,6 +4,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { logPostAction } from "@/lib/postViewLog";
 
 export type LookCounts = { fires: number; comments: number };
 
@@ -123,6 +124,8 @@ export function useLookSocial(postIds: string[], userId: string | null) {
       console.error("fire toggle failed", error);
       flip(wasFired, !wasFired);
       toast("Couldn't update. Try again.");
+    } else if (!wasFired) {
+      logPostAction(userId, postId, "fire");
     }
     busy.current.delete(postId);
   }, [userId, fired]);

@@ -32,6 +32,7 @@ import ReportPost from "@/components/ReportPost";
 import BlockUser from "@/components/BlockUser";
 import EditPostSheet from "@/components/EditPostSheet";
 import { TriedCountsRow } from "@/components/PostPageView";
+import { logPostAction } from "@/lib/postViewLog";
 
 export const Route = createFileRoute("/tea-products/$postId")({
   // Share card (2026-12-20): title, a line and the picture, in the HTML for Instagram, LINE and iMessage.
@@ -56,6 +57,17 @@ function PostDetailPage() {
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [relatedLooks, setRelatedLooks] = React.useState<RelatedLook[]>([]);
+  // Feed taste (2026-12-26): opening the post, staying 5 seconds, and tapping a product are recorded for the member's own feed.
+  const postReady = state === "ready" && post?.id === postId;
+  React.useEffect(() => {
+    if (!postReady || !sessionUserId || post?.userId === sessionUserId) return;
+    logPostAction(sessionUserId, postId, "open");
+    const timer = window.setTimeout(() => logPostAction(sessionUserId, postId, "view5s"), 5000);
+    return () => window.clearTimeout(timer);
+  }, [postReady, sessionUserId, postId, post?.userId]);
+  const onProductTap = (event: React.MouseEvent) => {
+    if ((event.target as HTMLElement | null)?.closest?.('a[href*="/product-detail/"]')) logPostAction(sessionUserId, postId, "product_tap");
+  };
   const visibleRelated = blocksReadyFor(sessionUserId) ? relatedLooks.filter((look) => !look.userId || !blockedIds.has(look.userId)) : [];
   const postIds = React.useMemo(() => post ? [post.id] : [], [post]);
   const { splits, myVotes, vote, error: voteError } = usePostVotes("product", postIds, userId);
@@ -198,6 +210,8 @@ function PostDetailPage() {
     if (result.error) {
       setSaved(wasSaved);
       setSaveError(result.error.message);
+    } else if (!wasSaved) {
+      logPostAction(userId, postId, "save");
     }
     setSaving(false);
   }
@@ -243,7 +257,7 @@ function PostDetailPage() {
     <div style={{ background: WARM_WHITE, fontFamily: SANS, minHeight: "100vh", paddingBottom: bottomSpace }}>
       <div style={{ maxWidth: 480, margin: "0 auto" }}>
         {back}
-        <div style={{ padding: "0 16px" }}>{inner}</div>
+        <div style={{ padding: "0 16px" }} onClickCapture={onProductTap}>{inner}</div>
       </div>
     </div>
   );
@@ -470,6 +484,7 @@ function PostDetailPage() {
 
 /** Stage 3b: an own tip post is its own tip page. Plain counts of "tried it" results and the way to add one. */
 function TipResults({ postId }: { postId: string }) {
+  const { userId: sessionUserId } = useSessionUser();
   const [results, setResults] = React.useState<(string | null)[] | null>(null);
   React.useEffect(() => {
     let alive = true;
@@ -483,7 +498,7 @@ function TipResults({ postId }: { postId: string }) {
     <section aria-label="Tried this tip" style={{ margin: "16px 0" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
         <h2 style={{ margin: 0, fontSize: 13, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", color: CAPTION }}>Tried it</h2>
-        <a href={`/tea-products?connect=tippost:${postId}&intent=tried`} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 16px", borderRadius: 999, background: CRIMSON, color: WARM_WHITE, fontSize: 14, fontWeight: 500, textDecoration: "none" }}>I tried this</a>
+        <a href={`/tea-products?connect=tippost:${postId}&intent=tried`} onClick={() => logPostAction(sessionUserId, postId, "tried")} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 16px", borderRadius: 999, background: CRIMSON, color: WARM_WHITE, fontSize: 14, fontWeight: 500, textDecoration: "none" }}>I tried this</a>
       </div>
       {results && <TriedCountsRow counts={countTriedResults(results)} />}
     </section>

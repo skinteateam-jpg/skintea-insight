@@ -5,13 +5,12 @@
 // who sent it and when in the detail). Reddit supplies quotes and regret reasons, never these prices; what Reddit users
 // said they paid (treatment_reviews.cost_paid_usd) is a separate figure and is never merged with this one.
 //
-// A price goes stale. A published price that is wrong damages the clinic relationship, so:
-//   - every price renders with the date it was recorded and a link to the evidence page;
-//   - a price recorded more than MAX_PRICE_AGE_DAYS ago, or with no readable date, is HIDDEN everywhere
-//     (per-clinic lines and ranges alike) until it is re-verified. Nothing re-crawls automatically.
+// A price goes stale, so every price renders with the date it was recorded and a link to the evidence page. Its age
+// never hides it (Chi, 2026-12-26: leave the prices up; this replaced a 120 day limit). A price with no readable date
+// is hidden everywhere, because a reader could not tell how old it is. Nothing re-crawls automatically.
 //
 // A range is shown per price_unit, never mixing units, and only when at least MIN_PRICED_CLINICS independent price
-// sources state a fresh price in that unit.
+// sources state a dated price in that unit.
 //
 // A chain publishes ONE price page for every location (LaserAway, BHRC), so its locations are not independent sources:
 // counting them separately inflates both the minimum-3 test and the displayed count. Rows whose price provenance
@@ -20,7 +19,6 @@
 // showing its own price on its own clinic page.
 
 export const MIN_PRICED_CLINICS = 3;
-export const MAX_PRICE_AGE_DAYS = 120;
 
 // The caution the price pass writes on a row read from a chain-wide price page.
 const CHAIN_CAUTION = /chain-wide|chain site|chain price/i;
@@ -76,10 +74,10 @@ export function priceAgeDays(recordedAt: string | null, now: Date = new Date()):
   return Math.floor((now.getTime() - t) / 86400000);
 }
 
-// A price with no readable date is treated as stale: it cannot be shown with a date, so it is not shown.
-export function isPriceFresh(recordedAt: string | null, now: Date = new Date()): boolean {
+// Only a price with a readable date in the past may be shown, however old it is.
+export function hasPriceDate(recordedAt: string | null, now: Date = new Date()): boolean {
   const age = priceAgeDays(recordedAt, now);
-  return age !== null && age >= 0 && age <= MAX_PRICE_AGE_DAYS;
+  return age !== null && age >= 0;
 }
 
 // "15 Sep 2026". The month names are fixed here rather than left to the viewer's locale, which renders
@@ -103,7 +101,7 @@ export type PricedLink = {
 
 export type PriceRange = { unit: string; min: number; max: number; clinics: number; chainCollapsed: boolean };
 
-// Ranges across the given links (callers pass listed clinics only), grouped by unit. Stale prices are left out, and a
+// Ranges across the given links (callers pass listed clinics only), grouped by unit. Undated prices are left out, and a
 // chain's locations count as one source (see CHAIN_CAUTION above).
 export function clinicPriceRanges(links: PricedLink[], now: Date = new Date()): PriceRange[] {
   const byUnit = new Map<string, Map<string, number>>();
@@ -111,7 +109,7 @@ export function clinicPriceRanges(links: PricedLink[], now: Date = new Date()): 
   for (const l of links) {
     if (l.price_from == null || !l.price_unit) continue;
     const prov = priceProvenance(l.field_provenance);
-    if (!isPriceFresh(prov.recordedAt, now)) continue;
+    if (!hasPriceDate(prov.recordedAt, now)) continue;
     const { key, chain } = priceSourceKey(l.clinicId, prov);
     const m = byUnit.get(l.price_unit) ?? new Map<string, number>();
     // One price per source per unit: the lowest the source states. Never an average.
@@ -150,7 +148,7 @@ export function shownPrice(
 ): ShownPrice | null {
   if (price_from == null) return null;
   const { recordedAt, url } = priceProvenance(fieldProvenance);
-  if (!isPriceFresh(recordedAt, now)) return null;
+  if (!hasPriceDate(recordedAt, now)) return null;
   const date = formatPriceDate(recordedAt);
   if (!date) return null;
   return { text: formatClinicPrice(price_from, price_unit), dateLabel: `as listed on their site, ${date}`, url };

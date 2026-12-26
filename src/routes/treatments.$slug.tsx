@@ -640,7 +640,7 @@ function TreatmentPage() {
                     ))}
                     <div className="text-[10px] text-brand-muted leading-[1.4]">
                       Prices as stated on each clinic's own website, on the date shown with each clinic below. Units are
-                      never mixed in one range, and a price older than 120 days is left out until it is checked again.
+                      never mixed in one range. Prices can change, so check with the clinic.
                     </div>
                   </div>
                 </>
@@ -857,7 +857,7 @@ function TreatmentPage() {
                     </Link>
                     {/*
                       The price's date and its evidence page. Outside the card Link, because an anchor cannot be nested
-                      inside another. A stale price (over 120 days) is not rendered at all, so there is no line here.
+                      inside another. An undated price is not rendered at all, so there is no line here.
                     */}
                     {price && (
                       <div style={{ padding: "0 12px 10px", fontSize: 10, color: MUTED }}>

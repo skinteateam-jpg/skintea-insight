@@ -4,7 +4,7 @@
 // the product page counts for its line: rows tagged to any shade of the line plus rows that name only the line.
 // Every percentage is Recommend / Don't / Mixed over all counted rows and needs MIN_TAGGED of them.
 import { aggregate, isOpinionRow, MIN_TAGGED, opinionShares, SKIN_TYPES } from "@/lib/opinionAggregate";
-import { formatClinicPrice, isPriceFresh, priceProvenance, priceSourceKey } from "@/lib/clinicPrices";
+import { formatClinicPrice, hasPriceDate, priceProvenance, priceSourceKey } from "@/lib/clinicPrices";
 import { SKIN_TYPE_LABELS, type SkinTypeKey } from "@/lib/skinTypes";
 
 export type FeedProduct = {
@@ -289,7 +289,7 @@ export type ClinicList = { rows: ClinicRow[]; total: number; pricedAt: string | 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // Clinics that list one treatment, lowest listed price first. Only prices in one unit are compared ("$12 per unit"
-// against "$150 per area" says nothing), a chain counts once, and a price older than the site's limit is never shown.
+// against "$150 per area" says nothing), a chain counts once, and a price without a date is never shown.
 // Position is never sold and nothing here is a recommendation.
 export function clinicList(links: ClinicLink[], now: Date, limit = 3): ClinicList | null {
   if (!links.length) return null;
@@ -298,7 +298,7 @@ export function clinicList(links: ClinicLink[], now: Date, limit = 3): ClinicLis
   for (const l of links) {
     const value = l.price_from == null ? NaN : Number(l.price_from);
     const prov = priceProvenance(l.field_provenance);
-    if (!Number.isFinite(value) || !l.price_unit || !prov.recordedAt || !isPriceFresh(prov.recordedAt, now)) continue;
+    if (!Number.isFinite(value) || !l.price_unit || !prov.recordedAt || !hasPriceDate(prov.recordedAt, now)) continue;
     // A starting price and a per session price are both the price of one visit.
     const group = l.price_unit === "starting_from" ? "per_session" : l.price_unit;
     const sources = byUnit.get(group) ?? new Map<string, Priced>();

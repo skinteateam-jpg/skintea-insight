@@ -90,8 +90,9 @@ describe("treatments and clinics", () => {
     expect(list.rows.map((r) => [r.id, r.price, r.area])).toEqual([["e", "$8 per unit", ""], ["b", "$12 per unit", ""], ["c", "$15 per unit", "Los Feliz and South Park"]]);
     expect(list).toMatchObject({ total: 6, pricedAt: "Sep 2026" });
   });
-  it("never shows an old price", () => {
-    expect(clinicList([link("a", 100, "per_session", { at: "2026-01-01" })], now)).toEqual({ rows: [], total: 1, pricedAt: null });
+  it("keeps an old price with its date, and never shows one without a date", () => {
+    expect(clinicList([link("a", 100, "per_session", { at: "2025-01-01" })], now)).toMatchObject({ rows: [{ id: "a", price: "$100 per session" }], pricedAt: "Jan 2025" });
+    expect(clinicList([link("a", 100, "per_session", { at: "unknown" })], now)).toEqual({ rows: [], total: 1, pricedAt: null });
     expect(clinicList([], now)).toBeNull();
   });
 });

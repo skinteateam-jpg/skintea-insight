@@ -9,7 +9,7 @@ import { useSessionUser } from "@/lib/session";
 import { ClinicImage } from "@/components/ClinicImage";
 import { CATEGORY_LABELS, clinicPhotos, type ClinicCategory } from "@/lib/clinicPhotos";
 import { MIN_TAGGED } from "@/lib/opinionAggregate";
-import { isPriceFresh, priceProvenance, shownPrice } from "@/lib/clinicPrices";
+import { hasPriceDate, priceProvenance, shownPrice } from "@/lib/clinicPrices";
 
 export const Route = createFileRoute("/clinics/")({
   head: () => ({
@@ -468,7 +468,7 @@ function ClinicsPage() {
       let lowest: LowestPrice | null = null;
       for (const l of own) {
         const price = num(l.price_from);
-        if (price == null || !isPriceFresh(priceProvenance(l.field_provenance).recordedAt)) continue;
+        if (price == null || !hasPriceDate(priceProvenance(l.field_provenance).recordedAt)) continue;
         const shown = shownPrice(price, l.price_unit, l.field_provenance);
         if (!shown) continue;
         if (!lowest || price < lowest.value) lowest = { value: price, text: shown.text, dateLabel: shown.dateLabel, url: shown.url, treatment: treatmentById.get(l.treatment_id)!.name };

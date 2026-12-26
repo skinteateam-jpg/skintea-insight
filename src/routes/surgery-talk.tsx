@@ -353,23 +353,29 @@ function PainBar({ level }: { level: number }) {
 }
 
 // ============= Comments =============
-type CommentRow = { id: string; user_id: string; content: string; created_at: string };
+type CommentRow = { id: string; content: string; created_at: string };
 
 function CommentSection({ postId, userId }: { postId: string; userId: string | null }) {
   const [comments, setComments] = useState<CommentRow[]>([]);
+  const [mine, setMine] = useState<Set<string>>(new Set());
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await supabase
       .from("surgery_comments")
-      .select("id, user_id, content, created_at")
+      .select("id, content, created_at")
       .eq("post_id", postId)
       .order("created_at", { ascending: true });
     if (!data) return;
-    // Comments are anonymous like the posts: no name is read or shown. The signed-in visitor's own comments say "You".
+    // Comments are anonymous like the posts: the author is not readable from a browser. The signed-in visitor's own
+    // comments say "You"; the database answers only which of these comments are theirs.
     setComments(data as CommentRow[]);
-  }, [postId]);
+    if (!userId) { setMine(new Set()); return; }
+    const own = await (supabase as any).rpc("my_surgery_comment_ids", { p_post: postId });
+    if (own.error) console.error("own surgery comments failed", own.error);
+    setMine(new Set((own.data ?? []) as string[]));
+  }, [postId, userId]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -389,7 +395,7 @@ function CommentSection({ postId, userId }: { postId: string; userId: string | n
         )}
         {comments.map((c) => (
           <div key={c.id} className="rounded-lg px-3 py-2" style={{ background: "#fff", border: CARD_BORDER }}>
-            {userId && c.user_id === userId && (
+            {mine.has(c.id) && (
               <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase", color: ESPRESSO }}>You</div>
             )}
             <div style={{ fontSize: 13, color: ESPRESSO, lineHeight: 1.5 }}>{c.content}</div>
@@ -465,7 +471,7 @@ export function PostCard({ post, userId, onLikeChange, onDeleted, split, myVote,
     let cancel = false;
     (async () => {
       const { count } = await supabase.from("surgery_comments")
-        .select("*", { count: "exact", head: true }).eq("post_id", post.id);
+        .select("id", { count: "exact", head: true }).eq("post_id", post.id);
       if (!cancel) setCommentsCount(count ?? 0);
       if (userId) {
         const { data: l } = await supabase.from("surgery_likes")

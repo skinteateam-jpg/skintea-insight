@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { isCurrentUserAdmin } from "@/lib/adminCheck";
 
 export const Route = createFileRoute("/admin/treatments")({
   head: () => ({ meta: [{ title: "Treatment Types — Skintea Admin" }] }),
@@ -40,10 +41,9 @@ function AdminTreatmentsPage() {
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { if (!cancelled) navigate({ to: "/" }); return; }
-      const { data: profile } = await supabase
-        .from("profiles").select("is_admin").eq("user_id", user.id).maybeSingle();
+      const isAdmin = await isCurrentUserAdmin();
       if (cancelled) return;
-      if (!profile?.is_admin) { navigate({ to: "/" }); return; }
+      if (!isAdmin) { navigate({ to: "/" }); return; }
       setAuthChecked(true);
     })();
     return () => { cancelled = true; };

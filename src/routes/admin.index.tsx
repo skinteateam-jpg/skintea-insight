@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { isCurrentUserAdmin } from "@/lib/adminCheck";
 import { funnelSummary, type FunnelCounts } from "@/lib/postFormFunnel";
 
 export const Route = createFileRoute("/admin/")({
@@ -27,13 +28,9 @@ function AdminDashboard() {
         if (!cancelled) navigate({ to: "/" });
         return;
       }
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("is_admin")
-        .eq("user_id", user.id)
-        .maybeSingle();
+      const isAdmin = await isCurrentUserAdmin();
       if (cancelled) return;
-      if (!profile?.is_admin) {
+      if (!isAdmin) {
         navigate({ to: "/" });
         return;
       }

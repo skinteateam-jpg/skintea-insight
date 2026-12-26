@@ -58,9 +58,8 @@ type Review = {
   treatments: { name: string } | null;
 };
 
-// Only the columns this page renders. clinic_reviews is readable by everyone, so "*" would send every reviewer's
-// user_id to every visitor; the page never needs it (it does not show or compare authors). display_name_public is not
-// read either: it governs "Who goes here" only (through clinic_who_visited), never a review or a tea card.
+// Only the columns this page renders. Who wrote a review (user_id) and display_name_public are not readable from a
+// browser, so "*" fails here on purpose. display_name_public governs "Who goes here" only (through clinic_who_visited), never a review or a tea card.
 const REVIEW_COLUMNS = "id, skin_type, body, surprised_by, wish_known, created_at, agree_count, treatment_id, treatments(name)";
 
 // ---------- Clinic photos by section ----------

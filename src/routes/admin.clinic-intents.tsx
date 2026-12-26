@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { isCurrentUserAdmin } from "@/lib/adminCheck";
 
 // Admin-only: per-clinic outbound intent (calls, bookings, directions, website and social opens) over a chosen
 // period, from public.clinic_intent_report(). The function reads through the table's RLS, so a non-admin gets no
@@ -57,9 +58,9 @@ function AdminClinicIntentsPage() {
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { if (!cancelled) navigate({ to: "/" }); return; }
-      const { data: profile } = await supabase.from("profiles").select("is_admin").eq("user_id", user.id).maybeSingle();
+      const isAdmin = await isCurrentUserAdmin();
       if (cancelled) return;
-      if (!profile?.is_admin) { navigate({ to: "/" }); return; }
+      if (!isAdmin) { navigate({ to: "/" }); return; }
       setAllowed(true);
     })();
     return () => { cancelled = true; };

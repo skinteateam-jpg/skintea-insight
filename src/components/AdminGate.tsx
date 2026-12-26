@@ -1,7 +1,8 @@
-// Same check as the other admin pages: signed in and profiles.is_admin, otherwise back to the home page.
+// Same check as the other admin pages: signed in and an admin, otherwise back to the home page.
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { isCurrentUserAdmin } from "@/lib/adminCheck";
 
 export function useAdminGate(): boolean {
   const navigate = useNavigate();
@@ -11,9 +12,9 @@ export function useAdminGate(): boolean {
     void (async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { if (!cancelled) navigate({ to: "/" }); return; }
-      const { data: profile } = await supabase.from("profiles").select("is_admin").eq("user_id", user.id).maybeSingle();
+      const isAdmin = await isCurrentUserAdmin();
       if (cancelled) return;
-      if (!(profile as any)?.is_admin) { navigate({ to: "/" }); return; }
+      if (!isAdmin) { navigate({ to: "/" }); return; }
       setAllowed(true);
     })();
     return () => { cancelled = true; };

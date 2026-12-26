@@ -25,7 +25,11 @@ function DeleteAccount() {
     if (!ready || state === "deleting") return;
     setState("deleting"); setErr(null);
     try {
-      await del({ data: { confirm: "DELETE" } });
+      const result: unknown = await del({ data: { confirm: "DELETE" } });
+      // A refused sign-in comes back as a 401 Response, not an error: only { deleted: true } means it happened.
+      if (!(result && typeof result === "object" && (result as { deleted?: unknown }).deleted === true)) {
+        throw new Error("Your sign-in has expired. Sign in again, then try again. Nothing was deleted.");
+      }
     } catch (e: any) {
       setState("error");
       setErr(e?.message ?? "Something went wrong.");

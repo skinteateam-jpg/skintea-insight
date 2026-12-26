@@ -83,8 +83,11 @@ function HomePage() {
             const sessionId = getLeadSessionId();
             if (parsed.shareSlug && sessionId) await claimQuiz({ data: { shareSlug: parsed.shareSlug, sessionId } });
           }
-          const result = await getHomeAccountData();
-          if (!cancelled) setAccount(result);
+          const result: unknown = await getHomeAccountData();
+          // When the server refuses the sign-in (expired or rejected token), the auth middleware's 401 comes back as a
+          // Response, not a thrown error. Only real account data counts; anything else leaves the signed-out Home.
+          if (!cancelled && isHomeAccount(result)) setAccount(result);
+          else if (!isHomeAccount(result)) console.error("Home account data refused", result);
         } catch (error) {
           console.error("Home account data failed", error);
         }
@@ -202,6 +205,11 @@ function LoggedInTop({ account, home, person, selectedSkin, chooseSkin, selected
     {changes.length > 0 && <section className="mx-auto max-w-6xl px-4 pb-10 md:px-8"><SectionTitle>New since you were here</SectionTitle><div className="divide-y divide-brand-border border-y border-brand-border">{changes.map(({ product, count }) => <Link key={product.id} to="/product-detail/$id" params={{ id: product.id }} className="flex items-center gap-3 py-3 text-foreground no-underline">{product.image_url ? <img src={product.image_url} alt="" className="h-12 w-12 rounded-md object-contain" /> : <span className="grid h-12 w-12 place-items-center rounded-md bg-secondary">{product.brand?.charAt(0)}</span>}<span className="min-w-0"><strong className="block truncate text-sm">{product.name}</strong><span className="text-xs text-brand-muted">{count} new tagged {count === 1 ? "opinion" : "opinions"}</span></span></Link>)}</div></section>}
     {account.savedProducts.length > 0 && <ProductRail title="Saved" products={account.savedProducts} footer={`${account.savedProducts.length} saved`} />}
   </>;
+}
+
+function isHomeAccount(value: unknown): value is NonNullable<Awaited<ReturnType<typeof getHomeAccountData>>> {
+  const v = value as { userId?: unknown; savedProducts?: unknown } | null;
+  return !!v && typeof v === "object" && typeof v.userId === "string" && Array.isArray(v.savedProducts);
 }
 
 function SkinSelector({ selectedSkin, chooseSkin }: { selectedSkin: Skin; chooseSkin: (skin: Skin) => void }) { return <div className="no-scrollbar mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 md:px-8">{PEOPLE.map((person) => { const active = person.skin === selectedSkin; return <Button key={person.skin} variant="outline" onClick={() => chooseSkin(person.skin)} className={`h-auto min-w-36 shrink-0 justify-start rounded-md px-4 py-3 ${active ? "border-brand-crimson bg-brand-crimson text-primary-foreground hover:bg-brand-crimson hover:text-primary-foreground" : "bg-card"}`}><span className="text-left"><span className="block font-sans text-sm font-bold">{person.type}</span></span></Button>; })}</div>; }

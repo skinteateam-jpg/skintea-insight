@@ -1372,7 +1372,7 @@ function ComposeSheet({
     // A short TikTok link is stored as the video's own link, so a short and a full link of one video share a page.
     let linkUrl: string | null = link.status === "ok" ? link.url : null;
     if (link.status === "ok" && link.platform === "tiktok" && !linkMediaRef(link.url, "tiktok")) {
-      try { linkUrl = (await resolveLink({ data: { url: link.url } })).url || link.url; } catch { linkUrl = link.url; }
+      try { linkUrl = resolvedUrl(await resolveLink({ data: { url: link.url } })) ?? link.url; } catch { linkUrl = link.url; }
     }
     let attachSourceTo: string | null = null;
     let attachPerson: { id: string; occasion: string | null } | null = null;
@@ -1652,7 +1652,7 @@ function ComposeSheet({
       // A short TikTok link is resolved first, so it finds the page its full link made (2026-12-20).
       let url = pastedUrl;
       if (/^https:\/\/(vm|vt)\.tiktok\.com\//.test(url) || /^https:\/\/(www\.)?tiktok\.com\/t\//.test(url)) {
-        try { url = (await resolveLink({ data: { url } })).url || url; } catch { /* keep the pasted link */ }
+        try { url = resolvedUrl(await resolveLink({ data: { url } })) ?? url; } catch { /* keep the pasted link */ }
         if (!alive) return;
       }
       const match = sourceUrlMatch(url);
@@ -2096,4 +2096,12 @@ function ComposeSheet({
       </SheetContent>
     </Sheet>
   );
+}
+
+// resolvePostLink answers { url }. A refused sign-in comes back as a 401 Response, whose own .url is the server's
+// address, so only a plain { url: string } answer counts; anything else keeps the link as pasted.
+function resolvedUrl(result: unknown): string | null {
+  if (!result || typeof result !== "object" || (typeof Response !== "undefined" && result instanceof Response)) return null;
+  const url = (result as { url?: unknown }).url;
+  return typeof url === "string" && url ? url : null;
 }

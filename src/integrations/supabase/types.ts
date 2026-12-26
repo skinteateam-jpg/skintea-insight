@@ -1697,6 +1697,39 @@ export type Database = {
         }
         Relationships: []
       }
+      post_view_events: {
+        Row: {
+          action: string
+          created_at: string
+          id: number
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          id?: never
+          post_id: string
+          user_id?: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: never
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_view_events_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "product_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       post_votes: {
         Row: {
           created_at: string
@@ -4540,6 +4573,15 @@ export type Database = {
           author_username: string
           is_named: boolean
           is_own: boolean
+          post_id: string
+        }[]
+      }
+      tea_feed: {
+        Args: { p_limit?: number }
+        Returns: {
+          affinity: number
+          created_at: string
+          hot: number
           post_id: string
         }[]
       }

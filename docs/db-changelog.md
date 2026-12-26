@@ -1959,3 +1959,27 @@ Recorded via migration tool (idempotent, no-op on live). The post-photos bucket 
   in both new tables. No rows were written by the checks.
 - Generated database types refreshed. No app code changes.
 - Migration: `drizzle/migrations/0027_follows.sql`.
+
+## 2026-12-26: tea_feed
+
+- **Who / why**: Lovable agent, on owner Chi's approval (2026-12-21). Tea feed ordering: record a
+  member's own post activity and return visible post IDs with heat and affinity scores. Database only;
+  no app code changes and no test data.
+- **What changed** (one migration, idempotent, applied exactly as the owner wrote it):
+  - Table `public.post_view_events`: member id, post id, action (`open`, `view5s`, `fire`, `comment`,
+    `save`, `product_tap`, `tried`) and creation time. Both member and post foreign keys cascade on
+    deletion. Indexes on `(user_id, created_at DESC)` and `(post_id)`.
+  - RLS enabled. Authenticated members can insert their own non-admin activity and read their own
+    activity; admins can read activity. Anonymous callers have no table access.
+  - Function `public.tea_feed(p_limit integer)` returns `post_id`, `created_at`, `hot` and `affinity`.
+    It is STABLE and SECURITY DEFINER with `search_path = public`; EXECUTE is granted to anonymous and
+    authenticated callers only. Heat uses fires plus comments weighted by two and decays with age.
+    Affinity uses the member's recent activity only after at least ten recorded actions.
+- **Checked after applying (read-only)**: `pg_catalog` shows `public.post_view_events` with RLS enabled
+  and exactly the two requested policies. The function executed successfully through its granted
+  anonymous API access and returned 4 rows for `p_limit = 1000`. The direct SQL read-query tool's role
+  has no EXECUTE grant, so its literal `SELECT count(*) FROM public.tea_feed(1000)` was refused; no
+  grants were changed to work around that.
+- Generated database types refreshed. No rows were inserted.
+- Deleted session_ids: none.
+- Migration: `drizzle/migrations/0028_tea_feed.sql`.
